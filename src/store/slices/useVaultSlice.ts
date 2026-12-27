@@ -8,7 +8,9 @@ import { settingsService } from '../../services/settingsService';
 import { isIsland, parseNumericId, findItemInList, isAppearanceSettings, liveItemToVaultItem } from '../utils';
 import { logger } from '../../utils/logger';
 import { normalizeVaultUrl } from '../../utils/vaultConnection';
+import { normalizeConnectionUrl } from '../../utils/urlNormalization';
 import { VAULT_QUOTA_SAFETY_MARGIN_BYTES } from '../../constants';
+import { isTransferGroup, type TransferItem, type TransferTab } from '../../utils/transferFormat';
 
 import type { StoreState } from '../types';
 
@@ -28,9 +30,8 @@ async function applyRestorationHints(tabId: number, vaultTab: VaultTab, settings
   }
 }
 
-async function checkQuotaBeforeSave(
-  item: LiveItem,
-  currentVault: VaultItem[],
+async function checkQuotaBeforeVaultChange(
+  candidateVault: VaultItem[],
   syncEnabled: boolean
 ): Promise<{ allowed: boolean; shouldSwitchToLocal: boolean }> {
   if (!syncEnabled) {
@@ -41,8 +42,7 @@ async function checkQuotaBeforeSave(
   const maxBytes = quota.total - VAULT_QUOTA_SAFETY_MARGIN_BYTES;
 
   // Tier 1: Fast rough estimate (uncompressed JSON length as upper bound)
-  const testVault = [...currentVault, { ...item, savedAt: Date.now(), originalId: item.id } as VaultItem];
-  const roughBytes = JSON.stringify(testVault).length;
+  const roughBytes = JSON.stringify(candidateVault).length;
 
   // If raw uncompressed easily fits, it'll definitely compress to fit
   if (roughBytes <= maxBytes) {
@@ -50,7 +50,7 @@ async function checkQuotaBeforeSave(
   }
 
   // Tier 2: Accurate check with actual compression and proper byte estimation
-  const compressed = LZString.compressToUTF16(JSON.stringify(testVault));
+  const compressed = LZString.compressToUTF16(JSON.stringify(candidateVault));
   const compressedBytes = vaultService.estimateBytesInUse(compressed, 'full', false, false);
 
   if (compressedBytes <= maxBytes) {
@@ -60,6 +60,50 @@ async function checkQuotaBeforeSave(
   // Tier 3: Try with minification + compression tiers (matches what saveVault does)
   // Only reach here if standard compression doesn't fit
   return { allowed: false, shouldSwitchToLocal: true };
+}
+
+async function checkQuotaBeforeSave(
+  item: LiveItem,
+  currentVault: VaultItem[],
+  syncEnabled: boolean
+): Promise<{ allowed: boolean; shouldSwitchToLocal: boolean }> {
+  const testVault = [...currentVault, { ...item, savedAt: Date.now(), originalId: item.id } as VaultItem];
+  return checkQuotaBeforeVaultChange(testVault, syncEnabled);
+}
+
+export interface VaultImportResult {
+  success: boolean;
+  addedGroups: number;
+  addedTabs: number;
+  skippedDuplicates: number;
+  error?: string;
+}
+
+let vaultImportSequence = 0;
+
+function createVaultImportId(kind: 'group' | 'tab'): string {
+  vaultImportSequence += 1;
+  const random = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${vaultImportSequence.toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  return `vault-transfer-${kind}-${random}`;
+}
+
+function toImportedVaultTab(tab: TransferTab, savedAt: number): VaultTab {
+  const vaultTab: VaultTab = {
+    id: createVaultImportId('tab'),
+    title: tab.title,
+    url: tab.url,
+    favicon: '',
+    savedAt,
+    originalId: -1
+  };
+
+  if (tab.pinned) vaultTab.wasPinned = true;
+  if (tab.muted) vaultTab.wasMuted = true;
+  if (tab.discarded) vaultTab.wasFrozen = true;
+
+  return vaultTab;
 }
 
 export interface VaultSlice {
@@ -75,6 +119,7 @@ export interface VaultSlice {
 
   moveToVault: (id: UniversalId) => Promise<void>;
   saveToVault: (item: LiveItem) => Promise<void>;
+  importToVault: (items: TransferItem[], options?: { skipExisting?: boolean }) => Promise<VaultImportResult>;
   restoreFromVault: (id: UniversalId) => void;
   removeFromVault: (id: UniversalId) => Promise<void>;
   createVaultGroup: () => Promise<void>;
@@ -346,6 +391,151 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
       logger.error('VaultSlice', `saveToVault: persistVault failed with error ${result.error}. Rolling back.`);
       set({ vault: previousVault });
     }
+  },
+
+  importToVault: async (items, options = {}) => {
+    const skipExisting = options.skipExisting === true;
+    const { vault, appearanceSettings, persistVault, effectiveSyncEnabled } = get();
+    const previousVault = vault;
+    const savedAt = Date.now();
+    const existingUrls = new Set<string>();
+
+    if (skipExisting) {
+      const addExistingUrl = (url: string) => {
+        const key = normalizeConnectionUrl(url);
+        if (key) existingUrls.add(key);
+      };
+
+      for (const item of vault) {
+        if ('tabs' in item && Array.isArray(item.tabs)) {
+          item.tabs.forEach((tab) => addExistingUrl(tab.url));
+        } else {
+          addExistingUrl((item as VaultTab).url);
+        }
+      }
+    }
+
+    const importedItems: VaultItem[] = [];
+    let addedGroups = 0;
+    let addedTabs = 0;
+    let skippedDuplicates = 0;
+
+    for (const item of items) {
+      if (isTransferGroup(item)) {
+        const importedTabs: VaultTab[] = [];
+
+        for (const tab of item.tabs) {
+          const key = normalizeConnectionUrl(tab.url);
+          if (skipExisting && key && existingUrls.has(key)) {
+            skippedDuplicates += 1;
+            continue;
+          }
+
+          if (skipExisting && key) {
+            existingUrls.add(key);
+          }
+
+          importedTabs.push(toImportedVaultTab(tab, savedAt));
+        }
+
+        if (item.tabs.length > 0 && importedTabs.length === 0) {
+          continue;
+        }
+
+        const importedGroup: VaultIsland = {
+          id: createVaultImportId('group'),
+          title: item.title,
+          color: item.color,
+          collapsed: item.collapsed === true,
+          tabs: importedTabs,
+          savedAt,
+          originalId: -1
+        };
+
+        importedItems.push(importedGroup);
+        addedGroups += 1;
+        addedTabs += importedTabs.length;
+        continue;
+      }
+
+      const key = normalizeConnectionUrl(item.url);
+      if (skipExisting && key && existingUrls.has(key)) {
+        skippedDuplicates += 1;
+        continue;
+      }
+
+      if (skipExisting && key) {
+        existingUrls.add(key);
+      }
+
+      importedItems.push(toImportedVaultTab(item, savedAt));
+      addedTabs += 1;
+    }
+
+    if (importedItems.length === 0) {
+      return { success: true, addedGroups: 0, addedTabs: 0, skippedDuplicates };
+    }
+
+    const newVault = [...vault, ...importedItems];
+    const quotaCheck = await checkQuotaBeforeVaultChange(newVault, effectiveSyncEnabled);
+
+    if (!quotaCheck.allowed) {
+      if (appearanceSettings.vaultSyncEnabled) {
+        logger.info('VaultSlice', 'importToVault: Auto-switching to local storage due to quota');
+        const updated = { ...appearanceSettings, vaultSyncEnabled: false };
+        set({ appearanceSettings: updated, effectiveSyncEnabled: false, showSyncDisabledWarning: true });
+
+        try {
+          await settingsService.saveSettings({ appearanceSettings: updated });
+        } catch (error) {
+          logger.error('VaultSlice', 'Failed to save settings after auto-switch to local:', error);
+          const freshSettings = await settingsService.loadSettings();
+          if (freshSettings.appearanceSettings && isAppearanceSettings(freshSettings.appearanceSettings)) {
+            set({ appearanceSettings: freshSettings.appearanceSettings });
+          }
+        }
+
+        const disableResult = await vaultService.disableVaultSync(newVault);
+        if (!disableResult.success) {
+          return {
+            success: false,
+            addedGroups: 0,
+            addedTabs: 0,
+            skippedDuplicates,
+            error: disableResult.error || 'SYNC_FAILED'
+          };
+        }
+
+        set({ vaultQuota: { ...(await quotaService.getVaultQuota()), warningLevel: 'none' as const } });
+      } else {
+        logger.warn('VaultSlice', 'importToVault: Quota exceeded, cannot import into vault');
+        return {
+          success: false,
+          addedGroups: 0,
+          addedTabs: 0,
+          skippedDuplicates,
+          error: 'QUOTA_EXCEEDED'
+        };
+      }
+    }
+
+    set({ vault: newVault });
+    const { appearanceSettings: freshSettings } = get();
+    const result = await persistVault(newVault, freshSettings.vaultSyncEnabled, previousVault);
+
+    if (!result.success) {
+      logger.error('VaultSlice', `importToVault: Persistence failed with error ${result.error}. Rolled back.`);
+      return {
+        success: false,
+        addedGroups: 0,
+        addedTabs: 0,
+        skippedDuplicates,
+        error: result.error || 'SYNC_FAILED'
+      };
+    }
+
+    logger.info('VaultSlice', `importToVault: Added ${addedGroups} groups and ${addedTabs} tabs`);
+    return { success: true, addedGroups, addedTabs, skippedDuplicates };
   },
 
   restoreFromVault: async (id) => {

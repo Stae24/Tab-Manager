@@ -403,6 +403,63 @@ export const tabService = {
     return chrome.tabs.create(options);
   },
 
+  getCurrentWindowId: async (): Promise<number | null> => {
+    try {
+      const currentWindow = await chrome.windows.getCurrent();
+      return typeof currentWindow.id === 'number' ? currentWindow.id : null;
+    } catch (error) {
+      logger.error('TabService', 'getCurrentWindowId: Failed to resolve current window:', error);
+      return null;
+    }
+  },
+
+  createWindowWithUrl: async (url: string): Promise<{ windowId: number; tabId: number } | null> => {
+    let createdWindowId: number | null = null;
+
+    try {
+      const createdWindow = await chrome.windows.create({
+        url,
+        focused: true,
+        type: 'normal'
+      });
+
+      if (!createdWindow || typeof createdWindow.id !== 'number') {
+        logger.error('TabService', 'createWindowWithUrl: New window has no ID');
+        return null;
+      }
+
+      createdWindowId = createdWindow.id;
+      let firstTab = createdWindow.tabs?.[0];
+
+      if (typeof firstTab?.id !== 'number') {
+        const windowTabs = await chrome.tabs.query({ windowId: createdWindowId });
+        firstTab = windowTabs.find((tab) => tab.active) ?? windowTabs[0];
+      }
+
+      if (typeof firstTab?.id !== 'number') {
+        logger.error('TabService', 'createWindowWithUrl: New window has no usable tab');
+        try {
+          await chrome.windows.remove(createdWindowId);
+        } catch (closeError) {
+          logger.warn('TabService', 'createWindowWithUrl: Could not close empty window:', closeError);
+        }
+        return null;
+      }
+
+      return { windowId: createdWindowId, tabId: firstTab.id };
+    } catch (error) {
+      logger.error('TabService', 'createWindowWithUrl: Failed to create window:', error);
+      if (createdWindowId !== null) {
+        try {
+          await chrome.windows.remove(createdWindowId);
+        } catch (closeError) {
+          logger.warn('TabService', 'createWindowWithUrl: Cleanup failed:', closeError);
+        }
+      }
+      return null;
+    }
+  },
+
   consolidateAndGroupTabs: async (tabIds: number[], options: { color?: string }): Promise<{ groupedCount: number; groupId?: number } | undefined> => {
     try {
       const targetWindow = await withRetry(

@@ -12,6 +12,7 @@ const mockSetShowVault = vi.fn();
 const mockSetShowAppearancePanel = vi.fn();
 const mockUndo = vi.fn();
 const mockRedo = vi.fn();
+const mockOpenTransferDialog = vi.fn();
 
 // Sample data for testing export functionality
 const sampleIsland: Island = {
@@ -44,6 +45,8 @@ const defaultState = {
     setShowVault: mockSetShowVault,
     showAppearancePanel: false,
     setShowAppearancePanel: mockSetShowAppearancePanel,
+    openTransferDialog: mockOpenTransferDialog,
+    appearanceSettings: { sidebarHeaderPadding: 8, showIslandManagerIcon: true, showIslandManagerTitle: true, moveSettingsButtonDown: false, sidebarRowGap: 16, sidebarButtonGap: 8, sidebarButtonPaddingY: 4, sidebarButtonIconSize: 16 },
     undoStack: [] as { label: string; timestamp: number }[],
     redoStack: [] as { label: string; timestamp: number }[],
     undo: mockUndo,
@@ -53,7 +56,7 @@ const defaultState = {
 // Mutable state for dynamic mocking
 let currentState = { ...defaultState };
 
-vi.mock('../store/useStore', () => ({
+vi.mock('../../store/useStore', () => ({
     useStore: vi.fn((selector: (state: typeof defaultState) => unknown) => {
         return selector(currentState);
     }),
@@ -118,10 +121,10 @@ describe('Sidebar', () => {
             expect(screen.getByText('Vault ON')).toBeInTheDocument();
         });
 
-        it('should render export button', () => {
+        it('should render transfer button', () => {
             render(<Sidebar />);
 
-            expect(screen.getByText('Export')).toBeInTheDocument();
+            expect(screen.getByText('Transfer')).toBeInTheDocument();
         });
 
         it('should not render AppearanceSettingsPanel when showAppearancePanel is false', () => {
@@ -131,96 +134,13 @@ describe('Sidebar', () => {
         });
     });
 
-    describe('Export Functionality', () => {
-        it('should show export dropdown when clicked', async () => {
+    describe('Transfer Functionality', () => {
+        it('should open transfer dialog on export tab when clicked', async () => {
             render(<Sidebar />);
 
-            const exportButton = screen.getByText('Export');
-            fireEvent.click(exportButton);
+            fireEvent.click(screen.getByText('Transfer'));
 
-            expect(screen.getByText('JSON')).toBeInTheDocument();
-            expect(screen.getByText('CSV')).toBeInTheDocument();
-            expect(screen.getByText('Markdown')).toBeInTheDocument();
-        });
-
-        it('should call createObjectURL on JSON export', async () => {
-            render(<Sidebar />);
-
-            const exportButton = screen.getByText('Export');
-            fireEvent.click(exportButton);
-
-            const jsonButton = screen.getByText('JSON');
-            fireEvent.click(jsonButton);
-
-            expect(URL.createObjectURL).toHaveBeenCalled();
-        });
-
-        it('should call createObjectURL on CSV export with island data', async () => {
-            currentState = { ...defaultState, islands: [sampleIsland] };
-
-            render(<Sidebar />);
-
-            const exportButton = screen.getByText('Export');
-            fireEvent.click(exportButton);
-
-            const csvButton = screen.getByText('CSV');
-            fireEvent.click(csvButton);
-
-            expect(URL.createObjectURL).toHaveBeenCalled();
-        });
-
-        it('should call createObjectURL on Markdown export with vault data', async () => {
-            currentState = { ...defaultState, vault: [sampleVaultItem] };
-
-            render(<Sidebar />);
-
-            const exportButton = screen.getByText('Export');
-            fireEvent.click(exportButton);
-
-            const mdButton = screen.getByText('Markdown');
-            fireEvent.click(mdButton);
-
-            expect(URL.createObjectURL).toHaveBeenCalled();
-        });
-
-        it('should call createObjectURL on CSV export with loose tab', async () => {
-            const looseTab = {
-                id: 'live-tab-5',
-                title: 'Loose Tab',
-                url: 'https://loose.com',
-                favicon: '',
-                active: false,
-                discarded: false,
-                windowId: 1,
-                index: 0,
-                groupId: -1,
-            };
-            currentState = { ...defaultState, islands: [looseTab as LiveItem] };
-
-            render(<Sidebar />);
-
-            const exportButton = screen.getByText('Export');
-            fireEvent.click(exportButton);
-
-            const csvButton = screen.getByText('CSV');
-            fireEvent.click(csvButton);
-
-            expect(URL.createObjectURL).toHaveBeenCalled();
-        });
-
-        it('should close dropdown after export', async () => {
-            render(<Sidebar />);
-
-            const exportButton = screen.getByText('Export');
-            fireEvent.click(exportButton);
-
-            expect(screen.getByText('JSON')).toBeInTheDocument();
-
-            const jsonButton = screen.getByText('JSON');
-            fireEvent.click(jsonButton);
-
-            // Dropdown should close - JSON option no longer visible
-            // This tests the setShowExportDropdown(false) call
+            expect(mockOpenTransferDialog).toHaveBeenCalledWith('export');
         });
     });
 

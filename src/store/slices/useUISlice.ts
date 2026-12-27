@@ -8,17 +8,23 @@ import {
 } from '../../constants';
 import type { SearchResult, ParsedQuery } from '../../search';
 
+export type TransferDialogTab = 'export' | 'import';
+
 export interface UISlice {
   dividerPosition: number;
   showVault: boolean;
   isRenaming: boolean;
   showAppearancePanel: boolean;
   settingsPanelWidth: number;
+  showTransferDialog: boolean;
+  transferDialogTab: TransferDialogTab;
   setDividerPosition: (pos: number) => void;
   setShowVault: (show: boolean) => void;
   setIsRenaming: (val: boolean) => void;
   setShowAppearancePanel: (show: boolean) => void;
   setSettingsPanelWidth: (width: number) => void;
+  openTransferDialog: (tab?: TransferDialogTab) => void;
+  closeTransferDialog: () => void;
   showSearchHelp: boolean;
   searchScope: 'current' | 'all';
   searchResults: SearchResult[];
@@ -37,6 +43,8 @@ export const createUISlice: StateCreator<UISlice, [], [], UISlice> = (set) => ({
   isRenaming: false,
   showAppearancePanel: false,
   settingsPanelWidth: SETTINGS_PANEL_DEFAULT_WIDTH,
+  showTransferDialog: false,
+  transferDialogTab: 'export',
   showSearchHelp: false,
   searchScope: 'current',
   searchResults: [],
@@ -62,6 +70,12 @@ export const createUISlice: StateCreator<UISlice, [], [], UISlice> = (set) => ({
     set({ settingsPanelWidth: clampedWidth });
     settingsService.saveLocalSettings({ settingsPanelWidth: clampedWidth });
   },
+
+  openTransferDialog: (tab = 'export') => {
+    set({ showTransferDialog: true, transferDialogTab: tab });
+  },
+
+  closeTransferDialog: () => set({ showTransferDialog: false }),
 
   setShowSearchHelp: (showSearchHelp) => set({ showSearchHelp }),
 

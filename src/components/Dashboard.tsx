@@ -28,6 +28,7 @@ import { VaultPanel } from './VaultPanel';
 import { Island } from './Island';
 import { TabCard } from './TabCard';
 import { QuotaExceededModal, QuotaExceededAction } from './QuotaExceededModal';
+import { TransferDialog } from './TransferDialog';
 import { useStore, parseNumericId, findItemInList, isVaultId } from '../store/useStore';
 import { isSearchActive } from '../search';
 import { cn } from '../utils/cn';
@@ -126,6 +127,9 @@ export const Dashboard: React.FC = () => {
   }, [effectiveSyncEnabled, appearanceSettings?.vaultSyncEnabled, vault?.length, vaultQuota?.warningLevel]);
   const groupUngroupedTabs = useStore(state => state.groupUngroupedTabs);
   const showAppearancePanel = useStore(state => state.showAppearancePanel);
+  const showTransferDialog = useStore(state => state.showTransferDialog);
+  const transferDialogTab = useStore(state => state.transferDialogTab);
+  const closeTransferDialog = useStore(state => state.closeTransferDialog);
   const executeCommand = useStore(state => state.executeCommand);
   const addPendingOperation = useStore(state => state.addPendingOperation);
   const removePendingOperation = useStore(state => state.removePendingOperation);
@@ -636,6 +640,12 @@ export const Dashboard: React.FC = () => {
         <div className="absolute top-0 left-0 right-0 h-1 bg-gx-gray z-[1000] overflow-hidden">
           <div className="h-full w-1/3 bg-gx-accent animate-loading-slide" />
         </div>
+      )}
+      {showTransferDialog && (
+        <TransferDialog
+          initialTab={transferDialogTab}
+          onClose={closeTransferDialog}
+        />
       )}
       <QuotaExceededModal
         isOpen={!!quotaExceededPending}

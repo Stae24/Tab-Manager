@@ -1,38 +1,22 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import React from 'react';
 import { Sidebar } from '../Sidebar';
 import { useStore } from '../../store/useStore';
-import React from 'react';
+import type { AppearanceSettings } from '../../types/index';
 
 vi.mock('../../store/useStore', () => ({
   useStore: vi.fn(),
 }));
 
-describe('Sidebar Export', () => {
-  const mockCreateObjectURL = vi.fn(() => 'blob:mock-url');
-  const mockRevokeObjectURL = vi.fn();
-  
+describe('Sidebar Transfer action', () => {
+  const openTransferDialog = vi.fn();
+
   beforeEach(() => {
     vi.clearAllMocks();
-    
-    vi.stubGlobal('URL', {
-      createObjectURL: mockCreateObjectURL,
-      revokeObjectURL: mockRevokeObjectURL,
-    });
-    
-    const mockAnchor = {
-      click: vi.fn(),
-      href: '',
-      download: '',
-    };
-    
-    const originalCreateElement = document.createElement.bind(document);
-    vi.spyOn(document, 'createElement').mockImplementation((tagName) => {
-      if (tagName === 'a') return mockAnchor as any;
-      return originalCreateElement(tagName as any);
-    });
 
-    const mockAppearanceSettings = {
+    const appearanceSettings: Partial<AppearanceSettings> = {
       theme: 'system',
       uiScale: 1,
       settingsScale: 1,
@@ -48,7 +32,6 @@ describe('Sidebar Export', () => {
       compactGroupHeaders: false,
       buttonSize: 'medium',
       iconPack: 'gx',
-      customFontFamily: undefined,
       dragOpacity: 0.5,
       loadingSpinnerStyle: 'pulse',
       menuPosition: 'left',
@@ -60,38 +43,31 @@ describe('Sidebar Export', () => {
       sortVaultGroupsByCount: true,
     };
 
-    (useStore as any).mockImplementation((selector: any) => selector({
+    const state = {
       isDarkMode: true,
       toggleTheme: vi.fn(),
-      islands: [],
-      vault: [],
       showVault: true,
       setShowVault: vi.fn(),
       showAppearancePanel: false,
       setShowAppearancePanel: vi.fn(),
-      appearanceSettings: mockAppearanceSettings,
+      openTransferDialog,
+      appearanceSettings,
       undoStack: [],
       redoStack: [],
       undo: vi.fn(),
       redo: vi.fn(),
-    }));
+    };
+
+    const mockedStore = useStore as unknown as ReturnType<typeof vi.fn>;
+    mockedStore.mockImplementation((selector: (value: typeof state) => unknown) => selector(state));
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
-  });
-
-  it('creates blob URL for export without revocation (relies on GC)', async () => {
+  it('opens the transfer dialog on the export tab', async () => {
+    const user = userEvent.setup();
     render(<Sidebar />);
-    
-    const exportButton = screen.getByText(/Export/i);
-    fireEvent.click(exportButton);
-    
-    const jsonButton = screen.getByText('JSON');
-    fireEvent.click(jsonButton);
-    
-    expect(mockCreateObjectURL).toHaveBeenCalled();
-    expect(mockRevokeObjectURL).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: /transfer/i }));
+
+    expect(openTransferDialog).toHaveBeenCalledWith('export');
   });
 });
