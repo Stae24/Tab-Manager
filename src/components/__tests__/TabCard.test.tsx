@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
 import userEvent from '@testing-library/user-event';
+import type { LiveItem, VaultIndicatorStyle, VaultItem, VaultTab } from '../../types';
 
 vi.mock('@dnd-kit/sortable', () => ({
   useSortable: vi.fn(() => ({
@@ -31,16 +32,23 @@ const mockStore = {
     showFavicons: true,
     showFrozenIndicators: true,
     showAudioIndicators: 'both' as const,
+    vaultIndicatorStyle: 'off' as VaultIndicatorStyle,
+    vaultIndicatorColor: '#00d4ff',
+    vaultIndicatorBorderWidth: 2,
     showActiveIndicator: true,
     faviconSource: 'chrome' as const,
     faviconFallback: 'google' as const,
     faviconSize: '16' as const,
+    tabElementOrder: 'favicon-indicators-title' as const,
     dragOpacity: 0.5,
   },
+  islands: [] as LiveItem[],
+  vault: [] as VaultItem[],
+  removeFromVault: vi.fn(),
 };
 
 vi.mock('../../store/useStore', () => ({
-  useStore: vi.fn(() => mockStore),
+  useStore: vi.fn((selector?: (state: typeof mockStore) => unknown) => selector ? selector(mockStore) : mockStore),
   parseNumericId: vi.fn((id: string) => {
     const match = id.match(/live-tab-(\d+)/);
     return match ? parseInt(match[1], 10) : null;
@@ -99,6 +107,11 @@ describe('TabCard', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     vi.resetModules();
+    mockStore.appearanceSettings.vaultIndicatorStyle = 'off';
+    mockStore.appearanceSettings.vaultIndicatorColor = '#00d4ff';
+    mockStore.appearanceSettings.vaultIndicatorBorderWidth = 2;
+    mockStore.islands = [];
+    mockStore.vault = [];
     const module = await import('../TabCard');
     TabCard = module.TabCard;
     tabService = (await import('../../services/tabService')).tabService;
@@ -172,6 +185,112 @@ describe('TabCard', () => {
     it('shows loading spinner when isLoading=true', () => {
       const { container } = render(<TabCard tab={defaultTab} isLoading={true} />);
       expect(container.querySelector('svg')).toBeTruthy();
+    });
+  });
+
+  describe('Vault Connection Indicators', () => {
+    const vaultTab = (url: string, id = 'vault-tab-1-1'): VaultTab => ({
+      id,
+      title: 'Saved Tab',
+      url,
+      favicon: '',
+      savedAt: 1,
+      originalId: 1,
+    });
+
+    it('shows the icon marker when a live tab URL is saved in the vault', () => {
+      mockStore.appearanceSettings.vaultIndicatorStyle = 'icon';
+      mockStore.vault = [vaultTab('HTTPS://EXAMPLE.com/#section')];
+
+      render(<TabCard tab={defaultTab} />);
+
+      const marker = screen.getByTestId('vault-connection-icon');
+      expect(marker).toHaveAttribute('data-status', 'in-vault');
+      expect(screen.getByTitle('Saved in vault')).toBe(marker);
+    });
+
+    it('finds matching URLs inside vault groups', () => {
+      mockStore.appearanceSettings.vaultIndicatorStyle = 'icon';
+      mockStore.vault = [{
+        id: 'vault-group-1-1',
+        title: 'Saved Group',
+        color: 'blue',
+        collapsed: false,
+        savedAt: 1,
+        originalId: 1,
+        tabs: [{ ...vaultTab('https://example.com/'), id: 'vault-tab-2-1', originalId: 2 }],
+      }];
+
+      render(<TabCard tab={defaultTab} />);
+
+      expect(screen.getByTestId('vault-connection-icon')).toBeInTheDocument();
+    });
+
+    it('does not match a different query string', () => {
+      mockStore.appearanceSettings.vaultIndicatorStyle = 'icon';
+      mockStore.vault = [vaultTab('https://example.com/?page=2')];
+
+      render(<TabCard tab={{ ...defaultTab, url: 'https://example.com/?page=1' }} />);
+
+      expect(screen.queryByTestId('vault-connection-icon')).not.toBeInTheDocument();
+    });
+
+    it('shows a dot marker with the configured color', () => {
+      mockStore.appearanceSettings.vaultIndicatorStyle = 'dot';
+      mockStore.appearanceSettings.vaultIndicatorColor = '#ff5500';
+      mockStore.vault = [vaultTab(defaultTab.url)];
+
+      render(<TabCard tab={defaultTab} />);
+
+      const marker = screen.getByTestId('vault-connection-dot');
+      expect(marker).toBeInTheDocument();
+      const dot = marker.firstElementChild as HTMLElement;
+      expect(dot).toHaveStyle({ backgroundColor: '#ff5500' });
+    });
+
+    it('shows a border marker with configured color and thickness', () => {
+      mockStore.appearanceSettings.vaultIndicatorStyle = 'border';
+      mockStore.appearanceSettings.vaultIndicatorColor = '#123456';
+      mockStore.appearanceSettings.vaultIndicatorBorderWidth = 3;
+      mockStore.vault = [vaultTab(defaultTab.url)];
+
+      render(<TabCard tab={defaultTab} />);
+
+      const border = screen.getByTestId('vault-connection-border');
+      expect(border.style.borderWidth).toBe('3px');
+      expect(border.style.borderColor).toBe('rgb(18, 52, 86)');
+      expect(screen.queryByTestId('vault-connection-icon')).not.toBeInTheDocument();
+    });
+
+    it('shows no indicator when the style is off', () => {
+      mockStore.appearanceSettings.vaultIndicatorStyle = 'off';
+      mockStore.vault = [vaultTab(defaultTab.url)];
+
+      render(<TabCard tab={defaultTab} />);
+
+      expect(screen.queryByTestId('vault-connection-icon')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('vault-connection-dot')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('vault-connection-border')).not.toBeInTheDocument();
+    });
+
+    it('marks vault cards when a matching live tab is open', () => {
+      mockStore.appearanceSettings.vaultIndicatorStyle = 'icon';
+      mockStore.islands = [defaultTab];
+
+      render(<TabCard tab={defaultTab} isVault={true} />);
+
+      const marker = screen.getByTestId('vault-connection-icon');
+      expect(marker).toHaveAttribute('data-status', 'open-live');
+      expect(screen.getByTitle('Open in a tab')).toBe(marker);
+    });
+
+    it('does not mark a vault card just because its own URL is in the vault', () => {
+      mockStore.appearanceSettings.vaultIndicatorStyle = 'icon';
+      mockStore.vault = [vaultTab(defaultTab.url)];
+
+      render(<TabCard tab={defaultTab} isVault={true} />);
+
+      expect(screen.queryByTestId('vault-connection-icon')).not.toBeInTheDocument();
     });
   });
 

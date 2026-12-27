@@ -3,6 +3,8 @@ import { ChevronDown, ChevronRight, Trash2, Save, LogOut, ExternalLink, Edit3, X
 import { useSortable, SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { TabCard } from './TabCard';
+import { VaultConnectionBorder, VaultConnectionMarker, type VaultConnectionState } from './VaultConnectionIndicator';
+import { useVaultGroupConnectionStatus } from '../hooks/useVaultConnection';
 import { ContextMenu } from './ContextMenu';
 import { cn, getIslandBorderColor, getBorderRadiusClass, getBottomBorderRadiusClass } from '../utils/cn';
 import { Island as IslandType, Tab, UniversalId } from '../types/index';
@@ -45,8 +47,15 @@ export const Island: React.FC<IslandProps> = React.memo(({
   isVault,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
-  const { appearanceSettings, setIsRenaming, toggleLiveGroupCollapse } = useStore();
+  const appearanceSettings = useStore(state => state.appearanceSettings);
+  const setIsRenaming = useStore(state => state.setIsRenaming);
+  const toggleLiveGroupCollapse = useStore(state => state.toggleLiveGroupCollapse);
   const supportsGroupCollapse = useStore(state => state.supportsGroupCollapse);
+  const isGroupConnectionVisible = Boolean(island.collapsed && !isOverlay);
+  const isGroupConnected = useVaultGroupConnectionStatus(island.tabs || [], Boolean(isVault), isGroupConnectionVisible);
+  const groupConnection: VaultConnectionState | null = isGroupConnected
+    ? (isVault ? 'open-live' : 'in-vault')
+    : null;
   const [editTitle, setEditTitle] = useState(island.title);
   const [showMenu, setShowMenu] = useState(false);
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
@@ -248,6 +257,11 @@ export const Island: React.FC<IslandProps> = React.memo(({
             )}
           </span>
         )}
+        <VaultConnectionMarker
+          state={groupConnection}
+          style={appearanceSettings.vaultIndicatorStyle}
+          color={appearanceSettings.vaultIndicatorColor}
+        />
         <div className={cn(
           "flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-auto relative z-10",
           isEditing && "hidden"
@@ -298,6 +312,12 @@ export const Island: React.FC<IslandProps> = React.memo(({
         {isOverlay && (
           <div className="absolute inset-0 bg-gradient-to-r from-gx-accent/10 via-transparent to-gx-red/10 rounded-lg animate-pulse-glow" />
         )}
+        <VaultConnectionBorder
+          state={groupConnection}
+          style={appearanceSettings.vaultIndicatorStyle}
+          color={appearanceSettings.vaultIndicatorColor}
+          width={appearanceSettings.vaultIndicatorBorderWidth}
+        />
       </div>
 
       {/* Context Menu */}

@@ -8,6 +8,8 @@ import { parseNumericId, isIsland, useStore } from '../store/useStore';
 import { isSearchActive } from '../search';
 import { Favicon } from './Favicon';
 import { TabIndicators } from './TabIndicators';
+import { VaultConnectionBorder, type VaultConnectionState } from './VaultConnectionIndicator';
+import { useVaultConnectionStatus } from '../hooks/useVaultConnection';
 import { useScrollContainer } from '../contexts/ScrollContainerContext';
 import { ContextMenu } from './ContextMenu';
 import { INTERSECTION_OBSERVER_MARGIN_PX, TAB_LOAD_DELAY_BASE_MS, Z_INDEX_SCALE, TAB_GAP_DEFAULT, TAB_FAVICON_MARGIN_LEFT_DEFAULT, TAB_FAVICON_MARGIN_RIGHT_DEFAULT } from '../constants';
@@ -38,13 +40,17 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
   const cardRef = useRef<HTMLDivElement>(null);
   const [priority, setPriority] = useState<number | null>(null);
   const [hasStartedLoading, setHasStartedLoading] = useState(false);
-  const { appearanceSettings, islands, vault, removeFromVault } = useStore();
+  const appearanceSettings = useStore((state) => state.appearanceSettings);
+  const islands = useStore((state) => (isVault ? null : state.islands));
+  const removeFromVault = useStore((state) => state.removeFromVault);
+  const isConnected = useVaultConnectionStatus(tab.url, Boolean(isVault));
+  const vaultConnection: VaultConnectionState | null = isConnected
+    ? (isVault ? 'open-live' : 'in-vault')
+    : null;
 
   const tabsBelow = React.useMemo(() => {
-    if (isVault) return [];
-    const items = islands;
-    if (!items) return [];
-    const allTabs = items.flatMap((item) => (isIsland(item) ? item.tabs : [item]));
+    if (isVault || !islands) return [];
+    const allTabs = islands.flatMap((item) => (isIsland(item) ? item.tabs : [item]));
     const liveTab = tab as Tab;
     return allTabs.filter(
       (t) => t.index > liveTab.index && t.windowId === liveTab.windowId && String(t.id) !== String(liveTab.id)
@@ -242,7 +248,7 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
         )}
 
         {appearanceSettings.tabElementOrder === 'indicators-first' && (
-          <TabIndicators tab={tab} settings={appearanceSettings} />
+          <TabIndicators tab={tab} settings={appearanceSettings} vaultConnection={vaultConnection} />
         )}
 
         {appearanceSettings.showFavicons && (
@@ -261,11 +267,11 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
           </div>
         )}
         {appearanceSettings.tabElementOrder === 'favicon-indicators-title' && (
-          <TabIndicators tab={tab} settings={appearanceSettings} />
+          <TabIndicators tab={tab} settings={appearanceSettings} vaultConnection={vaultConnection} />
         )}
         <span className="flex-1 text-xs font-medium truncate pointer-events-none relative z-10">{tab.title}</span>
         {appearanceSettings.tabElementOrder === 'favicon-first' && (
-          <TabIndicators tab={tab} settings={appearanceSettings} />
+          <TabIndicators tab={tab} settings={appearanceSettings} vaultConnection={vaultConnection} />
         )}
 
         {/* Action Buttons - visible on hover */}
@@ -335,6 +341,13 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
         {tab.active && appearanceSettings.showActiveIndicator && (
           <div className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-3 bg-gx-accent rounded-r-full shadow-[0_0_8px_#7f22fe] z-20" />
         )}
+
+        <VaultConnectionBorder
+          state={vaultConnection}
+          style={appearanceSettings.vaultIndicatorStyle}
+          color={appearanceSettings.vaultIndicatorColor}
+          width={appearanceSettings.vaultIndicatorBorderWidth}
+        />
       </div>
 
       <ContextMenu

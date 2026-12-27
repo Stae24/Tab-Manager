@@ -67,11 +67,30 @@ import {
   getStorageStats,
 } from '../vaultStorage';
 import { KEY_ORDER } from '../../services/vaultService';
+import { isVaultUrlSaved } from '../vaultConnection';
 import type { VaultItem } from '../../types/index';
 
 const clearMockStorage = () => {
   Object.keys(mockSyncStorage).forEach(k => delete mockSyncStorage[k]);
   Object.keys(mockLocalStorage).forEach(k => delete mockLocalStorage[k]);
+};
+
+const getStoredPayload = (): string => {
+  const meta = mockSyncStorage[VAULT_META_KEY] as { chunkKeys?: string[]; chunkCount?: number } | undefined;
+  if (!meta) throw new Error('No vault metadata found in sync storage');
+
+  const keys = meta.chunkKeys ?? Array.from(
+    { length: meta.chunkCount ?? 0 },
+    (_, i) => `${VAULT_CHUNK_PREFIX}${i}`
+  );
+  const compressed = keys.map((key) => {
+    const chunk = mockSyncStorage[key];
+    if (typeof chunk !== 'string') throw new Error(`Missing vault chunk: ${key}`);
+    return chunk;
+  }).join('');
+  const payload = LZString.decompressFromUTF16(compressed);
+  if (!payload) throw new Error('Failed to decompress stored vault payload');
+  return payload;
 };
 
 beforeEach(() => {
@@ -293,6 +312,26 @@ describe('vaultStorage - compression', () => {
     
     expect(loaded[0].title).toBe('Special chars: 日本語 émojis 🎉');
     expect((loaded[1] as any).url).toBe('https://example.com/path?query=value&foo=bar#anchor');
+  });
+
+  it('writes a normalized payload substantially smaller than raw vault JSON', async () => {
+    const largeVault: VaultItem[] = [];
+    for (let i = 0; i < 20; i++) {
+      const item = createMockVaultItem(i, `Tab ${i}`);
+      (item as any).url = `https://www.example.com/page/${i}?utm_source=newsletter&utm_medium=email&utm_campaign=launch&id=${i}`;
+      largeVault.push(item);
+    }
+
+    const rawSize = JSON.stringify(largeVault).length;
+
+    await saveVault(largeVault, { syncEnabled: true });
+
+    const payload = getStoredPayload();
+    expect(payload.length).toBeLessThan(rawSize * 0.6);
+    expect(payload).not.toContain('www.example.com');
+    expect(payload).not.toContain('utm_source');
+    expect(payload).not.toContain('utm_medium');
+    expect(payload).not.toContain('utm_campaign');
   });
 });
 
@@ -521,6 +560,32 @@ describe('vaultStorage - URL normalization', () => {
     expect(getUrl(loaded[0])).toBe('https://youtube.com/watch?v=abc');
   });
 
+  it('does not persist stripped www or tracking parameters in the stored payload', async () => {
+    const vault = [
+      createVaultItemWithUrl(
+        1,
+        'https://www.youtube.com/watch?v=abc&utm_source=twitter&utm_medium=social'
+      ),
+    ];
+
+    await saveVault(vault, { syncEnabled: true });
+
+    const payload = getStoredPayload();
+    expect(payload).toContain('youtube.com/watch?v=abc');
+    expect(payload).not.toContain('www.youtube.com');
+    expect(payload).not.toContain('utm_source');
+    expect(payload).not.toContain('utm_medium');
+  });
+
+  it('keeps normalized saved URLs connected to the original live URL', async () => {
+    const originalUrl = 'https://www.youtube.com/watch?v=abc&utm_source=twitter&utm_medium=social';
+
+    await saveVault([createVaultItemWithUrl(1, originalUrl)], { syncEnabled: true });
+    const { vault: loaded } = await loadVault({ syncEnabled: true });
+
+    expect(isVaultUrlSaved(originalUrl, loaded)).toBe(true);
+  });
+
   it('removes UTM tracking parameters', async () => {
     const vault = [createVaultItemWithUrl(1, 'https://example.com/page?utm_source=twitter&utm_medium=social&id=123')];
     
@@ -609,6 +674,7 @@ describe('vaultStorage - URL normalization', () => {
     expect(getUrl(loaded[1])).toBe('file:///home/user/document.pdf');
     expect(getUrl(loaded[2])).toBe('about:blank');
   });
+
 });
 
 describe('vaultStorage - domain deduplication', () => {
@@ -662,6 +728,28 @@ describe('vaultStorage - domain deduplication', () => {
     expect(getUrl(loaded[1])).toBe('https://youtube.com/watch?v=def');
     expect(getUrl(loaded[2])).toBe('https://github.com/user/repo');
   });
+
+  it('does not retain original www or tracking URLs in domain-deduplicated payloads', async () => {
+    const vault = [
+      createVaultItemWithUrl(1, 'https://www.youtube.com/watch?v=abc&utm_source=twitter'),
+      createVaultItemWithUrl(2, 'https://www.youtube.com/watch?v=def&utm_medium=social'),
+      createVaultItemWithUrl(3, 'https://www.youtube.com/watch?v=ghi&utm_campaign=launch'),
+    ];
+
+    await saveVault(vault, { syncEnabled: true });
+
+    const meta = mockSyncStorage[VAULT_META_KEY] as any;
+    expect(meta.domainDedup).toBe(true);
+
+    const payload = getStoredPayload();
+    expect(payload).toContain('youtube.com');
+    expect(payload).not.toContain('www.youtube.com');
+    expect(payload).not.toContain('utm_source');
+    expect(payload).not.toContain('utm_medium');
+    expect(payload).not.toContain('utm_campaign');
+  });
+
+
 
   it('falls back to simple minification for small vaults', async () => {
     const vault = [

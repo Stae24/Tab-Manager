@@ -25,6 +25,7 @@ import {
 } from '../constants';
 import { VAULT_META_KEY, VAULT_CHUNK_PREFIX, VAULT_DIFF_KEY, VAULT_LOCAL_KEY, LEGACY_VAULT_KEY, LEGACY_VAULT_BACKUP_KEY, getVaultChunkKeys } from './storageKeys';
 import { logger } from '../utils/logger';
+import { denormalizeStorageUrl, normalizeUrlForStorage } from '../utils/urlNormalization';
 
 const getByteLength = (str: string): number => new TextEncoder().encode(str).length;
 
@@ -108,77 +109,6 @@ function estimateBytesInUse(
   return total;
 }
 
-const TRACKING_PARAMS = new Set([
-  'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
-  'fbclid', 'gclid', 'msclkid', 'ref', 'source', '_ga', 'mc_cid', 'mc_eid'
-]);
-
-function normalizeUrl(url: string): string {
-  try {
-    const parsed = new URL(url);
-
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return url;
-    }
-
-    let hostname = parsed.hostname.replace(/^www\./, '');
-
-    const params = new URLSearchParams(parsed.search);
-    for (const key of Array.from(params.keys())) {
-      if (TRACKING_PARAMS.has(key.toLowerCase())) {
-        params.delete(key);
-      }
-    }
-
-    const protocolMarker = parsed.protocol === 'https:' ? 's:' : 'h:';
-    let normalized = protocolMarker + hostname;
-
-    if (parsed.port) {
-      normalized += ':' + parsed.port;
-    }
-
-    if (parsed.pathname && parsed.pathname !== '/') {
-      let path = parsed.pathname;
-      if (path.endsWith('/')) {
-        path = path.slice(0, -1);
-      }
-      normalized += path;
-    }
-
-    const cleanSearch = params.toString();
-    if (cleanSearch) {
-      normalized += '?' + cleanSearch;
-    }
-
-    if (parsed.hash && parsed.hash !== '#') {
-      normalized += parsed.hash;
-    }
-
-    return normalized;
-  } catch {
-    return url;
-  }
-}
-
-function denormalizeUrl(normalized: string): string {
-  if (normalized.startsWith('http://') || normalized.startsWith('https://')) {
-    return normalized;
-  }
-
-  if (normalized.startsWith('s:')) {
-    return 'https://' + normalized.slice(2);
-  }
-  if (normalized.startsWith('h:')) {
-    return 'http://' + normalized.slice(2);
-  }
-
-  if (/^[a-z][a-z0-9+.-]*:/i.test(normalized)) {
-    return normalized;
-  }
-
-  return 'https://' + normalized;
-}
-
 const KEY_MAP = {
   id: 'i', title: 't', url: 'u', favicon: 'f',
   savedAt: 's', originalId: 'o', color: 'c',
@@ -241,7 +171,7 @@ function minifyVaultItemWithNormalizedUrls(item: VaultItem): unknown[] {
     for (const key of KEY_ORDER) {
       const value = island[key as keyof VaultIsland];
       if (key === 'tabs' && Array.isArray(value)) {
-        result.push((value as VaultTab[]).map(tab => minifyVaultTab({ ...tab, url: normalizeUrl(tab.url) })));
+        result.push((value as VaultTab[]).map(tab => minifyVaultTab({ ...tab, url: normalizeUrlForStorage(tab.url) })));
       } else if (value !== undefined) {
         result.push(value);
       } else {
@@ -259,7 +189,7 @@ function minifyVaultItemWithNormalizedUrls(item: VaultItem): unknown[] {
     }
     const value = tab[key as keyof VaultTab];
     if (key === 'url' && typeof value === 'string') {
-      result.push(normalizeUrl(value));
+      result.push(normalizeUrlForStorage(value));
     } else if (value !== undefined) {
       result.push(value);
     } else {
@@ -281,12 +211,12 @@ function minifyVault(vault: VaultItem[]): MinifyResult {
 
   for (const item of vault) {
     if (isTabWithUrl(item)) {
-      const { domain } = extractDomain(normalizeUrl(item.url));
+      const { domain } = extractDomain(normalizeUrlForStorage(item.url));
       domainSet.add(domain);
       totalUrlLength += item.url.length;
     } else if ('tabs' in item && Array.isArray(item.tabs)) {
       for (const tab of item.tabs) {
-        const { domain } = extractDomain(normalizeUrl(tab.url));
+        const { domain } = extractDomain(normalizeUrlForStorage(tab.url));
         domainSet.add(domain);
         totalUrlLength += tab.url.length;
       }
@@ -391,10 +321,10 @@ function expandVaultItem(data: unknown[]): VaultItem {
 
 function denormalizeUrlInItem(item: VaultItem): VaultItem {
   if (isTabWithUrl(item)) {
-    item.url = denormalizeUrl(item.url);
+    item.url = denormalizeStorageUrl(item.url);
   } else if ('tabs' in item && Array.isArray(item.tabs)) {
     for (const tab of item.tabs) {
-      tab.url = denormalizeUrl(tab.url);
+      tab.url = denormalizeStorageUrl(tab.url);
     }
   }
   return item;
@@ -451,7 +381,7 @@ function minifyVaultWithDomains(vault: VaultItem[]): MinifiedVaultWithDomains {
 
   const itemsWithDomainRefs = vault.map(item => {
     if (isTabWithUrl(item)) {
-      const normalizedUrl = normalizeUrl(item.url);
+      const normalizedUrl = normalizeUrlForStorage(item.url);
       const { domain, path } = extractDomain(normalizedUrl);
 
       let domainIndex = domainMap.get(domain);
@@ -468,7 +398,7 @@ function minifyVaultWithDomains(vault: VaultItem[]): MinifiedVaultWithDomains {
     } else {
       const island = item as VaultIsland;
       const normalizedTabs = island.tabs.map(tab => {
-        const normalizedUrl = normalizeUrl(tab.url);
+        const normalizedUrl = normalizeUrlForStorage(tab.url);
         const { domain, path } = extractDomain(normalizedUrl);
 
         let domainIndex = domainMap.get(domain);
@@ -502,10 +432,10 @@ function reconstructUrl(urlString: string, domains: string[]): string {
     const domainIndex = parseInt(urlMatch[1], 10);
     const path = urlMatch[2];
     if (Number.isSafeInteger(domainIndex) && domainIndex >= 0 && domainIndex < domains.length) {
-      return denormalizeUrl(domains[domainIndex] + path);
+      return denormalizeStorageUrl(domains[domainIndex] + path);
     }
   }
-  return denormalizeUrl(urlString);
+  return denormalizeStorageUrl(urlString);
 }
 
 function expandVaultWithDomains(data: MinifiedVaultWithDomains): VaultItem[] {

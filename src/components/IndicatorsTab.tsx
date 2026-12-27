@@ -1,9 +1,18 @@
 import React from 'react';
-import { Sparkles, CheckCircle2, Volume2, Volume1, VolumeX, Snowflake, Hash } from 'lucide-react';
+import { Sparkles, CheckCircle2, Volume2, Volume1, VolumeX, Snowflake, Hash, Archive, Circle, Square } from 'lucide-react';
 import { CollapsibleSection } from './ui/CollapsibleSection';
 import { Dropdown } from './ui/Dropdown';
 import { Toggle } from './ui/Toggle';
-import type { AppearanceSettings, FaviconSource, FaviconFallback, FaviconSize, AudioIndicatorMode } from '../types';
+import { Slider } from './ui/Slider';
+import { ColorPalette } from './ui/ColorPalette';
+import { VaultConnectionBorder, VaultConnectionMarker } from './VaultConnectionIndicator';
+import {
+    VAULT_INDICATOR_BORDER_WIDTH_MAX,
+    VAULT_INDICATOR_BORDER_WIDTH_MIN,
+    VAULT_INDICATOR_BORDER_WIDTH_STEP,
+} from '../constants';
+import { sanitizeVaultIndicatorBorderWidth, sanitizeVaultIndicatorColor } from '../utils/vaultConnection';
+import type { AppearanceSettings, FaviconSource, FaviconFallback, FaviconSize, AudioIndicatorMode, VaultIndicatorStyle } from '../types';
 import type { SettingSection } from './AppearanceSettingsPanel';
 
 export const SETTING_SECTIONS: SettingSection[] = [
@@ -47,6 +56,17 @@ export const SETTING_SECTIONS: SettingSection[] = [
         ],
     },
     {
+        id: 'vault-indicators',
+        title: 'Vault Tabs',
+        category: 'indicators',
+        icon: Archive,
+        controls: [
+            { id: 'vault-indicator-style', label: 'Vault Indicator Style', description: 'Mark live tabs that are saved in the vault, and vault tabs that are open in a tab', keywords: ['vault', 'saved', 'open', 'indicator', 'icon', 'dot', 'border', 'style'] },
+            { id: 'vault-indicator-color', label: 'Vault Indicator Color', keywords: ['vault', 'indicator', 'color', 'border', 'icon', 'dot'] },
+            { id: 'vault-indicator-border', label: 'Vault Indicator Border Thickness', keywords: ['vault', 'indicator', 'border', 'thickness', 'size', 'width'] },
+        ],
+    },
+    {
         id: 'tab-count',
         title: 'Tab Count',
         category: 'indicators',
@@ -72,6 +92,10 @@ export const IndicatorsTab: React.FC<IndicatorsTabProps> = ({
     toggleSection,
     highlightedControl,
 }) => {
+    const vaultIndicatorStyle: VaultIndicatorStyle = appearanceSettings.vaultIndicatorStyle ?? 'icon';
+    const vaultIndicatorColor = sanitizeVaultIndicatorColor(appearanceSettings.vaultIndicatorColor);
+    const vaultIndicatorBorderWidth = sanitizeVaultIndicatorBorderWidth(appearanceSettings.vaultIndicatorBorderWidth);
+
     return (
         <>
             <CollapsibleSection
@@ -188,6 +212,73 @@ export const IndicatorsTab: React.FC<IndicatorsTabProps> = ({
                     description="Show snowflake icon for discarded (sleeping) tabs"
                     highlighted={highlightedControl?.sectionId === 'frozen-indicators' && highlightedControl?.controlId === 'show-frozen'}
                 />
+            </CollapsibleSection>
+
+            <CollapsibleSection
+                id="vault-indicators"
+                title="Vault Tabs"
+                icon={Archive}
+                isExpanded={expandedSections.has('vault-indicators')}
+                onToggle={() => toggleSection('vault-indicators')}
+            >
+                <Dropdown
+                    value={vaultIndicatorStyle}
+                    onChange={(value) => setAppearanceSettings({ vaultIndicatorStyle: value as VaultIndicatorStyle })}
+                    options={[
+                        { value: 'off', label: 'Off' },
+                        { value: 'icon', label: 'Icon', icon: Archive },
+                        { value: 'dot', label: 'Dot', icon: Circle },
+                        { value: 'border', label: 'Border', icon: Square },
+                    ]}
+                    label="Indicator Style"
+                    highlighted={highlightedControl?.sectionId === 'vault-indicators' && highlightedControl?.controlId === 'vault-indicator-style'}
+                />
+                {vaultIndicatorStyle !== 'off' && (
+                    <div className="mt-4 space-y-4">
+                        <ColorPalette
+                            value={vaultIndicatorColor}
+                            onChange={(color) => setAppearanceSettings({ vaultIndicatorColor: color })}
+                            label="Indicator Color"
+                        />
+                        {vaultIndicatorStyle === 'border' && (
+                            <Slider
+                                value={vaultIndicatorBorderWidth}
+                                onChange={(value) => setAppearanceSettings({ vaultIndicatorBorderWidth: value })}
+                                min={VAULT_INDICATOR_BORDER_WIDTH_MIN}
+                                max={VAULT_INDICATOR_BORDER_WIDTH_MAX}
+                                step={VAULT_INDICATOR_BORDER_WIDTH_STEP}
+                                label="Border Thickness"
+                                displayValue={`${vaultIndicatorBorderWidth}px`}
+                                highlighted={highlightedControl?.sectionId === 'vault-indicators' && highlightedControl?.controlId === 'vault-indicator-border'}
+                            />
+                        )}
+                        <div aria-hidden="true">
+                            <span className="text-[10px] text-gray-500 font-bold tracking-widest uppercase block mb-2">Preview</span>
+                            <div className="space-y-2">
+                                {[
+                                    { key: 'in-vault', label: 'Live tab saved in vault', state: 'in-vault' as const },
+                                    { key: 'open-live', label: 'Vault tab open in a tab', state: 'open-live' as const },
+                                ].map((preview) => (
+                                    <div key={preview.key} className="relative flex items-center gap-2 rounded-lg border border-gx-border bg-gx-gray/50 px-3 py-2">
+                                        <span className="truncate text-xs text-gx-text">{preview.label}</span>
+                                        <VaultConnectionMarker
+                                            state={preview.state}
+                                            style={vaultIndicatorStyle}
+                                            color={vaultIndicatorColor}
+                                            className="ml-auto"
+                                        />
+                                        <VaultConnectionBorder
+                                            state={preview.state}
+                                            style={vaultIndicatorStyle}
+                                            color={vaultIndicatorColor}
+                                            width={vaultIndicatorBorderWidth}
+                                        />
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                )}
             </CollapsibleSection>
 
             <CollapsibleSection

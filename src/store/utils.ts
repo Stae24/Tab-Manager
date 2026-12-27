@@ -45,8 +45,17 @@ import {
   TAB_GAP_DEFAULT,
   TAB_INDICATOR_GAP_DEFAULT,
   TAB_FAVICON_MARGIN_LEFT_DEFAULT,
-  TAB_FAVICON_MARGIN_RIGHT_DEFAULT
+  TAB_FAVICON_MARGIN_RIGHT_DEFAULT,
+  VAULT_INDICATOR_COLOR_DEFAULT,
+  VAULT_INDICATOR_BORDER_WIDTH_DEFAULT
 } from '../constants';
+import {
+  isVaultIndicatorStyle,
+  isValidVaultIndicatorBorderWidth,
+  isValidVaultIndicatorColor,
+  sanitizeVaultIndicatorBorderWidth,
+  sanitizeVaultIndicatorColor
+} from '../utils/vaultConnection';
 
 export const VALID_THEMES = ['dark', 'light', 'system', 'dark-pro', 'ocean', 'forest', 'sunset', 'dracula', 'nord', 'monokai', 'solarized-light', 'solarized-dark', 'midnight', 'cyberpunk', 'coffee'] as const;
 
@@ -227,6 +236,9 @@ export const isAppearanceSettings = (settings: unknown): settings is AppearanceS
     !!s.animationIntensity && ['full', 'subtle', 'off'].includes(s.animationIntensity) &&
     typeof s.showFavicons === 'boolean' &&
     !!s.showAudioIndicators && ['off', 'playing', 'muted', 'both'].includes(s.showAudioIndicators) &&
+    (s.vaultIndicatorStyle === undefined || isVaultIndicatorStyle(s.vaultIndicatorStyle)) &&
+    (s.vaultIndicatorColor === undefined || isValidVaultIndicatorColor(s.vaultIndicatorColor)) &&
+    (s.vaultIndicatorBorderWidth === undefined || isValidVaultIndicatorBorderWidth(s.vaultIndicatorBorderWidth)) &&
     typeof s.showFrozenIndicators === 'boolean' &&
     typeof s.showActiveIndicator === 'boolean' &&
     typeof s.showTabCount === 'boolean' &&
@@ -264,6 +276,13 @@ export const isAppearanceSettings = (settings: unknown): settings is AppearanceS
   );
 };
 
+const sanitizeVaultIndicatorSettings = (settings: AppearanceSettings): AppearanceSettings => ({
+  ...settings,
+  vaultIndicatorStyle: isVaultIndicatorStyle(settings.vaultIndicatorStyle) ? settings.vaultIndicatorStyle : 'icon',
+  vaultIndicatorColor: sanitizeVaultIndicatorColor(settings.vaultIndicatorColor),
+  vaultIndicatorBorderWidth: sanitizeVaultIndicatorBorderWidth(settings.vaultIndicatorBorderWidth),
+});
+
 export const mergeAppearanceSettings = (settings: unknown): AppearanceSettings => {
   if (isAppearanceSettings(settings)) {
     const merged = { ...defaultAppearanceSettings, ...settings };
@@ -279,7 +298,7 @@ export const mergeAppearanceSettings = (settings: unknown): AppearanceSettings =
       merged.panelHeaderPaddingRight = s.panelHeaderPaddingX;
     }
 
-    return merged;
+    return sanitizeVaultIndicatorSettings(merged);
   }
 
   if (settings && typeof settings === 'object') {
@@ -288,14 +307,14 @@ export const mergeAppearanceSettings = (settings: unknown): AppearanceSettings =
       const migratedAccent: AccentMode = s.themeElements.accent
         ? (s.accentColor ? 'custom' : 'theme')
         : 'none';
-      return {
+      return sanitizeVaultIndicatorSettings({
         ...defaultAppearanceSettings,
         ...s,
         themeElements: {
           ...s.themeElements,
           accent: migratedAccent
         }
-      };
+      });
     }
 
     // Migrate legacy panel header padding to granular settings
@@ -308,7 +327,7 @@ export const mergeAppearanceSettings = (settings: unknown): AppearanceSettings =
       merged.panelHeaderPaddingLeft = s.panelHeaderPaddingX;
       merged.panelHeaderPaddingRight = s.panelHeaderPaddingX;
     }
-    return merged;
+    return sanitizeVaultIndicatorSettings(merged);
   }
 
   return defaultAppearanceSettings;
@@ -380,6 +399,9 @@ export const defaultAppearanceSettings: AppearanceSettings = {
   animationIntensity: 'full',
   showFavicons: true,
   showAudioIndicators: 'both',
+  vaultIndicatorStyle: 'icon',
+  vaultIndicatorColor: VAULT_INDICATOR_COLOR_DEFAULT,
+  vaultIndicatorBorderWidth: VAULT_INDICATOR_BORDER_WIDTH_DEFAULT,
   showFrozenIndicators: true,
   showActiveIndicator: true,
   showTabCount: true,

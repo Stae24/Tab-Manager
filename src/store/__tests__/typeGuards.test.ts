@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { isAppearanceSettings, isVaultItems, defaultAppearanceSettings } from '../useStore';
+import { mergeAppearanceSettings } from '../utils';
 import { VaultItem, VaultTab, Tab, Island } from '../../types';
 
 describe('Type Guards', () => {
@@ -22,6 +23,41 @@ describe('Type Guards', () => {
     it('should return false for invalid enum values', () => {
       const invalid = { ...defaultAppearanceSettings, theme: 'invalid' };
       expect(isAppearanceSettings(invalid)).toBe(false);
+    });
+
+    it('should accept legacy settings without vault indicator fields', () => {
+      const legacy = { ...defaultAppearanceSettings };
+      delete (legacy as Partial<typeof legacy>).vaultIndicatorStyle;
+      delete (legacy as Partial<typeof legacy>).vaultIndicatorColor;
+      delete (legacy as Partial<typeof legacy>).vaultIndicatorBorderWidth;
+
+      expect(isAppearanceSettings(legacy)).toBe(true);
+      expect(mergeAppearanceSettings(legacy)).toMatchObject({
+        vaultIndicatorStyle: 'icon',
+        vaultIndicatorColor: '#00d4ff',
+        vaultIndicatorBorderWidth: 2,
+      });
+    });
+
+    it('should reject invalid vault indicator field values', () => {
+      expect(isAppearanceSettings({ ...defaultAppearanceSettings, vaultIndicatorStyle: 'glow' })).toBe(false);
+      expect(isAppearanceSettings({ ...defaultAppearanceSettings, vaultIndicatorColor: 'cyan' })).toBe(false);
+      expect(isAppearanceSettings({ ...defaultAppearanceSettings, vaultIndicatorBorderWidth: 9 })).toBe(false);
+    });
+
+    it('should sanitize invalid vault indicator values when merging', () => {
+      const merged = mergeAppearanceSettings({
+        ...defaultAppearanceSettings,
+        vaultIndicatorStyle: 'glow',
+        vaultIndicatorColor: 'nope',
+        vaultIndicatorBorderWidth: 99,
+      });
+
+      expect(merged).toMatchObject({
+        vaultIndicatorStyle: 'icon',
+        vaultIndicatorColor: '#00d4ff',
+        vaultIndicatorBorderWidth: 4,
+      });
     });
   });
 

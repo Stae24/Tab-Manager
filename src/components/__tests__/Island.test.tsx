@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
 import userEvent from '@testing-library/user-event';
+import type { LiveItem, VaultIndicatorStyle, VaultItem } from '../../types';
 
 vi.mock('@dnd-kit/sortable', () => ({
   useSortable: vi.fn(() => ({
@@ -32,12 +33,19 @@ const mockStore = {
     showTabCount: true,
     compactGroupHeaders: false,
     dragOpacity: 0.5,
+    vaultIndicatorStyle: 'off' as VaultIndicatorStyle,
+    vaultIndicatorColor: '#00d4ff',
+    vaultIndicatorBorderWidth: 2,
   },
+  islands: [] as LiveItem[],
+  vault: [] as VaultItem[],
   setIsRenaming: vi.fn(),
+  toggleLiveGroupCollapse: vi.fn(),
+  supportsGroupCollapse: true,
 };
 
 vi.mock('../../store/useStore', () => ({
-  useStore: vi.fn(() => mockStore),
+  useStore: vi.fn((selector?: (state: typeof mockStore) => unknown) => selector ? selector(mockStore) : mockStore),
   parseNumericId: vi.fn((id: string) => {
     const match = id.match(/live-(?:tab|group)-(\d+)/);
     return match ? parseInt(match[1], 10) : null;
@@ -88,6 +96,11 @@ describe('Island', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     vi.resetModules();
+    mockStore.appearanceSettings.vaultIndicatorStyle = 'off';
+    mockStore.appearanceSettings.vaultIndicatorColor = '#00d4ff';
+    mockStore.appearanceSettings.vaultIndicatorBorderWidth = 2;
+    mockStore.islands = [];
+    mockStore.vault = [];
     const module = await import('../Island');
     Island = module.Island;
     const chromeApi = await import('../../utils/chromeApi');
@@ -155,6 +168,80 @@ describe('Island', () => {
 
     it('applies correct button size from settings', () => {
       render(<Island island={defaultIsland} />);
+    });
+  });
+
+  describe('Vault Connection Indicators', () => {
+    it('marks a collapsed live group when one of its tabs is saved in the vault', () => {
+      mockStore.appearanceSettings.vaultIndicatorStyle = 'icon';
+      mockStore.vault = [{
+        id: 'vault-tab-1-1',
+        title: 'Saved Tab',
+        url: 'a.com',
+        favicon: '',
+        savedAt: 1,
+        originalId: 1,
+      }];
+
+      render(<Island island={{ ...defaultIsland, collapsed: true }} />);
+
+      const marker = screen.getByTestId('vault-connection-icon');
+      expect(marker).toHaveAttribute('data-status', 'in-vault');
+    });
+
+    it('marks a collapsed vault group when one of its tabs is open live', () => {
+      mockStore.appearanceSettings.vaultIndicatorStyle = 'dot';
+      mockStore.islands = [{
+        id: 'live-tab-3',
+        title: 'Live Tab',
+        url: 'b.com',
+        favicon: '',
+        active: false,
+        discarded: false,
+        windowId: 1,
+        index: 0,
+        groupId: -1,
+      }];
+
+      render(<Island island={{ ...defaultIsland, collapsed: true }} isVault={true} />);
+
+      expect(screen.getByTestId('vault-connection-dot')).toHaveAttribute('data-status', 'open-live');
+    });
+
+    it('does not mark an expanded group header', () => {
+      mockStore.appearanceSettings.vaultIndicatorStyle = 'icon';
+      mockStore.vault = [{
+        id: 'vault-tab-1-1',
+        title: 'Saved Tab',
+        url: 'a.com',
+        favicon: '',
+        savedAt: 1,
+        originalId: 1,
+      }];
+
+      render(<Island island={defaultIsland} />);
+
+      expect(screen.queryByTestId('vault-connection-icon')).not.toBeInTheDocument();
+    });
+
+    it('uses the configured border on a collapsed group header', () => {
+      mockStore.appearanceSettings.vaultIndicatorStyle = 'border';
+      mockStore.appearanceSettings.vaultIndicatorColor = '#abcdef';
+      mockStore.appearanceSettings.vaultIndicatorBorderWidth = 4;
+      mockStore.vault = [{
+        id: 'vault-tab-1-1',
+        title: 'Saved Tab',
+        url: 'a.com',
+        favicon: '',
+        savedAt: 1,
+        originalId: 1,
+      }];
+
+      render(<Island island={{ ...defaultIsland, collapsed: true }} />);
+
+      const border = screen.getByTestId('vault-connection-border');
+      expect(border.style.borderWidth).toBe('4px');
+      expect(border.style.borderColor).toBe('rgb(171, 205, 239)');
     });
   });
 

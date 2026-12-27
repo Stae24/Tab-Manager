@@ -135,6 +135,7 @@ export interface VaultLoadResult {
 export type ThemeMode = 'dark' | 'light' | 'system' | 'dark-pro' | 'ocean' | 'forest' | 'sunset' | 'dracula' | 'nord' | 'monokai' | 'solarized-light' | 'solarized-dark' | 'midnight' | 'cyberpunk' | 'coffee';
 export type AnimationIntensity = 'full' | 'subtle' | 'off';
 export type AudioIndicatorMode = 'off' | 'playing' | 'muted' | 'both';
+export type VaultIndicatorStyle = 'off' | 'icon' | 'dot' | 'border';
 export type BorderRadius = 'none' | 'small' | 'medium' | 'large' | 'full';
 export type ButtonSize = 'small' | 'medium' | 'large';
 export type IconPack = 'gx' | 'default' | 'minimal';
@@ -164,6 +165,9 @@ export interface AppearanceSettings {
 
   showFavicons: boolean;
   showAudioIndicators: AudioIndicatorMode;
+  vaultIndicatorStyle: VaultIndicatorStyle;
+  vaultIndicatorColor: string;
+  vaultIndicatorBorderWidth: number;
   showFrozenIndicators: boolean;
   showActiveIndicator: boolean;
   showTabCount: boolean;

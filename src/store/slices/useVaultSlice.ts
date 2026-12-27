@@ -7,6 +7,7 @@ import { tabService } from '../../services/tabService';
 import { settingsService } from '../../services/settingsService';
 import { isIsland, parseNumericId, findItemInList, isAppearanceSettings, liveItemToVaultItem } from '../utils';
 import { logger } from '../../utils/logger';
+import { normalizeVaultUrl } from '../../utils/vaultConnection';
 import { VAULT_QUOTA_SAFETY_MARGIN_BYTES } from '../../constants';
 
 import type { StoreState } from '../types';
@@ -514,21 +515,12 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
 
     const urlMap = new Map<string, TabRef[]>();
 
-    const normalizeUrl = (urlString: string): string => {
-      try {
-        const url = new URL(urlString);
-        return `${url.protocol}//${url.host.toLowerCase()}${url.pathname.replace(/\/+$/, '').toLowerCase()}${url.search}`;
-      } catch {
-        return urlString.split('#')[0].trim().replace(/\/+$/, '');
-      }
-    };
-
     vault.forEach((item) => {
       if ('tabs' in item && Array.isArray(item.tabs)) {
         const island = item as VaultIsland;
         island.tabs.forEach((tab, index) => {
-          if (tab.url) {
-            const normalized = normalizeUrl(tab.url);
+          const normalized = normalizeVaultUrl(tab.url);
+          if (normalized) {
             const existing = urlMap.get(normalized) || [];
             existing.push({ tab, islandId: String(item.id), tabIndex: index });
             urlMap.set(normalized, existing);
@@ -536,8 +528,8 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
         });
       } else {
         const tab = item as VaultTab;
-        if (tab.url) {
-          const normalized = normalizeUrl(tab.url);
+        const normalized = normalizeVaultUrl(tab.url);
+        if (normalized) {
           const existing = urlMap.get(normalized) || [];
           existing.push({ tab });
           urlMap.set(normalized, existing);

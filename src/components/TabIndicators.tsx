@@ -2,13 +2,22 @@ import React from 'react';
 import { Snowflake, VolumeX, Speaker } from 'lucide-react';
 import type { Tab, AppearanceSettings } from '../types/index';
 import { TAB_INDICATOR_GAP_DEFAULT } from '../constants';
+import { VaultConnectionMarker, type VaultConnectionState } from './VaultConnectionIndicator';
 
 interface TabIndicatorsProps {
   tab: Tab;
-  settings: Pick<AppearanceSettings, 'showFrozenIndicators' | 'showAudioIndicators' | 'tabIndicatorGap'>;
+  settings: Pick<
+    AppearanceSettings,
+    | 'showFrozenIndicators'
+    | 'showAudioIndicators'
+    | 'tabIndicatorGap'
+    | 'vaultIndicatorStyle'
+    | 'vaultIndicatorColor'
+  >;
+  vaultConnection?: VaultConnectionState | null;
 }
 
-export const TabIndicators: React.FC<TabIndicatorsProps> = ({ tab, settings }) => {
+export const TabIndicators: React.FC<TabIndicatorsProps> = ({ tab, settings, vaultConnection }) => {
   const indicatorMargin = settings.tabIndicatorGap ?? TAB_INDICATOR_GAP_DEFAULT;
   return (
     <>
@@ -24,6 +33,12 @@ export const TabIndicators: React.FC<TabIndicatorsProps> = ({ tab, settings }) =
           ) : null}
         </>
       )}
+      <VaultConnectionMarker
+        state={vaultConnection}
+        style={settings.vaultIndicatorStyle}
+        color={settings.vaultIndicatorColor}
+        marginRight={indicatorMargin}
+      />
     </>
   );
 };
