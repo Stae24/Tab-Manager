@@ -11,6 +11,8 @@ This folder holds current plans, specs, and reference docs. Completed and replac
 | [tab-search-spec.md](./tab-search-spec.md) | Search syntax, bangs, commands, and edge cases | Current spec |
 | [custom-bangs.md](./custom-bangs.md) | Plan for user-defined bang aliases | Not started |
 | [browser-checks.md](./browser-checks.md) | Manual checks that need a real browser | Open checklist |
+| [playwright-testing.md](./playwright-testing.md) | Playwright E2E setup, test rules, and debugging | Current guide |
+| [testing-followups.md](./testing-followups.md) | Test coverage and E2E follow-up items | Current |
 | [remaining-work.md](./remaining-work.md) | Known open work and test cleanup | Current |
 
 ## Archive (`docs/old/`)

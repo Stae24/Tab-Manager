@@ -1,6 +1,8 @@
 # E2E Test Plan — 50 Most Important Tests
 
-These 50 Playwright scenarios load the real built extension (`dist/`) in Chromium with a persistent profile and exercise real tabs, tab groups, vault storage, transfer dialog, settings, and background wiring. Run with `npm run build && npm run test:e2e` (use `xvfb-run -a` on headless/CI).
+> **Status:** Archived plan. All 50 scenarios are implemented. See [`../playwright-testing.md`](../playwright-testing.md) for the current guide.
+
+These 50 Playwright scenarios load the real built extension (`dist/`) in Chromium with a persistent profile and exercise real tabs, tab groups, vault storage, transfer dialog, settings, and background wiring. Run with `npm run build && npm run test:e2e`. On Linux CI use `xvfb-run -a npm run test:e2e` (headed Chromium on a virtual display). Use `PW_HEADLESS=1 npm run test:e2e` for headless Chromium when supported.
 
 ## Dashboard shell (`e2e/shell.spec.ts`)
 

@@ -99,10 +99,13 @@ Tab Manager/
 │   ├── background.ts       # Extension service worker
 │   ├── contentScript.ts    # Page hotkey listener
 │   └── __tests__/          # Integration tests
+├── e2e/                    # Playwright E2E tests, fixtures, and helpers
+├── scripts/                # Test helper scripts
 ├── docs/                   # Plans and documentation (see docs/README.md)
 │   ├── README.md           # Documentation index
 │   ├── ROADMAP.md          # Product roadmap
 │   ├── SETTINGS.md         # Settings documentation
+│   ├── playwright-testing.md # Playwright E2E guide
 │   └── old/                # Finished plans and old reviews
 └── AGENTS.md               # Project knowledge base
 ```
@@ -159,7 +162,9 @@ npx tsc --noEmit
 | `npm run dev` | Start Vite dev server |
 | `npm run build` | TypeScript + Vite production build |
 | `npm run test` | Run Vitest suite |
+| `npm run test:fail-only` | Run Vitest and show only failed tests |
 | `npx vitest run` | Run tests without watch mode |
+| `npm run test:e2e` | Run Playwright E2E tests (requires `npm run build` first) |
 
 ## Development
 
@@ -182,6 +187,19 @@ npx vitest run src/store/__tests__/raceConditions.test.ts
 # Watch mode
 npx vitest
 ```
+
+### E2E Testing
+
+Playwright tests load the built extension in Chromium. Build first, then run the suite.
+
+```bash
+npm run build
+npm run test:e2e                  # headed (needs a display)
+xvfb-run -a npm run test:e2e      # headed on a virtual display (Linux CI)
+PW_HEADLESS=1 npm run test:e2e    # headless Chromium (if supported)
+```
+
+See [docs/playwright-testing.md](./docs/playwright-testing.md) for fixtures, rules, and debugging.
 
 ### Type Safety
 

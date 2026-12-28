@@ -7,8 +7,9 @@ Tests load the built extension (`dist/`) in real Chromium. Read this before writ
 ```bash
 npm run build
 npx playwright install chromium   # one-time
-npm run test:e2e                  # headed
-xvfb-run -a npm run test:e2e      # headless / CI
+npm run test:e2e                  # headed (needs a display)
+xvfb-run -a npm run test:e2e      # headed Chromium on a virtual display (Linux CI)
+PW_HEADLESS=1 npm run test:e2e    # headless Chromium (if supported)
 ```
 
 `e2e/**` is excluded from Vitest. Each test gets a fresh temp profile.
@@ -28,10 +29,11 @@ Fixtures live in `e2e/fixtures/extension.ts`; helpers in `e2e/helpers.ts`.
 - Select transfer destination radios by `input[name="transfer-import-destination"][value="..."]`, not label text.
 - Collapsed settings sections must be opened before interacting; open the panel via `button:has(svg.lucide-settings)` (no accessible name) and close via backdrop/close button (no Escape handler).
 - Search is debounced: before `/delete`, `/freeze`, `/save`, wait for `Execute on N tabs` with `N > 0`; `/freeze` skips the active tab, so keep the target inactive.
+- Use `createTabPage` or `routeHtmlPage` from `e2e/helpers.ts` for test pages. Routes are registered on the browser context, so duplicated and restored tabs load the same intercepted HTML. Avoid `data:` URLs for tabs that are saved, exported, or imported.
 - Transfer imports reject unsafe schemes like `data:` — use `https://...`; filenames are `live-…`, `vault-…`, or `all-…` depending on source, and Playwright download events are required.
 - Skip-existing import disables `Add to vault` if every imported tab is already in the vault; keep at least one new tab in that scenario.
 - For persisted settings/preferences, assert synced storage via the service worker instead of DOM classes.
-- Never run Playwright commands concurrently — parallel runs share `test-results/` artifacts and produce false failures.
+- The suite runs with one worker (`workers: 1`). Do not run multiple Playwright commands at the same time; they share `test-results/` artifacts and can produce false failures.
 
 ## Debugging
 
@@ -44,6 +46,6 @@ Inspect `test-results/<test>/error-context.md` and the trace when needed.
 
 ## Adding tests and CI
 
-Seed via helpers, keep tests independent and focused on integration behavior (UI permutations belong in Vitest). Verify with `npm run test:fail-only`, `npm run build`, and `xvfb-run -a npm run test:e2e`.
+Seed via helpers, keep tests independent and focused on integration behavior (UI permutations belong in Vitest). Verify with `npm run test`, `npm run build`, and `xvfb-run -a npm run test:e2e`.
 
 CI (`.github/workflows/ci.yml`): unit tests → build → `npm audit --omit=dev` → Chromium install → E2E.
