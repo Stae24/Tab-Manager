@@ -22,12 +22,15 @@ const readProbe = () =>
 describe('PointerPositionContext', () => {
   let rafCallbacks: FrameRequestCallback[];
   let cancelAnimationFrameMock: ReturnType<typeof vi.fn>;
+  let nextRafId: number;
 
   beforeEach(() => {
     rafCallbacks = [];
+    nextRafId = 0;
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
       rafCallbacks.push(cb);
-      return rafCallbacks.length;
+      nextRafId += 1;
+      return nextRafId;
     });
     cancelAnimationFrameMock = vi.fn();
     vi.stubGlobal('cancelAnimationFrame', cancelAnimationFrameMock);
@@ -107,16 +110,22 @@ describe('PointerPositionContext', () => {
       </PointerPositionProvider>
     );
 
-    expect(addSpy).toHaveBeenCalledWith('pointermove', expect.any(Function), { passive: true });
+    const pointerMoveCall = addSpy.mock.calls.find((call) => call[0] === 'pointermove');
+    expect(pointerMoveCall).toBeDefined();
+    const pointerMoveHandler = pointerMoveCall?.[1];
+    expect(pointerMoveHandler).toEqual(expect.any(Function));
+    expect(addSpy).toHaveBeenCalledWith('pointermove', pointerMoveHandler, { passive: true });
 
     act(() => {
       document.dispatchEvent(new MouseEvent('pointermove', { clientX: 5, clientY: 5 }));
     });
     expect(rafCallbacks.length).toBe(1);
+    const pendingFrameId = nextRafId;
+    expect(pendingFrameId).toBeGreaterThan(0);
 
     unmount();
 
-    expect(removeSpy).toHaveBeenCalledWith('pointermove', expect.any(Function));
-    expect(cancelAnimationFrameMock).toHaveBeenCalled();
+    expect(removeSpy).toHaveBeenCalledWith('pointermove', pointerMoveHandler);
+    expect(cancelAnimationFrameMock).toHaveBeenCalledWith(pendingFrameId);
   });
 });

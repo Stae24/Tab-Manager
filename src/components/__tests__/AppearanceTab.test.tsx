@@ -15,7 +15,7 @@ vi.mock('../ui/CollapsibleSection', () => ({
 
 vi.mock('../ui/ColorPalette', () => ({
   ColorPalette: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
-    <button aria-label="Mock color palette" onClick={() => onChange(value)}>Palette</button>
+    <button aria-label="Mock color palette" onClick={() => onChange('#123456')}>Palette</button>
   ),
 }));
 
@@ -136,7 +136,7 @@ describe('AppearanceTab', () => {
     expect(palette).toBeInTheDocument();
     await userEvent.click(palette);
     expect(setAppearanceSettings).toHaveBeenCalledWith({
-      accentColor: defaultAppearanceSettings.accentColor,
+      accentColor: '#123456',
       themeElements: { ...defaultAppearanceSettings.themeElements, accent: 'custom' },
     });
   });

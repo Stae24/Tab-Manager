@@ -59,7 +59,7 @@ describe('sidebarService storage listener', () => {
     expect(setupMenus).toHaveBeenCalledTimes(1);
 
     setupMenus.mockClear();
-    listener({ appearanceSettings: { newValue: { contextMenuUnsaveLink: false } } }, 'sync');
+    listener({ appearanceSettings: { newValue: { contextMenuSaveLink: false, contextMenuUnsaveLink: false } } }, 'sync');
     expect(setupMenus).toHaveBeenCalledTimes(1);
 
     setupMenus.mockClear();

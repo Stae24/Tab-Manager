@@ -789,7 +789,10 @@ describe('background - command and context menu wiring', () => {
     expect(result).toBe(true);
     await vi.waitFor(() => expect(sendResponse).toHaveBeenCalledWith({ success: true }));
     expect(chrome.storage.sync.set).toHaveBeenCalledWith({
-      appearanceSettings: expect.objectContaining({ toolbarClickAction: 'open-manager-page' }),
+      appearanceSettings: expect.objectContaining({
+        toolbarClickAction: 'open-manager-page',
+        contextMenuSaveLink: true,
+      }),
     });
   });
 

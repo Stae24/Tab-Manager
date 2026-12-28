@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
-import { logger } from '../../utils/logger';
 
 vi.mock('@dnd-kit/core', () => ({
   useDndContext: vi.fn(() => ({
@@ -466,6 +465,7 @@ describe('LivePanel Component', () => {
 
     it('keeps the search query when grouping search results fails', async () => {
       const search = await import('../../search');
+      const { logger } = await import('../../utils/logger');
       mockStateOverrides = {
         searchResults: [{ tab: { id: 'live-tab-1', title: 'Tab', url: 'https://example.com' } }],
       };
@@ -474,6 +474,7 @@ describe('LivePanel Component', () => {
       vi.mocked(search.hasCommands).mockReturnValue(false);
       vi.mocked(search.search).mockResolvedValue({ results: [], parsedQuery: {} } as never);
       const groupSearchResults = vi.fn().mockRejectedValue(new Error('group failed'));
+      const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
       try {
         render(<LivePanel {...defaultProps} groupSearchResults={groupSearchResults} />);
         fireEvent.change(screen.getByPlaceholderText('Search tabs...'), { target: { value: 'group' } });
@@ -485,9 +486,11 @@ describe('LivePanel Component', () => {
 
         await waitFor(() => {
           expect(groupSearchResults).toHaveBeenCalledTimes(1);
+          expect(errorSpy).toHaveBeenCalledWith('LivePanel', 'Failed to group search results:', expect.any(Error));
         });
-        expect(mockSetSearchQuery).not.toHaveBeenCalledWith('');
+        expect(screen.getByPlaceholderText('Search tabs...')).toHaveValue('group');
       } finally {
+        errorSpy.mockRestore();
         vi.mocked(search.parseQuery).mockReturnValue(null as never);
         vi.mocked(search.isSearchActive).mockReturnValue(false);
         vi.mocked(search.hasCommands).mockReturnValue(false);
