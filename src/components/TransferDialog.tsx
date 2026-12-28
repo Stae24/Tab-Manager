@@ -1383,7 +1383,7 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
             aria-labelledby="transfer-replace-title"
             aria-describedby="transfer-replace-description"
             tabIndex={-1}
-            className="w-full max-w-md rounded-xl border border-red-500/30 bg-gx-gray p-4 text-gx-text shadow-2xl outline-none"
+            className="max-h-[calc(100vh-2rem)] w-full max-w-md overflow-y-auto rounded-xl border border-red-500/30 bg-gx-gray p-4 text-gx-text shadow-2xl outline-none"
           >
             <div className="flex items-start gap-3">
               <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-red-500/15 text-red-400">
