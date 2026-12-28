@@ -1,13 +1,18 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { build as esbuild } from 'esbuild';
+import { join } from 'node:path';
 
 // Content scripts run as classic scripts and cannot use static ES imports.
 // Bundle contentScript.ts separately as a self-contained IIFE.
 function classicContentScript(): Plugin {
+  let outDir = 'dist';
   return {
     name: 'classic-content-script',
     apply: 'build',
+    configResolved(config) {
+      outDir = config.build.outDir;
+    },
     async closeBundle() {
       await esbuild({
         entryPoints: ['src/contentScript.ts'],
@@ -15,7 +20,7 @@ function classicContentScript(): Plugin {
         format: 'iife',
         platform: 'browser',
         target: 'chrome114',
-        outfile: 'dist/contentScript.js',
+        outfile: join(outDir, 'contentScript.js'),
         define: { 'process.env.NODE_ENV': '"production"' },
         logLevel: 'warning'
       });

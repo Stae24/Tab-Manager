@@ -61,7 +61,19 @@ const getIconHorseUrl = (effectiveUrl: string): string | null => {
   }
 };
 
+const supportsNativeFavicon = (): boolean => {
+  try {
+    // The _favicon service only exists when the manifest has the favicon permission.
+    return chrome.runtime.getManifest?.()?.permissions?.includes('favicon') === true;
+  } catch {
+    return false;
+  }
+};
+
 const getChromeFaviconUrl = (effectiveUrl: string, size: string): string | null => {
+  if (!supportsNativeFavicon()) {
+    return null;
+  }
   try {
     const faviconUrl = new URL(`chrome-extension://${chrome.runtime.id}/_favicon/`);
     faviconUrl.searchParams.set("pageUrl", effectiveUrl);
@@ -144,13 +156,19 @@ export const Favicon: React.FC<FaviconProps> = ({
     }
 
     if (tier === 0) {
-      return getFaviconUrl(source, effectiveUrl, size);
+      const primaryUrl = getFaviconUrl(source, effectiveUrl, size);
+      if (primaryUrl) {
+        return primaryUrl;
+      }
     }
 
-    if (tier === 1 && fallback !== 'none') {
+    if (fallback !== 'none') {
       const fallbackSource = getFallbackSource(fallback);
       if (fallbackSource) {
-        return getFaviconUrl(fallbackSource, effectiveUrl, size);
+        const fallbackUrl = getFaviconUrl(fallbackSource, effectiveUrl, size);
+        if (fallbackUrl) {
+          return fallbackUrl;
+        }
       }
     }
 

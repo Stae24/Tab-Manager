@@ -3,6 +3,7 @@
 
 # Build outputs
 /dist
+/dist-firefox
 *.tsbuildinfo
 
 # Environment & Secrets

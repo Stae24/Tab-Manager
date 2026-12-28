@@ -114,6 +114,20 @@ export const sidebarService = {
     }
 
     // Opera (sidebarAction) and other browsers have no programmatic open/close.
+    // Firefox sidebarAction has toggle(); call it so the native sidebar opens.
+    const sidebarAction = (chrome as unknown as {
+      sidebarAction?: { toggle?: () => Promise<void> | void };
+    }).sidebarAction;
+
+    if (typeof sidebarAction?.toggle === 'function') {
+      try {
+        await sidebarAction.toggle();
+        return true;
+      } catch (err) {
+        logger.error('SidebarService', 'Failed to toggle sidebar:', err);
+      }
+    }
+
     // Opera renders the panel via its native sidebar when the user clicks the
     // extension icon; for the toolbar/context-menu toggle we fall back to the
     // manager page so the UI is still reachable.

@@ -25,11 +25,12 @@ let cachedSidebarApi: SidebarApi | null = null;
 /**
  * Feature-detects which sidebar API is available. Feature detection (not UA
  * sniffing) is used because some Chromium-based browsers (e.g. Arc) report as
- * Chrome-like but lack chrome.sidePanel, while Opera implements its own
+ * Chrome-like but lack chrome.sidePanel, while Opera and Firefox implement
  * chrome.sidebarAction instead of chrome.sidePanel.
  *
- * Note: Opera's sidebarAction has NO programmatic open/close — the panel is
- * shown when the user clicks the extension's icon in Opera's native sidebar.
+ * Firefox exposes sidebarAction.toggle/open. Opera's sidebarAction has NO
+ * programmatic open/close — the panel is shown when the user clicks the
+ * extension's icon in Opera's native sidebar.
  */
 export function detectSidebarApi(): SidebarApi {
   if (cachedSidebarApi !== null) return cachedSidebarApi;

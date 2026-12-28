@@ -9,6 +9,7 @@ vi.stubGlobal('chrome', {
   runtime: {
     id: 'test-id',
     getURL: getURLMock,
+    getManifest: () => ({ permissions: ['favicon'] }),
   },
 });
 

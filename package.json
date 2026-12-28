@@ -12,6 +12,7 @@
     "test:memory": "NODE_OPTIONS=--expose-gc node --expose-gc ./node_modules/.bin/vitest run src/search/__tests__/benchmark/memory.test.ts",
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:firefox": "tsc && vite build --outDir dist-firefox && node scripts/build-firefox.mjs",
     "preview": "vite preview",
     "test:e2e": "playwright test"
   },
