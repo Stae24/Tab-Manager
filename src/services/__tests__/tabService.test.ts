@@ -1035,10 +1035,8 @@ describe('tabService', () => {
     it('should handle consolidation error in outer catch', async () => {
       mockWindowsGetLastFocused.mockRejectedValue(new Error('No window'));
 
-      // Should handle error gracefully without throwing
-      await tabService.consolidateAndGroupTabs([10], { color: 'blue' });
-
-      // Test passes if no exception is thrown
+      await expect(tabService.consolidateAndGroupTabs([10], { color: 'blue' })).resolves.toBeUndefined();
+      expect(mockTabsMove).not.toHaveBeenCalled();
     });
   });
 });

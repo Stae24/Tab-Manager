@@ -259,12 +259,6 @@ describe('VaultPanel Component', () => {
   });
 
   describe('VaultPanel - Empty State', () => {
-    it('shows empty state when vault is empty', () => {
-      render(<VaultPanel {...defaultProps} vault={[]} />);
-
-      expect(screen.getByText(/Initiate data transfer/)).toBeInTheDocument();
-    });
-
     it('shows appropriate message when vault is empty', () => {
       render(<VaultPanel {...defaultProps} vault={[]} />);
 

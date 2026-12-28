@@ -201,13 +201,8 @@ describe('Dashboard DnD Integration', () => {
     vi.resetModules();
     mockStore = createMockStore();
 
-    try {
-      const module = await import('../Dashboard');
-      Dashboard = module.Dashboard;
-    } catch (e) {
-      console.error('Failed to import Dashboard:', e);
-      Dashboard = () => <div>Mocked Dashboard</div>;
-    }
+    const module = await import('../Dashboard');
+    Dashboard = module.Dashboard;
   });
 
   describe('Basic Rendering', () => {

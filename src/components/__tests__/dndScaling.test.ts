@@ -144,34 +144,49 @@ describe('useProximityGap with scroll/resize', () => {
         y: 100,
         toJSON: () => ({}),
       } as DOMRect);
+    vi.stubGlobal('getComputedStyle', vi.fn().mockReturnValue({ fontSize: '16px' }));
 
     act(() => {
       result.current.ref(mockNode);
     });
 
+    pointerState.pointerPosition = { x: 50, y: 110 };
+    rerender({ active });
+    expect(result.current.expanded).toBe(true);
+
+    // Pointer moves far below the stale cached rect, so the gap collapses.
+    pointerState.pointerPosition = { x: 50, y: 310 };
+    rerender({ active: { ...active } });
+    expect(result.current.expanded).toBe(false);
+
     const resizeHandler = addEventListenerSpy.mock.calls.find(
       (call: any[]) => call[0] === 'resize'
-    )?.[1];
+    )?.[1] as (() => void) | undefined;
+    expect(resizeHandler).toBeDefined();
 
-    if (resizeHandler) {
-      rectSpy.mockReturnValueOnce({
-        top: 150,
-        left: 0,
-        right: 100,
-        bottom: 170,
-        width: 100,
-        height: 20,
-        x: 0,
-        y: 150,
-        toJSON: () => ({}),
-      } as DOMRect);
+    rectSpy.mockReturnValueOnce({
+      top: 300,
+      left: 0,
+      right: 100,
+      bottom: 320,
+      width: 100,
+      height: 20,
+      x: 0,
+      y: 300,
+      toJSON: () => ({}),
+    } as DOMRect);
 
-      act(() => {
-        resizeHandler();
-      });
-    }
+    act(() => {
+      resizeHandler?.();
+    });
+
+    // New cached position places the pointer inside the gap again.
+    pointerState.pointerPosition = { x: 50, y: 314 };
+    rerender({ active: { ...active } });
+    expect(result.current.expanded).toBe(true);
 
     rectSpy.mockRestore();
+    vi.unstubAllGlobals();
   });
 
   it('removes listeners when active becomes null', () => {
@@ -366,11 +381,5 @@ describe('useProximityGap cross-panel suppression', () => {
 
     rectSpy.mockRestore();
     vi.unstubAllGlobals();
-  });
-});
-
-describe('DnD Scale Modifier was removed', () => {
-  it('scale modifier was removed — dnd-kit DragOverlay renders outside scaled container via portal, so no modifier is needed', () => {
-    expect(true).toBe(true);
   });
 });

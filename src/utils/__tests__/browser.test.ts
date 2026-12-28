@@ -309,9 +309,8 @@ describe('browser utilities', () => {
       await initBrowserCapabilities();
 
       const caps = getCachedCapabilities();
-      if (caps) {
-        caps.supportsSingleTabGroups = null;
-      }
+      expect(caps).toBeDefined();
+      caps!.supportsSingleTabGroups = null;
 
       expect(needsCompanionTabForSingleTabGroup()).toBe(false);
     });

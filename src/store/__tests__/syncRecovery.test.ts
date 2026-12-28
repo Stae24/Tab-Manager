@@ -142,13 +142,9 @@ describe('recoverVaultSync', () => {
     (chrome.storage.local.set as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
 
     const { vaultService } = await import('../../services/vaultService');
-    
-    try {
-      await vaultService.recoverVaultSync(vault);
-    } catch (e) {
-      // Expected to fail in test environment due to missing crypto.subtle
-    }
+    const result = await vaultService.recoverVaultSync(vault);
 
+    expect(result.success).toBe(true);
     expect(removedKeys).toContain('vault_meta');
     expect(removedKeys).toContain('vault_chunk_0');
   });
@@ -163,13 +159,10 @@ describe('recoverVaultSync', () => {
     (chrome.storage.local.set as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
 
     const { vaultService } = await import('../../services/vaultService');
-    
-    try {
-      const result = await vaultService.recoverVaultSync(vault);
-      expect(result.success).toBe(true);
-    } catch (e) {
-      // May fail in test environment
-    }
+    const result = await vaultService.recoverVaultSync(vault);
+
+    expect(result.success).toBe(true);
+    expect(chrome.storage.sync.set).toHaveBeenCalled();
   });
 });
 
@@ -205,13 +198,9 @@ describe('vaultService sync operations', () => {
     (chrome.storage.local.set as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
 
     const { vaultService } = await import('../../services/vaultService');
-    
-    try {
-      const result = await vaultService.recoverVaultSync(vault);
-      expect(result.success).toBe(true);
-    } catch (e) {
-      // Expected in test environment
-    }
+    const result = await vaultService.recoverVaultSync(vault);
+
+    expect(result.success).toBe(true);
   });
 });
 

@@ -3,45 +3,37 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
 import userEvent from '@testing-library/user-event';
-import type { LiveItem, VaultIndicatorStyle, VaultItem, VaultTab } from '../../types';
+import { useSortable } from '@dnd-kit/sortable';
+import type { AppearanceSettings, LiveItem, VaultItem, VaultTab } from '../../types';
+import { TabCard } from '../TabCard';
+import { tabService } from '../../services/tabService';
+import { getBorderRadiusClass } from '../../utils/cn';
+import { ACTIVE_INDICATOR_HEIGHT_DEFAULT, ACTIVE_INDICATOR_WIDTH_DEFAULT, Z_INDEX_SCALE } from '../../constants';
 
-vi.mock('@dnd-kit/sortable', () => ({
-  useSortable: vi.fn(() => ({
-    attributes: {},
-    listeners: {},
-    setNodeRef: vi.fn(),
-    transform: null,
-    transition: '',
-    isDragging: false,
-  })),
-}));
-
-vi.mock('@dnd-kit/utilities', () => ({
-  CSS: {
-    Translate: {
-      toString: vi.fn(() => ''),
-    },
-  },
-}));
-
-const mockStore = {
-  appearanceSettings: {
-    tabDensity: 'normal',
-    borderRadius: 'medium',
-    buttonSize: 'medium',
+const { mockStore, defaultAppearance } = vi.hoisted(() => {
+  const defaultAppearance = {
+    tabDensity: 'normal' as AppearanceSettings['tabDensity'],
+    borderRadius: 'medium' as AppearanceSettings['borderRadius'],
+    buttonSize: 'medium' as AppearanceSettings['buttonSize'],
     showFavicons: true,
     showFrozenIndicators: true,
     restoreFrozenState: true,
-    showAudioIndicators: 'both' as const,
-    vaultIndicatorStyle: 'off' as VaultIndicatorStyle,
+    showAudioIndicators: 'both' as AppearanceSettings['showAudioIndicators'],
+    vaultIndicatorStyle: 'off' as AppearanceSettings['vaultIndicatorStyle'],
     vaultIndicatorColor: '#00d4ff',
     vaultIndicatorBorderWidth: 2,
     showActiveIndicator: true,
-    faviconSource: 'chrome' as const,
-    faviconFallback: 'google' as const,
-    faviconSize: '16' as const,
-    tabElementOrder: 'favicon-indicators-title' as const,
+    faviconSource: 'chrome' as AppearanceSettings['faviconSource'],
+    faviconFallback: 'google' as AppearanceSettings['faviconFallback'],
+    faviconSize: '16' as AppearanceSettings['faviconSize'],
+    tabElementOrder: 'favicon-indicators-title' as AppearanceSettings['tabElementOrder'],
     dragOpacity: 0.5,
+    customButtonHoverSize: false,
+    buttonHoverPaddingPx: 4,
+    unsaveSavedTabs: true,
+    confirmCloseOtherTabs: true,
+    skipPinnedTabsOnBulkActions: true,
+    skipActiveTabOnFreeze: true,
     tabPaddingTop: undefined as number | undefined,
     tabPaddingBottom: undefined as number | undefined,
     tabPaddingLeft: undefined as number | undefined,
@@ -52,19 +44,46 @@ const mockStore = {
     activeIndicatorHeight: undefined as number | undefined,
     tabIndicatorIconSize: undefined as number | undefined,
     tabBorderWidth: undefined as number | undefined,
-  },
-  islands: [] as LiveItem[],
-  vault: [] as VaultItem[],
-  removeFromVault: vi.fn(),
-};
+  };
+  return {
+    defaultAppearance,
+    mockStore: {
+      appearanceSettings: { ...defaultAppearance },
+      islands: [] as LiveItem[],
+      vault: [] as VaultItem[],
+      removeFromVault: vi.fn(),
+      unsaveVaultTabsByUrl: vi.fn(),
+      parsedQuery: undefined as unknown,
+      searchResults: [] as unknown[],
+    },
+  };
+});
 
-vi.mock('../../store/useStore', () => ({
-  useStore: vi.fn((selector?: (state: typeof mockStore) => unknown) => selector ? selector(mockStore) : mockStore),
-  parseNumericId: vi.fn((id: string) => {
-    const match = id.match(/live-tab-(\d+)/);
-    return match ? parseInt(match[1], 10) : null;
-  }),
+vi.mock('@dnd-kit/sortable', () => ({
+  useSortable: vi.fn(),
 }));
+
+vi.mock('@dnd-kit/utilities', () => ({
+  CSS: {
+    Translate: {
+      toString: vi.fn((transform: { x: number; y: number } | null) =>
+        transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : ''
+      ),
+    },
+  },
+}));
+
+vi.mock('../../store/useStore', () => {
+  const useStore = vi.fn((selector?: (state: typeof mockStore) => unknown) => selector ? selector(mockStore) : mockStore);
+  (useStore as unknown as { getState: () => typeof mockStore }).getState = () => mockStore;
+  return {
+    useStore,
+    parseNumericId: vi.fn((id: string) => {
+      const match = id.match(/live-tab-(\d+)/);
+      return match ? parseInt(match[1], 10) : null;
+    }),
+  };
+});
 
 vi.mock('../../services/tabService', () => ({
   tabService: {
@@ -87,7 +106,7 @@ vi.mock('../../contexts/ScrollContainerContext', () => ({
 }));
 
 vi.mock('../Favicon', () => ({
-  Favicon: ({ url }: { url: string }) => <img src={url} alt="favicon" data-testid="favicon" />,
+  Favicon: ({ src }: { src?: string }) => <img src={src} alt="favicon" data-testid="favicon" />,
 }));
 
 class MockIntersectionObserver {
@@ -97,11 +116,22 @@ class MockIntersectionObserver {
 }
 vi.stubGlobal('IntersectionObserver', MockIntersectionObserver);
 
-describe('TabCard', () => {
-  let TabCard: React.FC<any>;
-  let tabService: typeof import('../../services/tabService').tabService;
-  let parseNumericId: typeof import('../../store/useStore').parseNumericId;
+const makeSortable = (
+  overrides: Partial<{
+    transform: { x: number; y: number; scaleX: number; scaleY: number } | null;
+    transition: string;
+    isDragging: boolean;
+  }> = {}
+) => ({
+  attributes: {},
+  listeners: {},
+  setNodeRef: vi.fn(),
+  transform: overrides.transform ?? null,
+  transition: overrides.transition ?? '',
+  isDragging: overrides.isDragging ?? false,
+}) as unknown as ReturnType<typeof useSortable>;
 
+describe('TabCard', () => {
   const defaultTab = {
     id: 'live-tab-1',
     title: 'Test Tab',
@@ -117,30 +147,14 @@ describe('TabCard', () => {
     audible: false,
   };
 
-  beforeEach(async () => {
+  beforeEach(() => {
     vi.clearAllMocks();
-    vi.resetModules();
-    mockStore.appearanceSettings.vaultIndicatorStyle = 'off';
-    mockStore.appearanceSettings.vaultIndicatorColor = '#00d4ff';
-    mockStore.appearanceSettings.vaultIndicatorBorderWidth = 2;
-    mockStore.appearanceSettings.showFrozenIndicators = true;
-    mockStore.appearanceSettings.restoreFrozenState = true;
-    mockStore.appearanceSettings.tabPaddingTop = undefined;
-    mockStore.appearanceSettings.tabPaddingBottom = undefined;
-    mockStore.appearanceSettings.tabPaddingLeft = undefined;
-    mockStore.appearanceSettings.tabPaddingRight = undefined;
-    mockStore.appearanceSettings.tabActionButtonGap = undefined;
-    mockStore.appearanceSettings.tabFaviconDisplaySize = undefined;
-    mockStore.appearanceSettings.activeIndicatorWidth = undefined;
-    mockStore.appearanceSettings.activeIndicatorHeight = undefined;
-    mockStore.appearanceSettings.tabIndicatorIconSize = undefined;
-    mockStore.appearanceSettings.tabBorderWidth = undefined;
+    mockStore.appearanceSettings = { ...defaultAppearance };
     mockStore.islands = [];
     mockStore.vault = [];
-    const module = await import('../TabCard');
-    TabCard = module.TabCard;
-    tabService = (await import('../../services/tabService')).tabService;
-    parseNumericId = (await import('../../store/useStore')).parseNumericId;
+    mockStore.parsedQuery = undefined;
+    mockStore.searchResults = [];
+    vi.mocked(useSortable).mockReturnValue(makeSortable());
   });
 
   describe('Rendering', () => {
@@ -152,7 +166,7 @@ describe('TabCard', () => {
 
     it('renders with empty title', () => {
       const { container } = render(<TabCard tab={{ ...defaultTab, title: '' }} />);
-      expect(container).toBeInTheDocument();
+      expect(container.querySelector('.cursor-grab')).toBeInTheDocument();
     });
 
     it('applies correct density class', () => {
@@ -166,50 +180,61 @@ describe('TabCard', () => {
       mockStore.appearanceSettings.borderRadius = 'large';
       const { container } = render(<TabCard tab={defaultTab} />);
 
-      expect(container.firstChild?.firstChild).toBeTruthy();
+      expect(container.querySelector('.cursor-grab')).toHaveClass(getBorderRadiusClass('large'));
     });
   });
 
   describe('State Indicators', () => {
     it('shows discarded indicator when tab.discarded', () => {
       const { container } = render(<TabCard tab={{ ...defaultTab, discarded: true }} />);
-      expect(container.querySelector('svg')).toBeTruthy();
+      expect(container.querySelector('svg.text-blue-400')).toBeInTheDocument();
     });
 
     it('hides discarded indicator when showFrozenIndicators=false', () => {
       mockStore.appearanceSettings.showFrozenIndicators = false;
-      render(<TabCard tab={{ ...defaultTab, discarded: true }} />);
+      const { container } = render(<TabCard tab={{ ...defaultTab, discarded: true }} />);
 
-      const snowflakes = screen.queryAllByRole('img', { hidden: true });
-      expect(snowflakes.length).toBe(0);
+      expect(container.querySelector('svg.text-blue-400')).not.toBeInTheDocument();
     });
 
     it('shows audio indicator when tab.audible', () => {
       const { container } = render(<TabCard tab={{ ...defaultTab, audible: true }} />);
-      expect(container.querySelector('svg')).toBeTruthy();
+      expect(container.querySelector('svg.text-green-400')).toBeInTheDocument();
     });
 
     it('shows muted indicator when tab.muted', () => {
       const { container } = render(<TabCard tab={{ ...defaultTab, muted: true }} />);
-      expect(container.querySelector('svg')).toBeTruthy();
+      expect(container.querySelector('svg.text-orange-400')).toBeInTheDocument();
     });
 
     it('hides audio indicators when showAudioIndicators=off', () => {
-      (mockStore.appearanceSettings as any).showAudioIndicators = 'off';
-      render(<TabCard tab={{ ...defaultTab, audible: true }} />);
+      mockStore.appearanceSettings.showAudioIndicators = 'off';
+      const { container } = render(<TabCard tab={{ ...defaultTab, audible: true, muted: true }} />);
 
-      const indicators = screen.queryAllByRole('img', { hidden: true });
-      expect(indicators.length).toBe(0);
-      (mockStore.appearanceSettings as any).showAudioIndicators = 'both';
+      expect(container.querySelector('svg.text-green-400')).not.toBeInTheDocument();
+      expect(container.querySelector('svg.text-orange-400')).not.toBeInTheDocument();
     });
 
     it('shows active indicator when tab.active', () => {
-      render(<TabCard tab={{ ...defaultTab, active: true }} />);
+      const { container } = render(<TabCard tab={{ ...defaultTab, active: true }} />);
+      const indicator = container.querySelector('.rounded-r-full') as HTMLElement;
+
+      expect(indicator).toBeInTheDocument();
+      expect(indicator.style.width).toBe(`${ACTIVE_INDICATOR_WIDTH_DEFAULT}px`);
+      expect(indicator.style.height).toBe(`${ACTIVE_INDICATOR_HEIGHT_DEFAULT}px`);
+    });
+
+    it('hides active indicator when showActiveIndicator=false', () => {
+      mockStore.appearanceSettings.showActiveIndicator = false;
+      const { container } = render(<TabCard tab={{ ...defaultTab, active: true }} />);
+
+      expect(container.querySelector('.rounded-r-full')).not.toBeInTheDocument();
     });
 
     it('shows loading spinner when isLoading=true', () => {
       const { container } = render(<TabCard tab={defaultTab} isLoading={true} />);
-      expect(container.querySelector('svg')).toBeTruthy();
+      expect(container.querySelector('svg.animate-spin')).toBeInTheDocument();
+      expect(container.querySelector('.animate-pulse-glow')).toBeInTheDocument();
     });
   });
 
@@ -320,29 +345,47 @@ describe('TabCard', () => {
   });
 
   describe('Favicon', () => {
-    it('renders favicon with correct source', async () => {
+    it('renders favicon with correct source', () => {
       render(<TabCard tab={defaultTab} isOverlay={true} />);
-      expect(screen.getByTestId('favicon')).toBeInTheDocument();
+      expect(screen.getByTestId('favicon')).toHaveAttribute('src', defaultTab.favicon);
     });
 
-    it('defers favicon loading when not in viewport', () => {
-      const { container } = render(<TabCard tab={defaultTab} />);
-      expect(container).toBeInTheDocument();
+    it('defers favicon loading until the card enters the viewport', () => {
+      render(<TabCard tab={defaultTab} />);
+      expect(screen.queryByTestId('favicon')).not.toBeInTheDocument();
     });
 
-    it('immediately loads favicon when isOverlay=true', async () => {
-      vi.resetModules();
-      const module = await import('../TabCard');
-      const TabCardComp = module.TabCard;
+    it('loads favicon once IntersectionObserver reports it visible', async () => {
+      let visibleCallback: IntersectionObserverCallback | undefined;
+      class CapturingIntersectionObserver {
+        constructor(cb: IntersectionObserverCallback) {
+          if (!visibleCallback) visibleCallback = cb;
+        }
+        observe = vi.fn();
+        disconnect = vi.fn();
+        unobserve = vi.fn();
+      }
+      vi.stubGlobal('IntersectionObserver', CapturingIntersectionObserver);
 
-      render(<TabCardComp tab={defaultTab} isOverlay={true} />);
+      render(<TabCard tab={defaultTab} />);
+      expect(screen.queryByTestId('favicon')).not.toBeInTheDocument();
+
+      visibleCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+
+      await vi.waitFor(() => {
+        expect(screen.getByTestId('favicon')).toBeInTheDocument();
+      });
+    });
+
+    it('immediately loads favicon when isOverlay=true', () => {
+      render(<TabCard tab={defaultTab} isOverlay={true} />);
 
       expect(screen.getByTestId('favicon')).toBeInTheDocument();
     });
 
     it('hides favicon when showFavicons=false', () => {
       mockStore.appearanceSettings.showFavicons = false;
-      render(<TabCard tab={defaultTab} />);
+      render(<TabCard tab={defaultTab} isOverlay={true} />);
 
       expect(screen.queryByTestId('favicon')).not.toBeInTheDocument();
     });
@@ -352,28 +395,23 @@ describe('TabCard', () => {
     it('calls onClick when clicked', async () => {
       const onClick = vi.fn();
       const { container } = render(<TabCard tab={defaultTab} onClick={onClick} />);
-      const tabElement = container.querySelector('[class*="cursor-grab"]');
-      if (tabElement) {
-        await userEvent.click(tabElement);
-      }
+      const tabElement = container.querySelector('.cursor-grab');
+
+      expect(tabElement).toBeInTheDocument();
+      await userEvent.click(tabElement as Element);
+
+      expect(onClick).toHaveBeenCalledTimes(1);
     });
 
     it('does not call onClick when isDragging', async () => {
-      vi.mock('@dnd-kit/sortable', () => ({
-        useSortable: vi.fn(() => ({
-          attributes: {},
-          listeners: {},
-          setNodeRef: vi.fn(),
-          transform: null,
-          transition: '',
-          isDragging: true,
-        })),
-      }));
+      vi.mocked(useSortable).mockReturnValue(makeSortable({ isDragging: true }));
 
       const onClick = vi.fn();
       render(<TabCard tab={defaultTab} onClick={onClick} />);
 
       await userEvent.click(screen.getByText('Test Tab'));
+
+      expect(onClick).not.toHaveBeenCalled();
     });
 
     it('does not call onClick when isOverlay', async () => {
@@ -381,6 +419,8 @@ describe('TabCard', () => {
       render(<TabCard tab={defaultTab} onClick={onClick} isOverlay={true} />);
 
       await userEvent.click(screen.getByText('Test Tab'));
+
+      expect(onClick).not.toHaveBeenCalled();
     });
   });
 
@@ -435,17 +475,34 @@ describe('TabCard', () => {
       expect(container.firstChild).toHaveClass('relative');
     });
 
-    it('applies vault styles when isVault=true', () => {
-      render(<TabCard tab={defaultTab} isVault={true} />);
+    it('renders vault card with delete action', () => {
+      const { container } = render(<TabCard tab={defaultTab} isVault={true} />);
+
+      expect(container.querySelector('.cursor-grab')).toBeInTheDocument();
+      expect(screen.getByTitle('Delete from Vault')).toBeInTheDocument();
     });
 
     it('applies loading styles when isLoading=true', () => {
-      render(<TabCard tab={defaultTab} isLoading={true} />);
+      const { container } = render(<TabCard tab={defaultTab} isLoading={true} />);
+      const row = container.firstChild?.firstChild;
+
+      expect(row).toHaveClass('cursor-not-allowed', 'animate-pulse-glow');
     });
 
     it('applies drag opacity from settings', () => {
+      vi.mocked(useSortable).mockReturnValue(makeSortable({ isDragging: true }));
       mockStore.appearanceSettings.dragOpacity = 0.7;
-      render(<TabCard tab={defaultTab} />);
+      const { container } = render(<TabCard tab={defaultTab} />);
+
+      expect((container.firstChild as HTMLElement).style.opacity).toBe('0.7');
+    });
+
+    it('keeps full opacity on drag overlay', () => {
+      vi.mocked(useSortable).mockReturnValue(makeSortable({ isDragging: true }));
+      mockStore.appearanceSettings.dragOpacity = 0.7;
+      const { container } = render(<TabCard tab={defaultTab} isOverlay={true} />);
+
+      expect((container.firstChild as HTMLElement).style.opacity).toBe('1');
     });
 
     it('applies custom tab padding and border width', () => {
@@ -601,25 +658,37 @@ describe('TabCard', () => {
   describe('DnD Integration', () => {
     it('provides correct sortable id', () => {
       render(<TabCard tab={defaultTab} />);
+
+      expect(useSortable).toHaveBeenCalledWith(expect.objectContaining({
+        id: defaultTab.id,
+        data: { type: 'tab', tab: defaultTab },
+      }));
     });
 
     it('disables sortable when disabled=true', () => {
       render(<TabCard tab={defaultTab} disabled={true} />);
+
+      expect(useSortable).toHaveBeenCalledWith(expect.objectContaining({ disabled: true }));
     });
 
     it('applies transform styles during drag', () => {
-      vi.mock('@dnd-kit/sortable', () => ({
-        useSortable: vi.fn(() => ({
-          attributes: {},
-          listeners: {},
-          setNodeRef: vi.fn(),
-          transform: { x: 10, y: 20, scaleX: 1, scaleY: 1 },
-          transition: 'transform 200ms',
-          isDragging: true,
-        })),
+      vi.mocked(useSortable).mockReturnValue(makeSortable({
+        transform: { x: 10, y: 20, scaleX: 1, scaleY: 1 },
+        transition: 'transform 200ms',
+        isDragging: true,
       }));
 
-      render(<TabCard tab={defaultTab} />);
+      const { container } = render(<TabCard tab={defaultTab} />);
+      const wrapper = container.firstChild as HTMLElement;
+
+      expect(wrapper.style.transform).toBe('translate3d(10px, 20px, 0)');
+      expect(wrapper.style.transition).toBe('transform 200ms');
+    });
+
+    it('raises overlay above other tabs', () => {
+      const { container } = render(<TabCard tab={defaultTab} isOverlay={true} />);
+
+      expect((container.firstChild as HTMLElement).style.zIndex).toBe(String(Z_INDEX_SCALE.dragOverlay));
     });
   });
 });

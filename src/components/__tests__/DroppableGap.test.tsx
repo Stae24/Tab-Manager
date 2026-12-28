@@ -1,46 +1,57 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
 
-let mockProximityGapResult = { 
-  ref: vi.fn(), 
-  expanded: false as boolean,
-  expandedHeight: 0 as number
-};
+interface GapMockResult {
+  ref: ReturnType<typeof vi.fn>;
+  expanded: boolean;
+  expandedHeight: number;
+}
 
-let mockDndContextResult: { active: { id: string } | null } = { active: null };
-let mockDroppableResult = { 
-  setNodeRef: vi.fn(), 
-  isOver: false,
-  active: null,
-  rect: { current: null },
-  node: { current: null },
-  over: null,
-};
+const { mockState } = vi.hoisted(() => ({
+  mockState: {
+    proximityResult: {
+      ref: vi.fn(),
+      expanded: false,
+      expandedHeight: 0,
+    } as GapMockResult,
+    dndContextResult: { active: null as { id: string } | null },
+    droppableResult: {
+      setNodeRef: vi.fn(),
+      isOver: false,
+      active: null,
+      rect: { current: null },
+      node: { current: null },
+      over: null,
+    },
+    useProximityGap: vi.fn<(gapId: string, active: unknown, isDraggingGroup?: boolean, panelType?: string) => GapMockResult>(),
+  },
+}));
 
 vi.mock('@dnd-kit/core', () => ({
-  useDndContext: () => mockDndContextResult,
-  useDroppable: () => mockDroppableResult,
+  useDndContext: () => mockState.dndContextResult,
+  useDroppable: () => mockState.droppableResult,
 }));
 
 vi.mock('../../hooks/useProximityGap', () => ({
-  useProximityGap: () => mockProximityGapResult,
+  useProximityGap: (...args: Parameters<typeof mockState.useProximityGap>) => {
+    mockState.useProximityGap(...args);
+    return mockState.proximityResult;
+  },
 }));
 
-describe('DroppableGap', () => {
-  let DroppableGap: React.FC<any>;
+import { DroppableGap } from '../DroppableGap';
 
-  beforeEach(async () => {
-    mockProximityGapResult = { 
-      ref: vi.fn(), 
+describe('DroppableGap', () => {
+  beforeEach(() => {
+    mockState.proximityResult = {
+      ref: vi.fn(),
       expanded: false,
-      expandedHeight: 0
+      expandedHeight: 0,
     };
-    mockDndContextResult = { active: null };
-    vi.resetModules();
-    const module = await import('../DroppableGap');
-    DroppableGap = module.DroppableGap;
+    mockState.dndContextResult = { active: null };
+    mockState.useProximityGap.mockClear();
   });
 
   describe('Rendering', () => {
@@ -54,12 +65,11 @@ describe('DroppableGap', () => {
       expect(container.firstChild).toHaveClass('h-0');
     });
 
-    it('has expanded height when expanded=true', async () => {
-      mockProximityGapResult.expanded = true;
-      mockProximityGapResult.expandedHeight = 38;
-      vi.resetModules();
-      const { DroppableGap: Gap } = await import('../DroppableGap');
-      const { container } = render(<Gap index={0} panelType="live" />);
+    it('has expanded height when expanded=true', () => {
+      mockState.proximityResult.expanded = true;
+      mockState.proximityResult.expandedHeight = 38;
+
+      const { container } = render(<DroppableGap index={0} panelType="live" />);
       expect(container.firstChild).toHaveStyle({ height: '38px' });
     });
   });
@@ -67,31 +77,37 @@ describe('DroppableGap', () => {
   describe('ID Generation', () => {
     it('generates correct ID for live panel gap', () => {
       render(<DroppableGap index={5} panelType="live" />);
+
+      expect(mockState.useProximityGap).toHaveBeenCalledWith('live-gap-5', null, undefined, 'live');
     });
 
     it('generates correct ID for vault panel gap', () => {
       render(<DroppableGap index={3} panelType="vault" />);
+
+      expect(mockState.useProximityGap).toHaveBeenCalledWith('vault-gap-3', null, undefined, 'vault');
     });
   });
 
-  describe('useProximityGap', () => {
-    it('passes correct gapId to hook', () => {
-      render(<DroppableGap index={0} panelType="live" />);
-    });
+  describe('useProximityGap arguments', () => {
+    it('passes active from DndContext', () => {
+      const active = { id: 'test-id' };
+      mockState.dndContextResult = { active };
 
-    it('passes active from DndContext', async () => {
-      mockDndContextResult = { active: { id: 'test-id' } };
-      vi.resetModules();
-      const { DroppableGap: Gap } = await import('../DroppableGap');
-      render(<Gap index={0} panelType="live" />);
+      render(<DroppableGap index={0} panelType="live" />);
+
+      expect(mockState.useProximityGap).toHaveBeenCalledWith('live-gap-0', active, undefined, 'live');
     });
 
     it('passes isDraggingGroup for live panel', () => {
       render(<DroppableGap index={0} panelType="live" isDraggingGroup={true} />);
+
+      expect(mockState.useProximityGap).toHaveBeenCalledWith('live-gap-0', null, true, 'live');
     });
 
-    it('passes false for isDraggingGroup on vault panel', () => {
+    it('forwards isDraggingGroup with vault panelType', () => {
       render(<DroppableGap index={0} panelType="vault" isDraggingGroup={true} />);
+
+      expect(mockState.useProximityGap).toHaveBeenCalledWith('vault-gap-0', null, true, 'vault');
     });
   });
 });

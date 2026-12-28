@@ -3,17 +3,12 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
 import userEvent from '@testing-library/user-event';
+import { useSortable } from '@dnd-kit/sortable';
 import type { LiveItem, VaultIndicatorStyle, VaultItem } from '../../types';
+import { Z_INDEX_SCALE } from '../../constants';
 
 vi.mock('@dnd-kit/sortable', () => ({
-  useSortable: vi.fn(() => ({
-    attributes: {},
-    listeners: {},
-    setNodeRef: vi.fn(),
-    transform: null,
-    transition: '',
-    isDragging: false,
-  })),
+  useSortable: vi.fn(),
   SortableContext: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   verticalListSortingStrategy: {},
 }));
@@ -92,15 +87,35 @@ vi.mock('../ContextMenu', () => ({
     show ? <div data-testid="context-menu">{children}</div> : null,
 }));
 
-vi.mock('../../utils/cn', () => ({
-  cn: (...args: any[]) => args.filter(Boolean).join(' '),
-  getIslandBorderColor: vi.fn(() => 'rgb(0, 212, 255)'),
-  getBorderRadiusClass: vi.fn(() => 'rounded-lg'),
-  getBottomBorderRadiusClass: vi.fn(() => 'rounded-b-lg'),
-}));
+const makeSortable = (
+  overrides: Partial<{
+    transform: { x: number; y: number; scaleX: number; scaleY: number } | null;
+    transition: string;
+    isDragging: boolean;
+  }> = {}
+) => ({
+  attributes: {},
+  listeners: {},
+  setNodeRef: vi.fn(),
+  transform: overrides.transform ?? null,
+  transition: overrides.transition ?? '',
+  isDragging: overrides.isDragging ?? false,
+}) as unknown as ReturnType<typeof useSortable>;
 
 describe('Island', () => {
-  let Island: React.FC<any>;
+  let Island: React.FC<{
+    island: typeof defaultIsland;
+    onTabClick?: () => void;
+    onToggleCollapse?: () => void;
+    onDelete?: () => void;
+    onSave?: () => void;
+    onNonDestructiveSave?: () => void;
+    onRestore?: () => void;
+    onRename?: (title: string) => void;
+    isOverlay?: boolean;
+    disabled?: boolean;
+    isVault?: boolean;
+  }>;
   let ungroupTab: typeof import('../../services/tabService').tabService.ungroupTab;
   let updateTabGroupCollapse: typeof import('../../services/tabService').tabService.updateTabGroupCollapse;
   let discardTabs: typeof import('../../services/tabService').tabService.discardTabs;
@@ -121,6 +136,11 @@ describe('Island', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     vi.resetModules();
+    vi.mocked(useSortable).mockReturnValue(makeSortable());
+    mockStore.appearanceSettings.buttonSize = 'medium';
+    mockStore.appearanceSettings.borderRadius = 'medium';
+    mockStore.appearanceSettings.showTabCount = true;
+    mockStore.appearanceSettings.dragOpacity = 0.5;
     mockStore.appearanceSettings.vaultIndicatorStyle = 'off';
     mockStore.appearanceSettings.vaultIndicatorColor = '#00d4ff';
     mockStore.appearanceSettings.vaultIndicatorBorderWidth = 2;
@@ -194,17 +214,18 @@ describe('Island', () => {
     });
 
     it('applies correct border color from island.color', () => {
-      render(<Island island={defaultIsland} />);
+      const { container } = render(<Island island={{ ...defaultIsland, color: 'red' }} />);
+      const header = container.firstChild?.firstChild as HTMLElement;
+
+      expect(header.style.borderTopColor).toBe('rgb(239, 68, 68)');
     });
 
-    it('applies compact header styles when compactGroupHeaders=true', () => {
-      mockStore.appearanceSettings.compactGroupHeaders = true;
-      render(<Island island={defaultIsland} />);
-      mockStore.appearanceSettings.compactGroupHeaders = false;
-    });
+    it('applies button size from settings', () => {
+      mockStore.appearanceSettings.buttonSize = 'large';
+      const { container } = render(<Island island={defaultIsland} />);
+      const collapseButton = container.querySelector('button') as HTMLElement;
 
-    it('applies correct button size from settings', () => {
-      render(<Island island={defaultIsland} />);
+      expect(collapseButton).toHaveClass('p-1.5');
     });
   });
 
@@ -286,30 +307,36 @@ describe('Island', () => {
     it('calls onToggleCollapse when chevron clicked', async () => {
       const onToggleCollapse = vi.fn();
       const { container } = render(<Island island={defaultIsland} onToggleCollapse={onToggleCollapse} />);
+      const chevron = container.querySelector('button') as HTMLElement;
 
-      const chevron = container.querySelector('button');
-      if (chevron) {
-        await userEvent.click(chevron);
-        expect(onToggleCollapse).toHaveBeenCalled();
-      }
+      expect(chevron).toBeInTheDocument();
+      await userEvent.click(chevron);
+
+      expect(onToggleCollapse).toHaveBeenCalledTimes(1);
     });
 
     it('does not call onToggleCollapse when isOverlay=true', async () => {
       const onToggleCollapse = vi.fn();
       const { container } = render(<Island island={defaultIsland} onToggleCollapse={onToggleCollapse} isOverlay={true} />);
+      const chevron = container.querySelector('button') as HTMLElement;
 
-      const chevron = container.querySelector('button');
-      if (chevron) {
-        await userEvent.click(chevron);
-      }
+      await userEvent.click(chevron);
+
+      expect(onToggleCollapse).not.toHaveBeenCalled();
     });
 
     it('shows ChevronRight when collapsed', () => {
-      render(<Island island={{ ...defaultIsland, collapsed: true }} />);
+      const { container } = render(<Island island={{ ...defaultIsland, collapsed: true }} />);
+
+      expect(container.querySelector('svg.lucide-chevron-right')).toBeInTheDocument();
+      expect(container.querySelector('svg.lucide-chevron-down')).not.toBeInTheDocument();
     });
 
     it('shows ChevronDown when expanded', () => {
-      render(<Island island={defaultIsland} />);
+      const { container } = render(<Island island={defaultIsland} />);
+
+      expect(container.querySelector('svg.lucide-chevron-down')).toBeInTheDocument();
+      expect(container.querySelector('svg.lucide-chevron-right')).not.toBeInTheDocument();
     });
   });
 
@@ -373,6 +400,7 @@ describe('Island', () => {
       await userEvent.dblClick(title);
 
       expect(screen.getByRole('textbox')).toBeInTheDocument();
+      expect(vi.mocked(useSortable)).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }));
     });
 
     it('trims whitespace from title', async () => {
@@ -425,16 +453,6 @@ describe('Island', () => {
   });
 
   describe('Save/Restore', () => {
-    it('calls onSave when save button clicked (non-vault)', async () => {
-      const onNonDestructiveSave = vi.fn();
-      render(<Island island={defaultIsland} onNonDestructiveSave={onNonDestructiveSave} />);
-
-      const saveButton = screen.getByTitle('Save to Vault (Keep Live)');
-      await userEvent.click(saveButton);
-
-      expect(onNonDestructiveSave).toHaveBeenCalled();
-    });
-
     it('calls onNonDestructiveSave when ND save clicked', async () => {
       const onNonDestructiveSave = vi.fn();
       render(<Island island={defaultIsland} onNonDestructiveSave={onNonDestructiveSave} />);
@@ -657,36 +675,41 @@ describe('Island', () => {
     });
 
     it('applies overlay styles when isOverlay=true', () => {
-      render(<Island island={defaultIsland} isOverlay={true} />);
+      const { container } = render(<Island island={defaultIsland} isOverlay={true} />);
+      const wrapper = container.firstChild as HTMLElement;
+
+      expect(wrapper).toHaveClass('z-[9999]', 'scale-105');
+      expect(wrapper.style.zIndex).toBe(String(Z_INDEX_SCALE.dragOverlay));
     });
 
     it('applies drag opacity from settings', () => {
-      render(<Island island={defaultIsland} />);
-    });
+      vi.mocked(useSortable).mockReturnValue(makeSortable({ isDragging: true }));
+      mockStore.appearanceSettings.dragOpacity = 0.7;
+      const { container } = render(<Island island={defaultIsland} />);
 
-    it('applies disabled styles when disabled=true', () => {
-      render(<Island island={defaultIsland} disabled={true} />);
+      expect((container.firstChild as HTMLElement).style.opacity).toBe('0.7');
     });
   });
 
   describe('DnD Integration', () => {
     it('provides correct sortable id', () => {
       render(<Island island={defaultIsland} />);
+
+      expect(useSortable).toHaveBeenCalledWith(expect.objectContaining({ id: defaultIsland.id }));
     });
 
     it('includes island data in sortable', () => {
       render(<Island island={defaultIsland} />);
+
+      expect(useSortable).toHaveBeenCalledWith(expect.objectContaining({
+        data: { type: 'island', island: defaultIsland },
+      }));
     });
 
     it('disables sortable when disabled=true', () => {
       render(<Island island={defaultIsland} disabled={true} />);
-    });
 
-    it('disables sortable when isEditing=true', async () => {
-      render(<Island island={defaultIsland} />);
-
-      const title = screen.getByText('Test Island');
-      await userEvent.dblClick(title);
+      expect(useSortable).toHaveBeenCalledWith(expect.objectContaining({ disabled: true }));
     });
   });
 });
