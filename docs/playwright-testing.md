@@ -1,6 +1,6 @@
 # Playwright E2E Testing Guide
 
-Loads the built extension (`dist/`) in real Chromium. Read this before changing or debugging E2E tests.
+Loads the built extension (`dist/`) in real Chromium. Read this before changing or debugging E2E tests. Current suite: 50 Playwright tests across 6 spec files.
 
 ## Quick start
 
