@@ -114,7 +114,7 @@ youtube, !t music video, !audio, !ram 500MB >, old 2h /delete
 | `!vault` / `!v` | Tab is in vault |
 | `!grouped` / `!g` | Tab belongs to a group |
 | `!solo` / `!s` | Tab is not in any group |
-| `!duplicate` / `!d` | Tab is a duplicate (same URL exists in another tab) |
+| `!duplicate` / `!d` | Tab is a duplicate (a matching URL key exists in another tab, using the same key as duplicate cleanup and vault matching) |
 | `!local` / `!l` | Tab URL is a local resource (file://, localhost, etc.) |
 | `!ip` / `!i` | Tab URL is an IP address (not a domain name) |
 | `!browser` / `!b` | Tab is a browser internal page (chrome://, about:, etc.) |
@@ -206,6 +206,7 @@ youtube, !audio                          → tabs matching "youtube" AND playing
 - **Bang + exclude combined on same filter** — last wins, as above.
 - **Command with empty result set** — A command-only query, for example `/delete`, acts on all tabs. A query with filters that match no tabs does nothing. It must not act on unrelated tabs.
 - **Unknown bang name** — Treated as a plain text search term.
+- **Duplicate URL key** — `!duplicate` and the delete-duplicates action use the same URL key. The key ignores `www.`, fragments, tracking parameters, path case, and a trailing slash. Other query parameters stay in order, so `?id=1` and `?id=2` are different URLs.
 
 ---
 

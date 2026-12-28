@@ -3,7 +3,6 @@ import {
   isLocalUrl,
   isIpAddress,
   isBrowserUrl,
-  normalizeUrl,
   buildDuplicateMap,
   findDuplicates,
   getGroupId,
@@ -237,75 +236,6 @@ describe('isBrowserUrl', () => {
   });
 });
 
-describe('normalizeUrl', () => {
-  describe('loose mode (default)', () => {
-    it('lowercases host', () => {
-      expect(normalizeUrl('https://Example.com/path')).toBe('https://example.com/path');
-    });
-
-    it('removes trailing slashes', () => {
-      expect(normalizeUrl('https://example.com/path/')).toBe('https://example.com/path');
-      expect(normalizeUrl('https://example.com/')).toBe('https://example.com');
-    });
-
-    it('strips query string', () => {
-      expect(normalizeUrl('https://example.com/path?query=value')).toBe('https://example.com/path');
-    });
-
-    it('strips hash', () => {
-      expect(normalizeUrl('https://example.com/path#section')).toBe('https://example.com/path');
-    });
-
-    it('strips both query and hash', () => {
-      expect(normalizeUrl('https://example.com/path?q=1#section')).toBe('https://example.com/path');
-    });
-  });
-
-  describe('strict mode', () => {
-    it('includes query string', () => {
-      expect(normalizeUrl('https://example.com/path?query=value', 'strict')).toBe(
-        'https://example.com/path?query=value'
-      );
-    });
-
-    it('includes hash', () => {
-      expect(normalizeUrl('https://example.com/path#section', 'strict')).toBe(
-        'https://example.com/path#section'
-      );
-    });
-
-    it('includes both query and hash', () => {
-      expect(normalizeUrl('https://example.com/path?q=1#section', 'strict')).toBe(
-        'https://example.com/path?q=1#section'
-      );
-    });
-  });
-
-  describe('common behavior', () => {
-    it('lowercases host in both modes', () => {
-      expect(normalizeUrl('https://Example.com/Path', 'strict')).toBe('https://example.com/path');
-      expect(normalizeUrl('https://Example.com/Path', 'loose')).toBe('https://example.com/path');
-    });
-
-    it('handles URLs with ports', () => {
-      expect(normalizeUrl('https://example.com:8443/path')).toBe('https://example.com:8443/path');
-      expect(normalizeUrl('http://localhost:3000/app')).toBe('http://localhost:3000/app');
-    });
-  });
-
-  describe('invalid URLs', () => {
-    it('returns normalized string for invalid URL in loose mode', () => {
-      const result = normalizeUrl('not-a-url', 'loose');
-      expect(result).toBe('not-a-url');
-    });
-
-    it('returns normalized string for invalid URL in strict mode', () => {
-      const result = normalizeUrl('not-a-url', 'strict');
-      expect(result).toBe('not-a-url');
-    });
-  });
-});
-
 describe('buildDuplicateMap', () => {
   it('groups tabs by normalized URL', () => {
     const tabs = [
@@ -334,17 +264,27 @@ describe('buildDuplicateMap', () => {
     expect(map.size).toBe(1);
   });
 
-  it('respects strict mode', () => {
+  it('keeps tabs with different query parameters separate', () => {
     const tabs = [
-      createMockTab({ id: 'live-tab-1', url: 'https://example.com/page?q=1' }),
-      createMockTab({ id: 'live-tab-2', url: 'https://example.com/page?q=2' }),
+      createMockTab({ id: 'live-tab-1', url: 'https://example.com/page?id=1' }),
+      createMockTab({ id: 'live-tab-2', url: 'https://example.com/page?id=2' }),
     ];
 
-    const looseMap = buildDuplicateMap(tabs, 'loose');
-    const strictMap = buildDuplicateMap(tabs, 'strict');
+    const map = buildDuplicateMap(tabs);
 
-    expect(looseMap.size).toBe(1);
-    expect(strictMap.size).toBe(2);
+    expect(map.size).toBe(2);
+  });
+
+  it('ignores tracking parameters, www and fragments', () => {
+    const tabs = [
+      createMockTab({ id: 'live-tab-1', url: 'https://www.example.com/page?utm_source=x' }),
+      createMockTab({ id: 'live-tab-2', url: 'https://example.com/page#section' }),
+    ];
+
+    const map = buildDuplicateMap(tabs);
+
+    expect(map.size).toBe(1);
+    expect(map.get('https://example.com/page')).toHaveLength(2);
   });
 
   it('handles empty tab list', () => {
@@ -379,16 +319,14 @@ describe('findDuplicates', () => {
     expect(findDuplicates(tab, map)).toBe(false);
   });
 
-  it('respects strict mode', () => {
+  it('treats tabs with different query parameters as different pages', () => {
     const tabs = [
       createMockTab({ id: 'live-tab-1', url: 'https://example.com?q=1' }),
       createMockTab({ id: 'live-tab-2', url: 'https://example.com?q=2' }),
     ];
-    const looseMap = buildDuplicateMap(tabs, 'loose');
-    const strictMap = buildDuplicateMap(tabs, 'strict');
+    const map = buildDuplicateMap(tabs);
 
-    expect(findDuplicates(tabs[0], looseMap, 'loose')).toBe(true);
-    expect(findDuplicates(tabs[0], strictMap, 'strict')).toBe(false);
+    expect(findDuplicates(tabs[0], map)).toBe(false);
   });
 });
 

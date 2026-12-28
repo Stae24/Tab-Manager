@@ -27,7 +27,6 @@ export {
   isLocalUrl,
   isIpAddress,
   isBrowserUrl,
-  normalizeUrl,
   buildDuplicateMap,
   findDuplicates,
   getGroupId,

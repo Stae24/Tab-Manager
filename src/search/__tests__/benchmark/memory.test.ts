@@ -2,7 +2,8 @@
 import { describe, test, expect } from 'vitest';
 import { tokenize, parseQuery } from '../../parser';
 import { applyAllFilters, applyTextSearch } from '../../filters';
-import { normalizeUrl, buildDuplicateMap } from '../../utils';
+import { buildDuplicateMap } from '../../utils';
+import { normalizeConnectionUrl } from '../../../utils/urlNormalization';
 import { sortResults, buildSearchContext } from '../../engine';
 import type { Tab } from '../../../types/index';
 import type { SearchResult, SearchContext, BangType } from '../../types';
@@ -155,16 +156,16 @@ describe('Memory Leak Detection', () => {
   });
 
   describe('utils memory', () => {
-    test('normalizeUrl does not accumulate memory', () => {
+    test('normalizeConnectionUrl does not accumulate memory', () => {
       const urls = Array.from({ length: 1000 }, (_, i) => 
         `https://example${i}.com/page/${i}?query=value#${i}`
       );
 
-      warmup(() => urls.forEach(url => normalizeUrl(url, 'strict')));
+      warmup(() => urls.forEach(url => normalizeConnectionUrl(url)));
       const initial = getStableHeapMB();
 
       for (let iter = 0; iter < 100; iter++) {
-        urls.forEach(url => normalizeUrl(url, 'strict'));
+        urls.forEach(url => normalizeConnectionUrl(url));
       }
 
       const final = getStableHeapMB();

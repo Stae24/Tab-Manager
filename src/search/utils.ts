@@ -1,4 +1,5 @@
 import { Tab } from '../types/index';
+import { normalizeConnectionUrl } from '../utils/urlNormalization';
 
 const PRIVATE_IP_RANGES = [
   /^10\./,
@@ -98,30 +99,15 @@ export function isBrowserUrl(url: string): boolean {
   return browserPatterns.some((pattern) => pattern.test(url));
 }
 
-export function normalizeUrl(url: string, mode: 'strict' | 'loose' = 'loose'): string {
-  try {
-    const urlObj = new URL(url);
-
-    if (mode === 'strict') {
-      return `${urlObj.protocol}//${urlObj.host.toLowerCase()}${urlObj.pathname.replace(/\/+$/, '').toLowerCase()}${urlObj.search}${urlObj.hash}`;
-    }
-
-    return `${urlObj.protocol}//${urlObj.host.toLowerCase()}${urlObj.pathname.replace(/\/+$/, '').toLowerCase()}`;
-  } catch {
-    if (mode === 'strict') {
-      return url.trim().replace(/\/+$/, '').toLowerCase();
-    }
-    return url.split('#')[0].split('?')[0].trim().replace(/\/+$/, '').toLowerCase();
-  }
-}
-
-export function buildDuplicateMap(tabs: Tab[], mode: 'strict' | 'loose' = 'loose'): Map<string, Tab[]> {
+export function buildDuplicateMap(tabs: Tab[]): Map<string, Tab[]> {
   const map = new Map<string, Tab[]>();
 
   for (const tab of tabs) {
     if (!tab.url) continue;
 
-    const normalized = normalizeUrl(tab.url, mode);
+    const normalized = normalizeConnectionUrl(tab.url);
+    if (!normalized) continue;
+
     const existing = map.get(normalized) || [];
     existing.push(tab);
     map.set(normalized, existing);
@@ -130,10 +116,10 @@ export function buildDuplicateMap(tabs: Tab[], mode: 'strict' | 'loose' = 'loose
   return map;
 }
 
-export function findDuplicates(tab: Tab, duplicateMap: Map<string, Tab[]>, mode: 'strict' | 'loose' = 'loose'): boolean {
+export function findDuplicates(tab: Tab, duplicateMap: Map<string, Tab[]>): boolean {
   if (!tab.url) return false;
 
-  const normalized = normalizeUrl(tab.url, mode);
+  const normalized = normalizeConnectionUrl(tab.url);
   const tabs = duplicateMap.get(normalized);
   return tabs ? tabs.length > 1 : false;
 }

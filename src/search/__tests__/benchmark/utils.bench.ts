@@ -3,11 +3,11 @@ import {
   isLocalUrl,
   isIpAddress,
   isBrowserUrl,
-  normalizeUrl,
   buildDuplicateMap,
   findDuplicates,
   matchesText,
 } from '../../utils';
+import { normalizeConnectionUrl } from '../../../utils/urlNormalization';
 import type { Tab } from '../../../types';
 
 function createMockTab(overrides: Partial<Tab> = {}): Tab {
@@ -87,29 +87,17 @@ const domains = Array.from({ length: 1000 }, (_, i) =>
   `subdomain${i}.example${i % 100}.com`
 );
 
-describe('normalizeUrl benchmarks', () => {
-  bench('loose mode - 100 URLs', () => {
-    urls100.forEach(url => normalizeUrl(url, 'loose'));
+describe('normalizeConnectionUrl benchmarks', () => {
+  bench('100 URLs', () => {
+    urls100.forEach(url => normalizeConnectionUrl(url));
   });
 
-  bench('loose mode - 500 URLs', () => {
-    urls500.forEach(url => normalizeUrl(url, 'loose'));
+  bench('500 URLs', () => {
+    urls500.forEach(url => normalizeConnectionUrl(url));
   });
 
-  bench('loose mode - 1000 URLs', () => {
-    urls1000.forEach(url => normalizeUrl(url, 'loose'));
-  });
-
-  bench('strict mode - 100 URLs', () => {
-    urls100.forEach(url => normalizeUrl(url, 'strict'));
-  });
-
-  bench('strict mode - 500 URLs', () => {
-    urls500.forEach(url => normalizeUrl(url, 'strict'));
-  });
-
-  bench('strict mode - 1000 URLs', () => {
-    urls1000.forEach(url => normalizeUrl(url, 'strict'));
+  bench('1000 URLs', () => {
+    urls1000.forEach(url => normalizeConnectionUrl(url));
   });
 });
 
@@ -128,14 +116,6 @@ describe('buildDuplicateMap benchmarks', () => {
 
   bench('2000 tabs', () => {
     buildDuplicateMap(tabs2000);
-  });
-
-  bench('100 tabs - strict mode', () => {
-    buildDuplicateMap(tabs100, 'strict');
-  });
-
-  bench('500 tabs - strict mode', () => {
-    buildDuplicateMap(tabs500, 'strict');
   });
 });
 
