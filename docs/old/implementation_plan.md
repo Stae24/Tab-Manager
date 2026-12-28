@@ -1,5 +1,7 @@
 # Dynamic DroppableGap Height — Match Dragged Element
 
+> **Status:** Done. Moved to `docs/old/` for history.
+
 The [DroppableGap](file:///home/stae/Projects/Tab%20Manager/src/components/DroppableGap.tsx#12-33) expands to a hardcoded `h-[2.375rem]` (38px) regardless of tab density. This causes a visible size mismatch: the gap opens larger or smaller than the DragOverlay (the ghost copy of the dragged tab). The fix is to make the gap expand to exactly the height of the dragged element.
 
 ## Proposed Changes

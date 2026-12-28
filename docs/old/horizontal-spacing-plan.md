@@ -1,5 +1,7 @@
 # Implementation Plan: Horizontal Spacing Settings for Grouped Tabs & Panel List
 
+> **Status:** Done. Moved to `docs/old/` for history.
+
 ## Goal
 
 Add two user-configurable horizontal spacing settings in **Layout Settings**:

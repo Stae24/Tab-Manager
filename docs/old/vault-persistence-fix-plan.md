@@ -1,5 +1,7 @@
 # Vault Persistence Data Loss — Implementation Plan
 
+> **Status:** Done. Moved to `docs/old/` for history.
+
 ## Root Cause Analysis
 
 The vault diff system in `vaultService.ts` has a **fatal flaw** that causes data loss on reload. The core issue is that diffs are computed against an **in-memory** `previousVaultState` (which updates after every save), but are applied on load against the **persisted base snapshot** in sync storage (which is only updated during full saves). Each diff save **overwrites** the previous diff, so intermediate changes are silently lost.

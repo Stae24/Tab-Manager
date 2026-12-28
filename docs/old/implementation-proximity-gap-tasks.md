@@ -1,5 +1,7 @@
 # useProximityGap Implementation Tasks
 
+> **Status:** Done. Moved to `docs/old/` for history.
+
 ## Task 1: Extract Proximity Thresholds as Constants
 
 **File**: `src/constants.ts`

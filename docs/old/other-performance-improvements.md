@@ -1,5 +1,7 @@
 # General Performance Improvements & Code Smells
 
+> **Status:** Historical. Most fixes are applied; some line references are stale. Check the current code before reuse.
+
 During the investigation of the sidebar, several other areas of the codebase were identified as having potential for performance optimizations.
 
 ## 1. React Virtualization & Search Filtering (`src/components/LivePanel.tsx`)

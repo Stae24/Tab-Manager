@@ -1,5 +1,7 @@
 # Optimistic Move Analysis and Improvements
 
+> **Status:** Historical. Most fixes are applied; some line references are stale. Check the current code before reuse.
+
 This document outlines a deep dive into the optimistic move logic inside `src/store/operations/moveItem.ts` and its integration in `src/components/Dashboard.tsx`. Several critical bugs and inefficiencies were discovered that affect absolute drag-and-drop precision and correctly syncing the layout to the Chrome Tabs API.
 
 ---

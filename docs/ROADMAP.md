@@ -1,5 +1,7 @@
 # Opera GX Island Manager - Product Roadmap
 
+> **Status (2026-12-27):** This is a planning document. Many items in Version 1.1 and 1.2 are already done, and some file links are out of date. Check the current code before you start an item. Open work is tracked in [`remaining-work.md`](./remaining-work.md).
+
 > **Project Vision**: The ultimate tab management solution for power users, combining tactical workspace control with intelligent organization and seamless cross-device synchronization.
 
 ---
@@ -19,13 +21,13 @@ The immediate focus is on stabilizing the existing codebase, eliminating technic
 
 ### Error Boundaries & Resilience
 - [x] Create [`src/components/ErrorBoundary.tsx`](src/components/ErrorBoundary.tsx) with DnD-specific recovery
-- [ ] Implement storage error boundary for [`chrome.storage`](src/utils/chromeApi.ts) failures
+- [ ] Implement storage error boundary for [`chrome.storage`](../src/services/storageService.ts) failures
 - [ ] Add graceful degradation UI for when Chrome API is unavailable
 - [ ] Create user-friendly error reporting component with retry actions
 - [ ] Add Sentry or similar error tracking integration (optional)
 
 ### Memory Leak Fixes
-- [ ] Fix memory leak in [`useProximityGap`](src/components/Dashboard.tsx) hook - clear all pending timers
+- [ ] Fix memory leak in [`useProximityGap`](../src/hooks/useProximityGap.ts) hook - clear all pending timers
 - [ ] Audit all `setTimeout`/`setInterval` calls for proper cleanup
 - [ ] Add `useEffect` cleanup verification for event listeners
 - [ ] Implement WeakRef usage for large tab data caches

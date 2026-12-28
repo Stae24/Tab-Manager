@@ -1,37 +1,24 @@
 # Remaining Work
 
-This file lists work that is still open. Each item says why it was not done in the current pass.
+This file lists open work. For the doc map, see `docs/README.md`. Separate plans exist for the two larger areas:
 
-## Large features
+- Custom bangs: `docs/custom-bangs.md`
+- Browser checks: `docs/browser-checks.md`
 
-- **Custom bangs** (`docs/tab-search-spec.md`): The spec defines named bangs, for example `!work` or `!yt`. It needs parser aliases, a Settings GUI with add/edit/delete, local and synced storage, import/export, and tests. It is a full feature, not a fix. Plan it as its own task.
-- **Search spec open questions**: The spec marks several edge cases as TBD: multiple bangs, the same bang twice, a bang and its exclude together, and a command with an empty result set. These need a product decision before code changes.
+## Test cleanup
 
-## Test coverage
+- **`as any` in test files**: About 300 casts remain across test files. Source files are clean. Removing them is a large sweep and needs per-file type fixes, so it should be done in small batches. Highest counts are in `src/services/__tests__/sidebarService.test.ts`, `src/__tests__/background.test.ts`, `src/services/__tests__/tabService.test.ts`, and `src/search/__tests__/engine.test.ts`.
+- **TransferDialog deep flows**: The new test covers render, Escape, and backdrop close. Import preview, file reading, and import result flows still need tests.
 
-- **Missing component tests**: These components have no direct test file: `AdvancedTab`, `AppearanceTab`, `BehaviorTab`, `LayoutTab`, `SearchResultList`, `TransferDialog`, `VaultConnectionIndicator`, `VaultSettings`, `VirtualizedLiveList`, and `QuotaWarningBanner`. `Dashboard` only has a drag-and-drop test.
-- **`as any` in test files**: Many test files still use `as any` and `@ts-ignore`. The source files are clean. Removing them is a large mechanical sweep and can break test typings, so do it file by file.
-- **No tests for some services**: `messageService` and `storageService` are thin wrappers and have no tests of their own. Existing tests cover them indirectly.
+## Repo and docs
 
-## Browser and UI checks
+- **Package lock**: `package.json` dropped two dependencies. Updating `package-lock.json` needs network access. Run `npm install` with network access and commit the lock file.
+- **`%TMP%` folder**: An untracked temp folder is in the repo root. It holds old dnd-kit files. Check with the owner before deleting it.
+- **Roadmap checkboxes**: `docs/ROADMAP.md` was only partly updated. Review the remaining items against the code.
+- **Archived docs**: Finished plans, old reviews, and old task lists are now in `docs/old/`. Each file has a status note at the top. Check the current code before you reuse an archived plan.
 
-- **Manual extension checks**: Drag and drop, side panel open and close, the vault sync flow, and the hotkeys need a real browser with the built extension loaded. The project rules forbid `npm run dev`, and unit tests cannot show these behaviors.
-- **Accessibility and layout review**: Keyboard focus, screen reader labels, and the four settings tabs need a visual check.
+## Code architecture notes
 
-## Architecture
-
-- **Entry-point `chrome.*` calls**: `background.ts` and `contentScript.ts` still call `chrome.*` directly. They are extension entry points and cannot use the normal store services. Moving them would add a thin wrapper with little gain.
-- **`src/utils/browser.ts`**: `detectSidebarContext` calls `chrome.tabs.getCurrent()`. `tabService` depends on `browser.ts`, so moving this call into `tabService` would create an import cycle. A small API change is needed to fix it cleanly.
-- **`src/utils/chromeApi.ts`**: This facade re-exports `tabService` functions. Some components and tests still import it. Move callers to `tabService` and delete the facade when it has no users.
-
-## Build and performance
-
-- **Chunk size**: Vite warned that the main chunk was 584 kB. `vite.config.ts` now splits React and dnd-kit into separate chunks. Check the new sizes after a build. More splitting of settings panels by route or lazy load is still possible.
-- **Re-render checks**: `Dashboard`, `Sidebar`, and `VirtualizedLiveList` need profiling in the browser before any memoization changes.
-
-## Docs and repo
-
-- **`docs/audit-sprints.md`**: This plan file still describes sprints that are now partly done. Update or archive it.
-- **`docs/ROADMAP.md`**: Only a few checkboxes were updated. Review the rest against the current code.
-- **Root stray files**: `%TMP%/`, `coverage_report.txt`, `fix-vault-sync-quota.md`, and `implementation_plan.md` are in the repo root. Decide if they should be deleted or moved to `docs/`.
-- **Package lock**: `package.json` dropped `@dnd-kit/modifiers` and `typescript-language-server`. Run `npm install` with network access to update `package-lock.json` if needed.
+- **Entry-point `chrome.*` calls**: `background.ts` and `contentScript.ts` still call `chrome.*` directly. They are extension entry points and cannot use the store services directly.
+- **Chrome facade**: `src/utils/chromeApi.ts` was removed. Components and tests now use `tabService` directly.
+- **Context helper**: `detectSidebarContext` in `src/utils/browser.ts` now uses `contextService.getCurrentTab()`, so `utils/browser.ts` has no direct `chrome.*` call.

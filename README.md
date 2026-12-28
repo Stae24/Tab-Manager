@@ -99,9 +99,11 @@ Tab Manager/
 │   ├── background.ts       # Extension service worker
 │   ├── contentScript.ts    # Page hotkey listener
 │   └── __tests__/          # Integration tests
-├── docs/                   # Plans and documentation
+├── docs/                   # Plans and documentation (see docs/README.md)
+│   ├── README.md           # Documentation index
 │   ├── ROADMAP.md          # Product roadmap
-│   └── SETTINGS.md         # Settings documentation
+│   ├── SETTINGS.md         # Settings documentation
+│   └── old/                # Finished plans and old reviews
 └── AGENTS.md               # Project knowledge base
 ```
 
@@ -189,7 +191,7 @@ npx vitest
 
 ## Known Issues
 
-See [docs/ROADMAP.md](./docs/ROADMAP.md) for planned improvements and [docs/audit-sprints.md](./docs/audit-sprints.md) for audit notes.
+See [docs/README.md](./docs/README.md) for the documentation index, [docs/ROADMAP.md](./docs/ROADMAP.md) for planned improvements, and [docs/old/audit-sprints.md](./docs/old/audit-sprints.md) for audit notes.
 
 ## License
 

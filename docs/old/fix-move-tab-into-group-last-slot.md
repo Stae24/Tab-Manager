@@ -1,5 +1,7 @@
 # Fix: Tab Lands One Position Too High When Moving Up Into Group's Last Slot
 
+> **Status:** Done. Moved to `docs/old/` for history.
+
 ## Bug Description
 
 When dragging a tab from **below a group** (root level) **upward** into the **last slot of that group**, the drop indicator correctly shows the tab will become the last item in the group, but after the drop the tab ends up **one position higher** (second to last). The previous last tab gets pushed down instead of remaining in place.

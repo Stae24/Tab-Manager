@@ -1,5 +1,7 @@
 # Rendering & Positioning Analysis - Critical Issues
 
+> **Status:** Historical. Most fixes are applied; some line references are stale. Check the current code before reuse.
+
 ## Overview
 
 This document outlines critical issues and potential improvements found in the Tab Manager's rendering and positioning system.

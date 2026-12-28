@@ -1,12 +1,14 @@
 # Fix: Vault Sync Disabled Prematurely Before Quota Is Filled
 
+> **Status:** Done. Moved to `docs/old/` for history.
+
 ## Summary
 
 Vault sync is being disabled well before Chrome sync storage is actually full. The root cause is a **fundamentally wrong byte-counting model**: the code uses `compressed.length * 2` and `TextEncoder().encode()` (UTF-8) to predict storage usage, but Chrome measures quota as `JSON.stringify(value).length + key.length` per item — which is the JS string `.length` property (UTF-16 code units), NOT UTF-8 byte counts. This mismatch causes massive over-estimation of storage usage, triggering premature fallbacks.
 
 ### Status of Prior Fixes
 
-Bugs 1 (quota.total vs quota.available), 2 (settings reserve), 4 (persistVault 100% pre-check), 5 (init auto-disable), and 6 (dismiss banner) have already been applied. **The issues below are the remaining unfixed root causes.**
+Bugs 1 (quota.total vs quota.available), 2 (settings reserve), 4 (persistVault 100% pre-check), 5 (init auto-disable), and 6 (dismiss banner) were fixed before this plan. Bugs 7, 8, 9, and 10 were fixed later. All items in this document are now done.
 
 ---
 

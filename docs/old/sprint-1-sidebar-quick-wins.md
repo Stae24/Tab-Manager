@@ -1,5 +1,7 @@
 # Sprint 1: Sidebar Quick Wins & Content Script Optimizations
 
+> **Status:** Superseded. The sidebar now uses the Chrome `sidePanel` API. Kept for history.
+
 ## Goal
 Optimize the existing injected iframe sidebar to reduce load times, mitigate transition jiggle, and prevent heavy re-renders when switching tabs, without completely rewriting the extension architecture.
 

@@ -1,5 +1,7 @@
 # Fix: Vault Group Tab Buttons Not Working
 
+> **Status:** Done. Moved to `docs/old/` for history.
+
 ## Problem
 
 Buttons (Open in Window, Delete) on individual tabs **inside vault groups** do nothing when clicked. The same buttons work correctly for:

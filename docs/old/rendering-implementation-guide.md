@@ -1,5 +1,7 @@
 # Rendering & Positioning - Implementation Guide
 
+> **Status:** Historical. Most fixes are applied; some line references are stale. Check the current code before reuse.
+
 ## Quick Reference
 
 ### File Structure

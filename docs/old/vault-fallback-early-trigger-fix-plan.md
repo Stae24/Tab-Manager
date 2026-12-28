@@ -1,5 +1,7 @@
 # Vault Sync Fallback Triggered Too Early: Investigation + Fix Plan
 
+> **Status:** Done. Moved to `docs/old/` for history.
+
 ## Problem Summary
 User logs show a contradictory sequence:
 - Quota pre-check reports plenty of space (`available: 98191` bytes).

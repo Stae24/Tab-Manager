@@ -1,5 +1,7 @@
 # Plan: Tab Buttons Should Fit Without Expanding the Tab
 
+> **Status:** Done. Moved to `docs/old/` for history.
+
 ## Problem
 
 When hovering over a tab, action buttons (Save, Close, Restore) appear. Their internal padding (`p-1` / `p-1.5` / `p-2` from the buttonSize preset) can make the button taller than the tab's content area, causing the tab to expand vertically on hover. This should only happen when custom button sizes are enabled.

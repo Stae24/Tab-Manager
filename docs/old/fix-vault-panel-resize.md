@@ -1,5 +1,7 @@
 # Fix: Vault Panel Resize Handle Behavior
 
+> **Status:** Done. Moved to `docs/old/` for history.
+
 ## Problem
 
 When dragging the resize handle to the left, the vault panel first shifts to the left alongside the handle, then expands to fill the remaining space to its right. The resize feels jittery and incorrect.

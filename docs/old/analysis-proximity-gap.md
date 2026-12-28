@@ -1,5 +1,7 @@
 # useProximityGap Analysis
 
+> **Status:** Done. Moved to `docs/old/` for history.
+
 ## Overview
 
 The `useProximityGap` hook (`src/hooks/useProximityGap.ts`) manages the visual expansion of drop zones (gaps) during drag operations. It determines when a gap should expand based on pointer proximity.

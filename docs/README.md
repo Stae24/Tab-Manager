@@ -1,0 +1,31 @@
+# Documentation Index
+
+This folder holds current plans, specs, and reference docs. Completed and replaced documents are in `docs/old/`.
+
+## Current docs
+
+| File | Purpose | Status |
+|------|---------|--------|
+| [ROADMAP.md](./ROADMAP.md) | Long-term product roadmap | Planning. Many early items are done. Check the code before you start an item. |
+| [SETTINGS.md](./SETTINGS.md) | Settings overview and storage model | Current |
+| [tab-search-spec.md](./tab-search-spec.md) | Search syntax, bangs, commands, and edge cases | Current spec |
+| [custom-bangs.md](./custom-bangs.md) | Plan for user-defined bang aliases | Not started |
+| [browser-checks.md](./browser-checks.md) | Manual checks that need a real browser | Open checklist |
+| [remaining-work.md](./remaining-work.md) | Known open work and test cleanup | Current |
+
+## Archive (`docs/old/`)
+
+`docs/old/` holds finished plans, old reviews, and old task lists. Keep them for history. Do not treat them as current instructions. Each archived file has a status note at the top.
+
+- `docs/old/reviews/` — older codebase reviews and audits.
+- `docs/old/tasks/` — older task lists.
+- `docs/old/test-plans/` — older test plans.
+- `docs/old/audit-sprints.md` — audit sprint history.
+- `docs/old/SETTINGS-legacy.md` — old settings list. Replaced by `docs/SETTINGS.md`.
+
+## How to keep docs clean
+
+1. Put new plans in `docs/` with a clear name.
+2. Add a status line at the top of a plan: status, date, and what is open.
+3. When a plan is done or replaced, move it to `docs/old/` and add a status note.
+4. Put open work in `remaining-work.md` or in a dedicated plan. Delete it from the list when done.

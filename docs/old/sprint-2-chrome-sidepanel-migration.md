@@ -1,5 +1,7 @@
 # Sprint 2: Chrome sidePanel API Migration (Recommended Architecture)
 
+> **Status:** Done. Moved to `docs/old/` for history.
+
 ## Goal
 Dramatically improve the performance of the sidebar by migrating from the current "injected iframe per tab" architecture to the native `chrome.sidePanel` API. 
 
