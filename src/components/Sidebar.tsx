@@ -97,6 +97,7 @@ export const Sidebar: React.FC = () => {
 
       <div className="flex relative" style={{ gap: buttonGap }}>
         <button
+          data-testid="sidebar-undo"
           onClick={undo}
           disabled={undoStack.length === 0 || isCommandRunning}
           className={cn(
@@ -110,6 +111,7 @@ export const Sidebar: React.FC = () => {
           <span className="text-[10px] font-bold uppercase">Undo</span>
         </button>
         <button
+          data-testid="sidebar-redo"
           onClick={redo}
           disabled={redoStack.length === 0 || isCommandRunning}
           className={cn(

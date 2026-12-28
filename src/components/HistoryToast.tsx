@@ -30,6 +30,7 @@ export const HistoryToast: React.FC = () => {
 
   return (
     <div
+      data-testid="history-toast"
       role="status"
       aria-live="polite"
       className={cn(
