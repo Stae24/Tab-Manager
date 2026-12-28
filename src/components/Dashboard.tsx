@@ -110,7 +110,8 @@ export const Dashboard: React.FC = () => {
   const collisionDetection = useMemo<CollisionDetection>(() => {
     return createCollisionDetection(
       BOTTOM_ZONES,
-      () => useStore.getState().appearanceSettings.tabGap ?? TAB_GAP_DEFAULT
+      () => useStore.getState().appearanceSettings.tabGap ?? TAB_GAP_DEFAULT,
+      () => useStore.getState().appearanceSettings.disableProximityGap === true
     );
   }, []);
 
@@ -565,7 +566,14 @@ export const Dashboard: React.FC = () => {
             let countBeforeGap = 0;
             for (let i = 0; i < Math.min(gapIndex, finalIslands.length); i += 1) {
               const item = finalIslands[i];
-              countBeforeGap += 'tabs' in item && item.tabs ? item.tabs.length : 1;
+              if ('tabs' in item && item.tabs) {
+                countBeforeGap += item.tabs.length;
+                if (item.tabs.some((tab) => String(tab.id) === activeIdStr)) {
+                  countBeforeGap -= 1;
+                }
+              } else {
+                countBeforeGap += 1;
+              }
             }
             browserIndex = countBeforeGap;
           }

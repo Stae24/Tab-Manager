@@ -1,4 +1,10 @@
 import { CollisionDetection, closestCorners } from '@dnd-kit/core';
+import {
+  BASE_FONT_SIZE,
+  PROXIMITY_GAP_TOP_MARGIN_PX,
+  PROXIMITY_THRESHOLD_DOWN_REM,
+  PROXIMITY_THRESHOLD_UP_REM,
+} from '../../constants';
 
 const isGapDroppableId = (id: string | number): boolean => {
   const idStr = String(id);
@@ -16,17 +22,33 @@ const isGapContainerActive = (
   return rect.height > 1;
 };
 
+type CollisionArgs = Parameters<CollisionDetection>[0];
+
+const isTabDrag = (active: CollisionArgs['active'] | undefined): boolean => {
+  const data = active?.data?.current as { type?: unknown } | undefined;
+  return data?.type === 'tab';
+};
+
+const isCrossPanelGapDrag = (gapId: string, activeId: string): boolean => {
+  if (gapId.startsWith('live-gap-') && activeId.startsWith('vault-')) return true;
+  if (gapId.startsWith('vault-gap-') && activeId.startsWith('live-')) return true;
+  return false;
+};
+
 export const createCollisionDetection = (
   pointerPriorityZones: string[],
-  getGapTopPadding: () => number = () => 0
+  getGapTopPadding: () => number = () => 0,
+  isProximityGapDisabled: () => boolean = () => false
 ): CollisionDetection => {
   const zoneSet = new Set(pointerPriorityZones);
 
   return (args) => {
-    const { droppableRects, droppableContainers, pointerCoordinates } = args;
+    const { active, droppableRects, droppableContainers, pointerCoordinates } = args;
     const containerById = new Map(
       (droppableContainers ?? []).map((container) => [container.id, container])
     );
+    const activeIdStr = active ? String(active.id) : '';
+    const activeIsTab = isTabDrag(active);
 
     if (pointerCoordinates) {
       const { x, y } = pointerCoordinates;
@@ -51,6 +73,45 @@ export const createCollisionDetection = (
         const hitBottom = Math.max(rect.bottom, rect.top + gapBottomPadding);
         if (x >= rect.left && x <= rect.right && y >= hitTop && y <= hitBottom) {
           return [{ id, data: { value: 0 } }];
+        }
+      }
+
+      const tabGap = Math.max(0, getGapTopPadding());
+
+      // A tab drag can enter the seam before useProximityGap flips data-gap-expanded to true
+      // on the next render. Prefer the gap geometrically so upward seam drags do not briefly
+      // retarget the neighboring group.
+      if (activeIsTab && !isProximityGapDisabled()) {
+        const seamUp = Math.max(
+          tabGap + PROXIMITY_GAP_TOP_MARGIN_PX,
+          PROXIMITY_THRESHOLD_UP_REM * BASE_FONT_SIZE
+        );
+        const seamDown = PROXIMITY_THRESHOLD_DOWN_REM * BASE_FONT_SIZE;
+        for (const [id, rect] of droppableRects.entries()) {
+          if (!isGapDroppableId(id)) continue;
+          const gapIdStr = String(id);
+          if (isCrossPanelGapDrag(gapIdStr, activeIdStr)) continue;
+          if (x < rect.left || x > rect.right) continue;
+          if (y < rect.top - seamUp || y > rect.top + seamDown) continue;
+          return [{ id, data: { value: 0 } }];
+        }
+      }
+
+      // After an optimistic move puts the dragged tab at root inside the seam, the pointer
+      // stays in the tabGap padding just above the active row. Keep the active item as the
+      // drop target instead of letting closestCorners pull it into the previous group.
+      if (activeIsTab && active) {
+        const activeRect = droppableRects.get(active.id);
+        if (activeRect) {
+          const seamThreshold = Math.max(1, tabGap);
+          if (
+            x >= activeRect.left &&
+            x <= activeRect.right &&
+            y <= activeRect.top &&
+            y >= activeRect.top - seamThreshold
+          ) {
+            return [{ id: active.id, data: { value: 0 } }];
+          }
         }
       }
     }

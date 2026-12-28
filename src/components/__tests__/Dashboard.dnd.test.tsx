@@ -62,6 +62,14 @@ vi.mock('@dnd-kit/sortable', () => ({
     return result;
   }),
   sortableKeyboardCoordinates: vi.fn(),
+  useSortable: vi.fn(() => ({
+    attributes: {},
+    listeners: {},
+    setNodeRef: vi.fn(),
+    transform: null,
+    transition: undefined,
+    isDragging: false,
+  })),
 }));
 
 vi.mock('@dnd-kit/utilities', () => ({
@@ -621,6 +629,47 @@ describe('Dashboard DnD Integration', () => {
 
       await waitFor(() => {
         expect(tabService.closeTabs).toHaveBeenCalledWith([1, 2]);
+      });
+    });
+  });
+
+  describe('Proximity gap drop handling', () => {
+    it('excludes an active tab nested before the gap from the browser index', async () => {
+      const tab1 = { id: 'live-tab-1', title: 'One', url: 'https://one.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: 10, windowId: 1 };
+      const tab2 = { id: 'live-tab-2', title: 'Two', url: 'https://two.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: 10, windowId: 1 };
+      const tab3 = { id: 'live-tab-3', title: 'Three', url: 'https://three.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: 11, windowId: 1 };
+      mockStore.islands = [
+        { id: 'live-group-10', title: 'Group A', color: 'blue', collapsed: false, tabs: [tab1, tab2] },
+        { id: 'live-group-11', title: 'Group B', color: 'blue', collapsed: false, tabs: [tab3] },
+      ];
+      mockStore.executeCommand = vi.fn().mockResolvedValue(undefined);
+
+      const { container } = render(<Dashboard />);
+      const dndContext = container.querySelector('[data-testid="dnd-context"]') as DndContextElement;
+      fireEvent.click(dndContext);
+      const onDragStart = dndContext._onDragStart as (event: unknown) => void;
+
+      act(() => {
+        onDragStart({ active: { id: 'live-tab-1', data: { current: { type: 'tab', tab: tab1 } } } });
+      });
+      // The mock keeps handlers from the latest render; refresh them after dragStart updates state.
+      fireEvent.click(dndContext);
+      const onDragEnd = dndContext._onDragEnd;
+
+      await onDragEnd({
+        active: { id: 'live-tab-1', data: { current: { type: 'tab', tab: tab1 } } },
+        over: { id: 'live-gap-1' },
+      });
+
+      await waitFor(() => {
+        expect(mockStore.executeCommand).toHaveBeenCalledWith(expect.objectContaining({
+          type: 'move-tab',
+          payload: expect.objectContaining({
+            tabId: 1,
+            toIndex: 1,
+            toGroupId: -1,
+          }),
+        }));
       });
     });
   });
