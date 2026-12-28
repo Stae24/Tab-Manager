@@ -7,10 +7,11 @@ Tests load the built extension (`dist/`) in real Chromium. Read this before writ
 ```bash
 npm run build
 npx playwright install chromium   # one-time
-npm run test:e2e                  # headed (needs a display)
-xvfb-run -a npm run test:e2e      # headed Chromium on a virtual display (Linux CI)
-PW_HEADLESS=1 npm run test:e2e    # headless Chromium (if supported)
+npm run test:e2e                  # headless (default)
+PW_HEADLESS=0 npm run test:e2e    # headed, for debugging only
 ```
+
+**Always run E2E headless when possible.** Headless is the default and passes the full suite; it avoids flashing browser windows and works without a display (including CI). Only use `PW_HEADLESS=0` when you need to watch a failure live while debugging.
 
 `e2e/**` is excluded from Vitest. Each test gets a fresh temp profile.
 
@@ -39,13 +40,14 @@ Fixtures live in `e2e/fixtures/extension.ts`; helpers in `e2e/helpers.ts`.
 
 ```bash
 rm -rf test-results
-xvfb-run -a npx playwright test e2e/<file>.spec.ts -g "<title>" --reporter=line
+npx playwright test e2e/<file>.spec.ts -g "<title>" --reporter=line
+# Add PW_HEADLESS=0 to watch it run in a visible browser
 ```
 
 Inspect `test-results/<test>/error-context.md` and the trace when needed.
 
 ## Adding tests and CI
 
-Seed via helpers, keep tests independent and focused on integration behavior (UI permutations belong in Vitest). Verify with `npm run test`, `npm run build`, and `xvfb-run -a npm run test:e2e`.
+Seed via helpers, keep tests independent and focused on integration behavior (UI permutations belong in Vitest). Verify with `npm run test`, `npm run build`, and `npm run test:e2e` (headless).
 
 CI (`.github/workflows/ci.yml`): unit tests → build → `npm audit --omit=dev` → Chromium install → E2E.
