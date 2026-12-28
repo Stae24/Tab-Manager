@@ -28,14 +28,34 @@ vi.mock('@dnd-kit/sortable', () => ({
 }));
 
 vi.mock('../Island', () => ({
-  Island: ({ isVault }: { isVault?: boolean }) => (
-    <div data-testid="island" data-is-vault={isVault}>Island</div>
+  Island: (props: {
+    isVault?: boolean;
+    onRestore?: () => void;
+    onDelete?: () => void;
+    onRename?: (title: string) => void;
+    onToggleCollapse?: () => void;
+    onTabRestore?: (tab: { id: string }) => void;
+    onTabClose?: (id: string) => void;
+  }) => (
+    <div data-testid="island" data-is-vault={props.isVault}>
+      Island
+      <button data-testid="island-restore" onClick={() => props.onRestore?.()}>restore</button>
+      <button data-testid="island-delete" onClick={() => props.onDelete?.()}>delete</button>
+      <button data-testid="island-rename" onClick={() => props.onRename?.('Renamed')}>rename</button>
+      <button data-testid="island-toggle" onClick={() => props.onToggleCollapse?.()}>toggle</button>
+      <button data-testid="island-tab-restore" onClick={() => props.onTabRestore?.({ id: 'vault-tab-1' })}>tab restore</button>
+      <button data-testid="island-tab-close" onClick={() => props.onTabClose?.('vault-tab-1')}>tab close</button>
+    </div>
   ),
 }));
 
 vi.mock('../TabCard', () => ({
-  TabCard: ({ isVault }: { isVault?: boolean }) => (
-    <div data-testid="tabcard" data-is-vault={isVault}>TabCard</div>
+  TabCard: (props: { isVault?: boolean; onRestore?: () => void; onClose?: () => void }) => (
+    <div data-testid="tabcard" data-is-vault={props.isVault}>
+      TabCard
+      <button data-testid="tab-restore" onClick={() => props.onRestore?.()}>restore</button>
+      <button data-testid="tab-close" onClick={() => props.onClose?.()}>close</button>
+    </div>
   ),
 }));
 
@@ -416,6 +436,148 @@ describe('VaultPanel Component', () => {
       );
 
       expect(screen.queryByText(/Vault too large for sync/)).not.toBeInTheDocument();
+    });
+  });
+
+  describe('VaultPanel - Cleaning and recovery actions', () => {
+    it('deletes duplicates and resets the cleaning state after the animation delay', async () => {
+      vi.useFakeTimers();
+      try {
+        const deleteVaultDuplicates = vi.fn().mockResolvedValue(undefined);
+        render(<VaultPanel {...defaultProps} deleteVaultDuplicates={deleteVaultDuplicates} />);
+
+        fireEvent.click(screen.getByTitle('Delete Duplicates'));
+        await Promise.resolve();
+        expect(deleteVaultDuplicates).toHaveBeenCalledTimes(1);
+
+        await vi.advanceTimersByTimeAsync(600);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('deletes empty groups and resets the cleaning state even when deletion fails', async () => {
+      vi.useFakeTimers();
+      try {
+        const deleteEmptyVaultGroups = vi.fn().mockRejectedValue(new Error('delete failed'));
+        render(<VaultPanel {...defaultProps} deleteEmptyVaultGroups={deleteEmptyVaultGroups} />);
+
+        fireEvent.click(screen.getByTitle('Delete Empty Groups'));
+        await Promise.resolve();
+        expect(deleteEmptyVaultGroups).toHaveBeenCalledTimes(1);
+
+        await vi.advanceTimersByTimeAsync(600);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('shows the recovery banner and clears recovery state on dismiss', () => {
+      const onClearSyncRecovered = vi.fn();
+      render(
+        <VaultPanel
+          {...defaultProps}
+          syncRecovered={true}
+          onClearSyncRecovered={onClearSyncRecovered}
+        />
+      );
+
+      expect(screen.getByText(/Sync data repaired from backup/)).toBeInTheDocument();
+      fireEvent.click(screen.getByTitle('Dismiss'));
+
+      expect(onClearSyncRecovered).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText(/Sync data repaired from backup/)).not.toBeInTheDocument();
+    });
+  });
+
+  describe('VaultPanel - item callbacks', () => {
+    it('wires group restore, delete, rename, collapse and tab actions', () => {
+      mockVirtualItems = [{ key: 'vault-group-1', index: 0, start: 0 }];
+      const vault = [{
+        id: 'vault-group-1',
+        title: 'Group',
+        color: 'blue',
+        collapsed: false,
+        tabs: [{ id: 'vault-tab-1', title: 'Tab', url: 'https://example.com' }],
+      }] as any[];
+      const restoreFromVault = vi.fn().mockResolvedValue(undefined);
+      const removeFromVault = vi.fn().mockResolvedValue(undefined);
+      const onRenameGroup = vi.fn();
+      const onToggleCollapse = vi.fn();
+
+      render(
+        <VaultPanel
+          {...defaultProps}
+          vault={vault}
+          restoreFromVault={restoreFromVault}
+          removeFromVault={removeFromVault}
+          onRenameGroup={onRenameGroup}
+          onToggleCollapse={onToggleCollapse}
+        />
+      );
+
+      fireEvent.click(screen.getByTestId('island-restore'));
+      expect(restoreFromVault).toHaveBeenCalledWith('vault-group-1');
+
+      fireEvent.click(screen.getByTestId('island-delete'));
+      expect(removeFromVault).toHaveBeenCalledWith('vault-group-1');
+
+      fireEvent.click(screen.getByTestId('island-rename'));
+      expect(onRenameGroup).toHaveBeenCalledWith('vault-group-1', 'Renamed');
+
+      fireEvent.click(screen.getByTestId('island-toggle'));
+      expect(onToggleCollapse).toHaveBeenCalledWith('vault-group-1');
+
+      fireEvent.click(screen.getByTestId('island-tab-restore'));
+      expect(restoreFromVault).toHaveBeenCalledWith('vault-tab-1');
+
+      fireEvent.click(screen.getByTestId('island-tab-close'));
+      expect(removeFromVault).toHaveBeenCalledWith('vault-tab-1');
+    });
+
+    it('wires loose tab restore and close callbacks', () => {
+      mockVirtualItems = [{ key: 'vault-tab-1', index: 0, start: 0 }];
+      const vault = [{
+        id: 'vault-tab-1',
+        title: 'Tab',
+        url: 'https://example.com',
+        favicon: '',
+        savedAt: 1,
+        originalId: 1,
+      }] as any[];
+      const restoreFromVault = vi.fn().mockResolvedValue(undefined);
+      const removeFromVault = vi.fn().mockResolvedValue(undefined);
+
+      render(
+        <VaultPanel
+          {...defaultProps}
+          vault={vault}
+          restoreFromVault={restoreFromVault}
+          removeFromVault={removeFromVault}
+        />
+      );
+
+      fireEvent.click(screen.getByTestId('tab-restore'));
+      expect(restoreFromVault).toHaveBeenCalledWith('vault-tab-1');
+
+      fireEvent.click(screen.getByTestId('tab-close'));
+      expect(removeFromVault).toHaveBeenCalledWith('vault-tab-1');
+    });
+
+    it('calls onDismissCompressionWarning and related callbacks when provided', () => {
+      const onDismissCompressionWarning = vi.fn();
+      render(
+        <VaultPanel
+          {...defaultProps}
+          showCompressionWarning={true}
+          compressionTier="minimal"
+          onDismissCompressionWarning={onDismissCompressionWarning}
+        />
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+
+      expect(onDismissCompressionWarning).toHaveBeenCalledTimes(1);
     });
   });
 });

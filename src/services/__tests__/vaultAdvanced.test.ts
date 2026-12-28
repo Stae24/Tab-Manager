@@ -287,4 +287,140 @@ describe('vaultService - Advanced Logic', () => {
         expect(result.fallbackToLocal).toBe(true);
     });
 });
+
+    describe('Legacy item migration and island minification', () => {
+        it('round-trips islands with hints and domain deduplication', async () => {
+            const vault = [
+                {
+                    id: 'vault-group-1',
+                    title: 'Group',
+                    color: 'blue',
+                    collapsed: true,
+                    savedAt: 1,
+                    originalId: 1,
+                    tabs: [
+                        { id: 'vault-tab-1', title: 'One', url: 'https://a.com/one', favicon: '', savedAt: 1, originalId: 1, wasPinned: true },
+                        { id: 'vault-tab-2', title: 'Two', url: 'https://a.com/two', favicon: '', savedAt: 1, originalId: 2, wasMuted: true, wasFrozen: true }
+                    ]
+                },
+                createMockVaultItem({ id: 'vault-tab-3', title: 'Three', url: 'https://b.com/three' }),
+                createMockVaultItem({ id: 'vault-tab-4', title: 'Four', url: 'https://c.com/four' })
+            ];
+
+            await vaultService.saveVault(vault, { syncEnabled: true });
+            const loaded = await vaultService.loadVault({ syncEnabled: true });
+
+            expect(loaded.vault).toHaveLength(3);
+            const loadedGroup = loaded.vault[0] as any;
+            expect(loadedGroup.tabs.map((t: any) => t.url)).toEqual(['https://a.com/one', 'https://a.com/two']);
+            expect(loadedGroup.collapsed).toBe(true);
+            expect(loadedGroup.tabs[0].wasPinned).toBe(true);
+            expect(loadedGroup.tabs[1].wasMuted).toBe(true);
+            expect(loadedGroup.tabs[1].wasFrozen).toBe(true);
+        });
+
+        it('migrates legacy item fields and skips malformed entries on load', async () => {
+            const raw = [
+                null,
+                {
+                    id: 'legacy-tab-1',
+                    title: 'Legacy Tab',
+                    url: 'https://legacy.test',
+                    favicon: '',
+                    savedAt: 10,
+                    originalId: 1,
+                    pinned: true,
+                    muted: true,
+                    discarded: true,
+                },
+                {
+                    id: 'legacy-tab-2',
+                    title: 'Nested',
+                    url: 'https://nested.test',
+                    favicon: '',
+                    savedAt: 11,
+                    originalId: 2,
+                    windowId: 1,
+                },
+            ];
+            const compressed = LZString.compressToUTF16(JSON.stringify(raw));
+            const mockDigest = new Uint8Array(32).fill(0);
+            const expectedHash = Array.from(mockDigest).map(b => b.toString(16).padStart(2, '0')).join('');
+            vi.spyOn(crypto.subtle, 'digest').mockResolvedValue(mockDigest.buffer);
+            syncStore['vault_meta'] = {
+                version: 3,
+                chunkCount: 1,
+                chunkKeys: ['vault_chunk_0'],
+                checksum: expectedHash,
+                timestamp: 123,
+                minified: false,
+            };
+            syncStore['vault_chunk_0'] = compressed;
+
+            const loaded = await vaultService.loadVault({ syncEnabled: true });
+
+            expect(loaded.vault).toHaveLength(2);
+            const first = loaded.vault[0] as VaultTab;
+            expect(first.id).toBe('legacy-tab-1');
+            expect(first.wasPinned).toBe(true);
+            expect(first.wasMuted).toBe(true);
+            expect(first.wasFrozen).toBe(true);
+            expect('pinned' in (first as unknown as Record<string, unknown>)).toBe(false);
+        });
+
+        it('expands legacy v2 minified arrays with old key order', async () => {
+            const tab = createMockVaultItem({ id: 'v2-old', title: 'Old Format', url: 'https://old.test' });
+            const legacyArray = [
+                tab.id, tab.title, tab.url, tab.favicon, tab.savedAt, tab.originalId,
+                null, null, null, false, false, 1, 0, -1, false, false, false,
+            ];
+            const compressed = LZString.compressToUTF16(JSON.stringify([legacyArray]));
+            const mockDigest = new Uint8Array(32).fill(0);
+            const expectedHash = Array.from(mockDigest).map(b => b.toString(16).padStart(2, '0')).join('');
+            vi.spyOn(crypto.subtle, 'digest').mockResolvedValue(mockDigest.buffer);
+            syncStore['vault_meta'] = {
+                version: 2,
+                chunkCount: 1,
+                chunkKeys: ['vault_chunk_0'],
+                checksum: expectedHash,
+                timestamp: 123,
+                minified: true,
+            };
+            syncStore['vault_chunk_0'] = compressed;
+
+            const loaded = await vaultService.loadVault({ syncEnabled: true });
+
+            expect(loaded.vault).toHaveLength(1);
+            expect((loaded.vault[0] as VaultTab).id).toBe('v2-old');
+            expect((loaded.vault[0] as VaultTab).url).toBe('https://old.test');
+        });
+
+        it('upgrades v2 metadata to the current version during legacy migration', async () => {
+            syncStore['vault_meta'] = { version: 2, chunkCount: 0, chunkKeys: [], timestamp: 1 };
+
+            const result = await vaultService.migrateFromLegacy({ syncEnabled: true });
+
+            expect(result).toMatchObject({ migrated: true, itemCount: 0, from: 'none' });
+            expect(syncStore['vault_meta'].version).toBeGreaterThan(2);
+            expect(syncStore['vault_meta'].minified).toBe(false);
+        });
+
+        it('returns no migration when there is no legacy data', async () => {
+            const result = await vaultService.migrateFromLegacy({ syncEnabled: true });
+            expect(result).toEqual({ migrated: false, itemCount: 0, from: 'none' });
+        });
+
+        it('migrates legacy sync data when sync is disabled', async () => {
+            const legacy = [createMockVaultItem({ id: 'legacy-sync-disabled' })];
+            syncStore['vault'] = legacy;
+            const disableSpy = vi.spyOn(vaultService, 'disableVaultSync').mockResolvedValue({ success: true } as any);
+
+            const result = await vaultService.migrateFromLegacy({ syncEnabled: false });
+
+            expect(result).toMatchObject({ migrated: true, itemCount: 1, from: 'sync_legacy', fallbackToLocal: true });
+            expect(disableSpy).toHaveBeenCalledWith(legacy);
+            disableSpy.mockRestore();
+        });
+    });
+
 });

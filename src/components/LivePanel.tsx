@@ -298,9 +298,14 @@ export const LivePanel: React.FC<LivePanelProps> = ({
 
   const handleDeleteDuplicates = async () => {
     setIsCleaning(true);
-    await deleteDuplicateTabs();
-    const cleanupDelay = animationIntensity === 'off' ? 0 : animationIntensity === 'subtle' ? 200 : 500;
-    setTimeout(() => setIsCleaning(false), cleanupDelay);
+    try {
+      await deleteDuplicateTabs();
+    } catch (error) {
+      logger.error('LivePanel', 'Failed to delete duplicate tabs:', error);
+    } finally {
+      const cleanupDelay = animationIntensity === 'off' ? 0 : animationIntensity === 'subtle' ? 200 : 500;
+      setTimeout(() => setIsCleaning(false), cleanupDelay);
+    }
   };
 
   const handleGroupResults = async () => {

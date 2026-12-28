@@ -136,8 +136,14 @@ export const createTabSlice: StateCreator<StoreState, [], [], TabSlice> = (set, 
     set({ islands: newIslands });
 
     setIsUpdating(true);
-    const success = await tabService.updateTabGroupCollapse(numericId, newCollapsedState);
-    setIsUpdating(false);
+    let success = false;
+    try {
+      success = await tabService.updateTabGroupCollapse(numericId, newCollapsedState);
+    } catch (error) {
+      logger.error('TabSlice', `[toggleLiveGroupCollapse] Failed to update group ${numericId}:`, error);
+    } finally {
+      setIsUpdating(false);
+    }
 
     if (!success) {
       // Revert against the latest state so concurrent updates are not clobbered

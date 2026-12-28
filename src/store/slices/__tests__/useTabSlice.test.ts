@@ -68,6 +68,7 @@ import { createUISlice, UISlice } from '../useUISlice';
 import { createAppearanceSlice, AppearanceSlice } from '../useAppearanceSlice';
 import { createCommandSlice, CommandSlice } from '../useCommandSlice';
 import { defaultAppearanceSettings } from '../../utils';
+import { logger } from '../../../utils/logger';
 
 type TestStore = TabSlice & VaultSlice & UISlice & AppearanceSlice & CommandSlice;
 
@@ -886,6 +887,126 @@ describe('useTabSlice', () => {
       await store.getState().groupUngroupedTabs();
 
       expect(store.getState().isUpdating).toBe(false);
+    });
+  });
+
+
+  it('reverts collapse and releases updating lock when the browser update fails', async () => {
+    const island = createMockIsland({ id: 'live-group-1', collapsed: false });
+    store = createTestStore({ islands: [island], supportsGroupCollapse: true });
+    vi.mocked(tabService.updateTabGroupCollapse).mockRejectedValue(new Error('collapse failed'));
+
+    await store.getState().toggleLiveGroupCollapse('live-group-1');
+
+    expect((store.getState().islands[0] as Island).collapsed).toBe(false);
+    expect(store.getState().isUpdating).toBe(false);
+  });
+  describe('pending operations and edge handling', () => {
+    it('tracks pending operations and clears the updating lock when empty', () => {
+      store.getState().addPendingOperation(1);
+      store.getState().addPendingOperation(2);
+      expect(store.getState().hasPendingOperations()).toBe(true);
+      expect(store.getState().isUpdating).toBe(true);
+
+      store.getState().removePendingOperation(1);
+      expect(store.getState().hasPendingOperations()).toBe(true);
+      expect(store.getState().isUpdating).toBe(true);
+
+      store.getState().removePendingOperation(2);
+      expect(store.getState().hasPendingOperations()).toBe(false);
+      expect(store.getState().isUpdating).toBe(false);
+
+      store.getState().addPendingOperation(3);
+      store.getState().clearPendingOperations();
+      expect(store.getState().hasPendingOperations()).toBe(false);
+      expect(store.getState().isUpdating).toBe(false);
+    });
+
+    it('sets supportsGroupCollapse to false when the browser does not support it', async () => {
+      vi.mocked(initBrowserCapabilities).mockResolvedValue(false);
+      store = createTestStore({ supportsGroupCollapse: null });
+
+      await store.getState().initBrowserCapabilities();
+
+      expect(store.getState().supportsGroupCollapse).toBe(false);
+    });
+
+    it('keeps non-matching vault items unchanged when renaming a vault group', async () => {
+      const tab = { ...createMockTab({ id: 'vault-tab-1' }), savedAt: 1, originalId: 1 } as VaultItem;
+      const group = { id: 'vault-group-1', title: 'Old', color: 'blue', collapsed: false, tabs: [], savedAt: 1, originalId: 1 } as VaultItem;
+      store = createTestStore({
+        vault: [tab, group],
+        isUpdating: true,
+        appearanceSettings: { ...defaultAppearanceSettings, vaultSyncEnabled: false },
+      });
+      vi.mocked(tabService.getLiveTabsAndGroups).mockResolvedValue([]);
+
+      await store.getState().renameGroup('vault-group-1', 'New');
+
+      expect((store.getState().vault[1] as { title: string }).title).toBe('New');
+      expect(store.getState().vault[0]).toEqual(tab);
+    });
+
+    it('ignores toggleLiveGroupCollapse when the target group is missing', async () => {
+      const tab = createMockTab({ id: 'live-tab-1' });
+      store = createTestStore({ islands: [tab], supportsGroupCollapse: true });
+
+      await store.getState().toggleLiveGroupCollapse('live-group-missing');
+
+      expect(store.getState().islands).toEqual([tab]);
+      expect(tabService.updateTabGroupCollapse).not.toHaveBeenCalled();
+    });
+
+    it('cancels a pending optimistic-move animation frame', () => {
+      const rafId = 42;
+      vi.stubGlobal('requestAnimationFrame', vi.fn(() => rafId));
+      const cancelSpy = vi.fn();
+      vi.stubGlobal('cancelAnimationFrame', cancelSpy);
+
+      store.getState().moveItemOptimistically('live-tab-1', 'live-tab-2');
+      store.getState().cancelOptimisticMove();
+
+      expect(cancelSpy).toHaveBeenCalledWith(rafId);
+      vi.unstubAllGlobals();
+    });
+
+    it('logs duplicate cleanup errors without throwing', async () => {
+      const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
+      vi.mocked(tabService.getCurrentWindowTabs).mockRejectedValue(new Error('tabs failed'));
+
+      await expect(store.getState().deleteDuplicateTabs()).resolves.toBeUndefined();
+      expect(errorSpy).toHaveBeenCalledWith(
+        'TabSlice',
+        '[Deduplicator] Fatal error during deduplication:',
+        expect.any(Error)
+      );
+      errorSpy.mockRestore();
+    });
+
+    it('continues sorting after invalid IDs and individual move failures', async () => {
+      const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+      const invalid = { ...createMockTab({ id: 'invalid-tab', pinned: true }) };
+      const pinned = createMockTab({ id: 'live-tab-1', pinned: true });
+      const island = createMockIsland({ id: 'live-group-1' });
+      const loose = createMockTab({ id: 'live-tab-2' });
+      store = createTestStore({ islands: [loose, island, pinned, invalid] });
+      vi.mocked(tabService.moveIsland).mockResolvedValue(undefined);
+      vi.mocked(tabService.moveTab)
+        .mockResolvedValueOnce({} as chrome.tabs.Tab)
+        .mockRejectedValueOnce(new Error('move failed'));
+      vi.mocked(tabService.getLiveTabsAndGroups).mockResolvedValue([]);
+
+      await store.getState().sortGroupsToTop();
+
+      expect(tabService.moveIsland).toHaveBeenCalled();
+      expect(tabService.moveTab).toHaveBeenCalledTimes(2);
+      expect(warnSpy).toHaveBeenCalledWith(
+        'TabSlice',
+        expect.stringContaining('[Sorter] Failed to move item'),
+        expect.any(Error)
+      );
+      expect(store.getState().isUpdating).toBe(false);
+      warnSpy.mockRestore();
     });
   });
 });

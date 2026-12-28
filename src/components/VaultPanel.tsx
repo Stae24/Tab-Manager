@@ -106,6 +106,8 @@ export const VaultPanel: React.FC<VaultPanelProps> = ({
     setCleaningAction('duplicates');
     try {
       await deleteVaultDuplicates();
+    } catch (error) {
+      logger.error('VaultPanel', 'Failed to delete vault duplicates:', error);
     } finally {
       const cleanupDelay = animationIntensity === 'off' ? 0 : animationIntensity === 'subtle' ? 200 : 500;
       setTimeout(() => setCleaningAction(null), cleanupDelay);
@@ -116,6 +118,8 @@ export const VaultPanel: React.FC<VaultPanelProps> = ({
     setCleaningAction('emptyGroups');
     try {
       await deleteEmptyVaultGroups();
+    } catch (error) {
+      logger.error('VaultPanel', 'Failed to delete empty vault groups:', error);
     } finally {
       const cleanupDelay = animationIntensity === 'off' ? 0 : animationIntensity === 'subtle' ? 200 : 500;
       setTimeout(() => setCleaningAction(null), cleanupDelay);

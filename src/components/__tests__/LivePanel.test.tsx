@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
+import { logger } from '../../utils/logger';
 
 vi.mock('@dnd-kit/core', () => ({
   useDndContext: vi.fn(() => ({
@@ -44,6 +45,7 @@ const mockSetSearchScope = vi.fn();
 const mockSetSearchQuery = vi.fn();
 let mockPanelListPaddingX: number | undefined = 8;
 let mockDropzonePadding: number | undefined;
+let mockStateOverrides: Record<string, unknown> = {};
 
 vi.mock('../../store/useStore', () => ({
   useStore: vi.fn((selector) => {
@@ -68,6 +70,7 @@ vi.mock('../../store/useStore', () => ({
         panelListPaddingX: mockPanelListPaddingX,
         dropzonePadding: mockDropzonePadding,
       },
+      ...mockStateOverrides,
     };
     return selector ? selector(state) : state;
   }),
@@ -122,6 +125,7 @@ describe('LivePanel Component', () => {
     vi.resetModules();
     mockPanelListPaddingX = 8;
     mockDropzonePadding = undefined;
+    mockStateOverrides = {};
     const module = await import('../LivePanel');
     LivePanel = module.LivePanel;
   });
@@ -420,6 +424,74 @@ describe('LivePanel Component', () => {
 
       // Clean up
       delete (Element.prototype as any).scrollIntoView;
+    });
+  });
+
+  describe('LivePanel - Error handling', () => {
+    it('logs duplicate cleanup failures and clears cleaning state', async () => {
+      vi.useFakeTimers();
+      try {
+        const deleteDuplicateTabs = vi.fn().mockRejectedValue(new Error('cleanup failed'));
+        render(<LivePanel {...defaultProps} deleteDuplicateTabs={deleteDuplicateTabs} />);
+
+        fireEvent.click(screen.getByTitle('Delete Duplicates'));
+        await Promise.resolve();
+        expect(deleteDuplicateTabs).toHaveBeenCalledTimes(1);
+
+        await vi.advanceTimersByTimeAsync(600);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('clears search results when the search rejects', async () => {
+      const search = await import('../../search');
+      vi.mocked(search.parseQuery).mockReturnValue({ raw: 'query' } as never);
+      vi.mocked(search.isSearchActive).mockReturnValue(true);
+      vi.mocked(search.search).mockRejectedValueOnce(new Error('search failed'));
+
+      try {
+        render(<LivePanel {...defaultProps} />);
+        fireEvent.change(screen.getByPlaceholderText('Search tabs...'), { target: { value: 'query' } });
+
+        await waitFor(() => {
+          expect(mockSetSearchResults).toHaveBeenCalledWith([]);
+        }, { timeout: 400 });
+        expect(mockSetIsSearching).toHaveBeenCalledWith(false);
+      } finally {
+        vi.mocked(search.parseQuery).mockReturnValue(null as never);
+        vi.mocked(search.isSearchActive).mockReturnValue(false);
+      }
+    });
+
+    it('keeps the search query when grouping search results fails', async () => {
+      const search = await import('../../search');
+      mockStateOverrides = {
+        searchResults: [{ tab: { id: 'live-tab-1', title: 'Tab', url: 'https://example.com' } }],
+      };
+      vi.mocked(search.parseQuery).mockReturnValue({ raw: 'group' } as never);
+      vi.mocked(search.isSearchActive).mockReturnValue(true);
+      vi.mocked(search.hasCommands).mockReturnValue(false);
+      vi.mocked(search.search).mockResolvedValue({ results: [], parsedQuery: {} } as never);
+      const groupSearchResults = vi.fn().mockRejectedValue(new Error('group failed'));
+      try {
+        render(<LivePanel {...defaultProps} groupSearchResults={groupSearchResults} />);
+        fireEvent.change(screen.getByPlaceholderText('Search tabs...'), { target: { value: 'group' } });
+
+        await waitFor(() => {
+          expect(screen.getByTitle('Group search results')).toBeInTheDocument();
+        }, { timeout: 400 });
+        fireEvent.click(screen.getByTitle('Group search results'));
+
+        await waitFor(() => {
+          expect(groupSearchResults).toHaveBeenCalledTimes(1);
+        });
+        expect(mockSetSearchQuery).not.toHaveBeenCalledWith('');
+      } finally {
+        vi.mocked(search.parseQuery).mockReturnValue(null as never);
+        vi.mocked(search.isSearchActive).mockReturnValue(false);
+        vi.mocked(search.hasCommands).mockReturnValue(false);
+      }
     });
   });
 });

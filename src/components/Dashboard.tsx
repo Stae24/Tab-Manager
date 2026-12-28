@@ -176,10 +176,15 @@ export const Dashboard: React.FC = () => {
   );
 
   const handleQuotaExceededAction = useCallback(async (action: QuotaExceededAction) => {
-    if (action === 'switch-local') {
-      await setVaultSyncEnabled(false);
+    try {
+      if (action === 'switch-local') {
+        await setVaultSyncEnabled(false);
+      }
+    } catch (error) {
+      logger.error('Dashboard', 'Failed to apply quota action:', error);
+    } finally {
+      clearQuotaExceeded();
     }
-    clearQuotaExceeded();
   }, [setVaultSyncEnabled, clearQuotaExceeded]);
 
   const handleMouseDown = (e: React.MouseEvent) => {
@@ -236,7 +241,12 @@ export const Dashboard: React.FC = () => {
   const handleDeleteTab = async (tabId: UniversalId) => {
     const numericId = parseNumericId(tabId);
     if (numericId !== null) {
-      await closeTab(numericId);
+      try {
+        await closeTab(numericId);
+      } catch (error) {
+        logger.error('Dashboard', 'Failed to close tab:', error);
+        return;
+      }
       const { parsedQuery, searchResults, setSearchResults } = useStore.getState();
       if (parsedQuery && isSearchActive(parsedQuery)) {
         const filtered = searchResults.filter(r => String(r.tab.id) !== String(tabId));
@@ -250,7 +260,12 @@ export const Dashboard: React.FC = () => {
     if (island && 'tabs' in island) {
       const tabIds = island.tabs.map(t => parseNumericId(t.id)).filter((id): id is number => id !== null);
       if (tabIds.length > 0) {
-        await closeTabs(tabIds);
+        try {
+          await closeTabs(tabIds);
+        } catch (error) {
+          logger.error('Dashboard', 'Failed to close island tabs:', error);
+          return;
+        }
         const { parsedQuery, searchResults, setSearchResults } = useStore.getState();
         if (parsedQuery && isSearchActive(parsedQuery)) {
           const closedIdSet = new Set(tabIds.map(String));
@@ -555,6 +570,14 @@ export const Dashboard: React.FC = () => {
     cleanupPendingOperation();
   };
 
+  const safeHandleDragEnd = async (event: DragEndEvent) => {
+    try {
+      await handleDragEnd(event);
+    } catch (error) {
+      logger.error('Dashboard', 'Drag end failed:', error);
+    }
+  };
+
   return (
     <div
       id="dashboard-container"
@@ -575,7 +598,7 @@ export const Dashboard: React.FC = () => {
           modifiers={[]}
           onDragStart={handleDragStart}
           onDragOver={handleDragOver}
-          onDragEnd={handleDragEnd}
+          onDragEnd={safeHandleDragEnd}
           onDragCancel={handleDragCancel}
         >
            <PointerPositionProvider isDragging={activeItem !== null}>
