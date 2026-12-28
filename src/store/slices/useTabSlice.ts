@@ -7,6 +7,7 @@ import { parseNumericId, isIsland } from '../utils';
 import { initBrowserCapabilities } from '../../utils/browser';
 import { normalizeConnectionUrl } from '../../utils/urlNormalization';
 import { prepareOptimisticMove } from '../operations/moveItem';
+import { CONTAINER_SWITCH_COOLDOWN_MS } from '../../constants';
 import { createVaultDiff } from '../commands/vaultDiff';
 import {
   buildRestoreEntries,
@@ -58,7 +59,10 @@ export interface TabSlice {
 
 const optimisticMoveRafId = { current: null as number | null };
 
-export const createTabSlice: StateCreator<StoreState, [], [], TabSlice> = (set, get) => ({
+export const createTabSlice: StateCreator<StoreState, [], [], TabSlice> = (set, get) => {
+  const lastContainerSwitch = { current: null as { activeId: string; timestamp: number } | null };
+
+  return {
   islands: [],
   isUpdating: false,
   pendingRefresh: false,
@@ -255,7 +259,18 @@ export const createTabSlice: StateCreator<StoreState, [], [], TabSlice> = (set, 
 
         if (!moveData) return;
 
-        const { result } = moveData;
+        const { result, active, target } = moveData;
+        const isContainerSwitch = String(active.containerId) !== String(target.targetContainerId);
+
+        if (isContainerSwitch) {
+          const now = performance.now();
+          const last = lastContainerSwitch.current;
+          const activeIdStr = String(activeIdVal);
+          if (last && last.activeId === activeIdStr && now - last.timestamp < CONTAINER_SWITCH_COOLDOWN_MS) {
+            return;
+          }
+          lastContainerSwitch.current = { activeId: activeIdStr, timestamp: now };
+        }
 
         if (result.isLive) {
           set({ islands: result.newIslands });
@@ -271,6 +286,7 @@ export const createTabSlice: StateCreator<StoreState, [], [], TabSlice> = (set, 
       cancelAnimationFrame(optimisticMoveRafId.current);
       optimisticMoveRafId.current = null;
     }
+    lastContainerSwitch.current = null;
   },
 
   deleteDuplicateTabs: async () => {
@@ -419,4 +435,5 @@ export const createTabSlice: StateCreator<StoreState, [], [], TabSlice> = (set, 
   duplicateIsland: (islandId) => duplicateLiveIslandAction(islandId, get),
 
   groupTabsWithHistory: (tabIds, label) => groupLiveTabs(tabIds, label ?? 'Group tabs', get)
-});
+  };
+};

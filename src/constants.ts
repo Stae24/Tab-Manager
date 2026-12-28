@@ -202,6 +202,8 @@ export const VIRTUAL_ROW_GAP_PX = 8;
 // Proximity gap threshold constants
 export const PROXIMITY_THRESHOLD_UP_REM = 1;
 export const PROXIMITY_THRESHOLD_DOWN_REM = 3;
+export const PROXIMITY_HYSTERESIS_PX = 8;
+export const CONTAINER_SWITCH_COOLDOWN_MS = 150;
 export const NO_TABS_ICON_SIZE = 48;
 export const INTERSECTION_OBSERVER_MARGIN_PX = 500;
 export const TAB_LOAD_DELAY_BASE_MS = 0;

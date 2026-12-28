@@ -23,7 +23,7 @@ export const DroppableGap: React.FC<DroppableGapProps> = ({ index, panelType, is
     <div
       ref={ref}
       className={cn(
-        "w-full rounded transition-all duration-200 ease-out pointer-events-none",
+        "w-full rounded transition-[height] duration-150 ease-out pointer-events-none",
         !expanded && "h-0"
       )}
       style={expanded ? { height: expandedHeight } : undefined}

@@ -44,6 +44,7 @@ const { mockStore, defaultAppearance } = vi.hoisted(() => {
     activeIndicatorHeight: undefined as number | undefined,
     tabIndicatorIconSize: undefined as number | undefined,
     tabBorderWidth: undefined as number | undefined,
+    tabGap: undefined as number | undefined,
   };
   return {
     defaultAppearance,
@@ -520,6 +521,15 @@ describe('TabCard', () => {
       expect(row.style.paddingLeft).toBe('7px');
       expect(row.style.paddingRight).toBe('9px');
       expect(row.style.borderWidth).toBe('4px');
+    });
+
+    it('does not apply tabGap as inner flex gap on the card row', () => {
+      mockStore.appearanceSettings.tabGap = 20;
+
+      const { container } = render(<TabCard tab={defaultTab} />);
+      const row = container.firstChild?.firstChild as HTMLElement;
+
+      expect(row.style.gap).toBe('');
     });
 
     it('applies custom tab action button gap', () => {

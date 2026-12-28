@@ -1,18 +1,27 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useDroppable, Active } from '@dnd-kit/core';
 import { usePointerPosition } from '../contexts/PointerPositionContext';
-import { BASE_FONT_SIZE, VIRTUAL_ROW_GAP_PX, PROXIMITY_THRESHOLD_UP_REM, PROXIMITY_THRESHOLD_DOWN_REM } from '../constants';
+import {
+  BASE_FONT_SIZE,
+  TAB_GAP_DEFAULT,
+  PROXIMITY_THRESHOLD_UP_REM,
+  PROXIMITY_THRESHOLD_DOWN_REM,
+  PROXIMITY_HYSTERESIS_PX,
+} from '../constants';
 import { isVaultId, isLiveId } from '../store/utils';
 import { useStore } from '../store/useStore';
 
 export const useProximityGap = (gapId: string, active: Active | null, isDraggingGroup?: boolean, panelType?: 'live' | 'vault') => {
   const { pointerPosition } = usePointerPosition();
   const disableProximityGap = useStore(state => state.appearanceSettings.disableProximityGap);
+  const tabGap = useStore(state => state.appearanceSettings.tabGap) ?? TAB_GAP_DEFAULT;
   const { setNodeRef, isOver } = useDroppable({ id: gapId });
   const gapRef = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [expandedHeight, setExpandedHeight] = useState(0);
 
+  const isExpandedRef = useRef(false);
+  const expandedHeightRef = useRef(0);
   const cachedPositionRef = useRef<{ top: number; left: number; right: number } | null>(null);
   const lastDragIdRef = useRef<string | null>(null);
   const lastCalculationRef = useRef<{ x: number; y: number } | null>(null);
@@ -22,13 +31,19 @@ export const useProximityGap = (gapId: string, active: Active | null, isDragging
     setNodeRef(node);
   }, [setNodeRef]);
 
+  const setGapState = useCallback((nextExpanded: boolean, nextHeight: number) => {
+    isExpandedRef.current = nextExpanded;
+    expandedHeightRef.current = nextHeight;
+    setExpanded(nextExpanded);
+    setExpandedHeight(nextHeight);
+  }, []);
+
   useEffect(() => {
     if (!active || isDraggingGroup) {
       cachedPositionRef.current = null;
       lastDragIdRef.current = null;
       lastCalculationRef.current = null;
-      setExpanded(false);
-      setExpandedHeight(0);
+      setGapState(false, 0);
       return;
     }
 
@@ -63,18 +78,16 @@ export const useProximityGap = (gapId: string, active: Active | null, isDragging
       window.removeEventListener('scroll', handleScrollOrResize, true);
       window.removeEventListener('resize', handleScrollOrResize);
     };
-  }, [active, isDraggingGroup]);
+  }, [active, isDraggingGroup, setGapState]);
 
   useEffect(() => {
     if (!active || !gapRef.current || isDraggingGroup) {
-      setExpanded(false);
-      setExpandedHeight(0);
+      setGapState(false, 0);
       return;
     }
 
     if (disableProximityGap) {
-      setExpanded(false);
-      setExpandedHeight(0);
+      setGapState(false, 0);
       return;
     }
 
@@ -86,14 +99,12 @@ export const useProximityGap = (gapId: string, active: Active | null, isDragging
       (panelType === 'vault' && isLiveId(activeId));
 
     if (isCrossPanelDrag) {
-      setExpanded(false);
-      setExpandedHeight(0);
+      setGapState(false, 0);
       return;
     }
 
     if (!pointerPosition) {
-      setExpanded(false);
-      setExpandedHeight(0);
+      setGapState(false, 0);
       return;
     }
 
@@ -121,27 +132,35 @@ export const useProximityGap = (gapId: string, active: Active | null, isDragging
     const gapRect = cachedPositionRef.current;
     const baseRem = parseFloat(getComputedStyle(document.documentElement).fontSize) || BASE_FONT_SIZE;
     const pointerY = pointerPosition.y;
-
     const distance = pointerY - gapRect.top;
 
-    // Use named constants for thresholds
-    const expandUp = distance < 0 && Math.abs(distance) < PROXIMITY_THRESHOLD_UP_REM * baseRem;
-    const expandDown = distance >= 0 && distance < PROXIMITY_THRESHOLD_DOWN_REM * baseRem;
-    const isWithinHorizontal = pointerPosition.x >= gapRect.left && pointerPosition.x <= gapRect.right;
+    const enterUp = PROXIMITY_THRESHOLD_UP_REM * baseRem;
+    const enterDown = PROXIMITY_THRESHOLD_DOWN_REM * baseRem;
+
+    const wasExpanded = isExpandedRef.current;
+    const upThreshold = wasExpanded ? enterUp + PROXIMITY_HYSTERESIS_PX : enterUp;
+    const downThreshold = wasExpanded
+      ? Math.max(enterDown, expandedHeightRef.current) + PROXIMITY_HYSTERESIS_PX
+      : enterDown;
+    const horizontalPad = wasExpanded ? PROXIMITY_HYSTERESIS_PX : 0;
+
+    const expandUp = distance < 0 && Math.abs(distance) < upThreshold;
+    const expandDown = distance >= 0 && distance < downThreshold;
+    const isWithinHorizontal =
+      pointerPosition.x >= gapRect.left - horizontalPad &&
+      pointerPosition.x <= gapRect.right + horizontalPad;
 
     const shouldExpand = (expandUp || expandDown) && isWithinHorizontal;
-    setExpanded(shouldExpand);
 
-    // Explicit height null safety with fallback
-    if (shouldExpand && active.rect?.current?.initial?.height != null) {
-      setExpandedHeight(active.rect.current.initial.height + VIRTUAL_ROW_GAP_PX);
-    } else if (shouldExpand) {
-      // Fallback height if rect info unavailable
-      setExpandedHeight(VIRTUAL_ROW_GAP_PX);
+    if (shouldExpand) {
+      const nextHeight = active.rect?.current?.initial?.height != null
+        ? active.rect.current.initial.height + tabGap
+        : tabGap;
+      setGapState(true, nextHeight);
     } else {
-      setExpandedHeight(0);
+      setGapState(false, 0);
     }
-  }, [active, isDraggingGroup, pointerPosition, panelType, disableProximityGap]);
+  }, [active, isDraggingGroup, pointerPosition, panelType, disableProximityGap, tabGap, setGapState]);
 
   return { ref, isOver, expanded, expandedHeight };
 };

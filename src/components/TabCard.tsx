@@ -14,7 +14,7 @@ import { useScrollContainer } from '../contexts/ScrollContainerContext';
 import { ContextMenu } from './ContextMenu';
 import { ConfirmCloseDialog } from './ConfirmCloseDialog';
 import { getShownLiveTabs, filterTabsForBulkAction, toNumericIds } from '../utils/bulkTabActions';
-import { INTERSECTION_OBSERVER_MARGIN_PX, TAB_LOAD_DELAY_BASE_MS, Z_INDEX_SCALE, TAB_GAP_DEFAULT, TAB_FAVICON_MARGIN_LEFT_DEFAULT, TAB_FAVICON_MARGIN_RIGHT_DEFAULT, TAB_ACTION_BUTTON_GAP_DEFAULT, TAB_FAVICON_DISPLAY_SIZE_DEFAULT, ACTIVE_INDICATOR_WIDTH_DEFAULT, ACTIVE_INDICATOR_HEIGHT_DEFAULT, TAB_BORDER_WIDTH_DEFAULT } from '../constants';
+import { INTERSECTION_OBSERVER_MARGIN_PX, TAB_LOAD_DELAY_BASE_MS, Z_INDEX_SCALE, TAB_FAVICON_MARGIN_LEFT_DEFAULT, TAB_FAVICON_MARGIN_RIGHT_DEFAULT, TAB_ACTION_BUTTON_GAP_DEFAULT, TAB_FAVICON_DISPLAY_SIZE_DEFAULT, ACTIVE_INDICATOR_WIDTH_DEFAULT, ACTIVE_INDICATOR_HEIGHT_DEFAULT, TAB_BORDER_WIDTH_DEFAULT } from '../constants';
 import { getTabDensityPadding } from '../utils/spacingHelpers';
 import { logger } from '../utils/logger';
 import type { Tab } from '../types/index';
@@ -308,7 +308,6 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
           isLoading && !isOverlay && 'border-gx-cyan/50 shadow-[0_0_20px_rgba(6,182,212,0.3)] animate-pulse-glow cursor-not-allowed opacity-90'
         )}
         style={{
-          gap: appearanceSettings.tabGap ?? TAB_GAP_DEFAULT,
           paddingTop: tabPaddingTop,
           paddingBottom: tabPaddingBottom,
           paddingLeft: tabPaddingLeft,

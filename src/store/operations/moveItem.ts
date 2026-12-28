@@ -188,7 +188,7 @@ export function prepareOptimisticMove(
   vault: VaultItem[],
   activeId: UniqueIdentifier,
   overId: UniqueIdentifier,
-): { result: MoveResult; active: FoundItem } | null {
+): { result: MoveResult; active: FoundItem; target: MoveTarget } | null {
   if (String(activeId) === String(overId)) return null;
 
   const active = findItemInList(islands, activeId) || findItemInList(vault, activeId);
@@ -219,5 +219,5 @@ export function prepareOptimisticMove(
 
   if (!result) return null;
 
-  return { result, active };
+  return { result, active, target };
 }

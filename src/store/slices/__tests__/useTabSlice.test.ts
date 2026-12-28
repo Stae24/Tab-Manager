@@ -584,6 +584,39 @@ describe('useTabSlice', () => {
       expect(String(updatedIsland.tabs[0].id)).toBe('live-tab-20');
       expect(String(updatedIsland.tabs[1].id)).toBe('live-tab-10');
     });
+
+    it('prevents immediate cross-container oscillation when hovering the same group right after moving in', () => {
+      const tabAbove = createMockTab({ id: 'live-tab-30', index: 0 });
+      const groupTab1 = createMockTab({ id: 'live-tab-31', groupId: 1 });
+      const island = createMockIsland({
+        id: 'live-group-1',
+        collapsed: false,
+        tabs: [groupTab1],
+      });
+      store = createTestStore({ islands: [tabAbove, island] });
+
+      // First drag over group moves tab INTO the group
+      store.getState().moveItemOptimistically('live-tab-30', 'live-group-1');
+      advanceTime(16);
+
+      let updatedIsland = store.getState().islands.find(i => String(i.id) === 'live-group-1') as Island;
+      expect(updatedIsland.tabs.some(t => String(t.id) === 'live-tab-30')).toBe(true);
+
+      // Immediate next frame over the same group header must NOT ping-pong it back out to root
+      store.getState().moveItemOptimistically('live-tab-30', 'live-group-1');
+      advanceTime(16);
+
+      updatedIsland = store.getState().islands.find(i => String(i.id) === 'live-group-1') as Island;
+      expect(updatedIsland.tabs.some(t => String(t.id) === 'live-tab-30')).toBe(true);
+
+      // After cooldown expires, dragging out over the group header works normally
+      advanceTime(200);
+      store.getState().moveItemOptimistically('live-tab-30', 'live-group-1');
+      advanceTime(16);
+
+      updatedIsland = store.getState().islands.find(i => String(i.id) === 'live-group-1') as Island;
+      expect(updatedIsland.tabs.some(t => String(t.id) === 'live-tab-30')).toBe(false);
+    });
   });
 
   describe('deleteDuplicateTabs', () => {

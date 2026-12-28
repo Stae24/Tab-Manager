@@ -395,4 +395,61 @@ describe('useProximityGap', () => {
     rectSpy.mockRestore();
     vi.unstubAllGlobals();
   });
+
+  it('keeps gap expanded inside hysteresis band after expanding and collapses outside it', () => {
+    const active = {
+      id: 'test-active',
+      rect: {
+        current: {
+          initial: {
+            height: 40
+          }
+        }
+      }
+    } as unknown as Active;
+
+    const { result, rerender } = renderHook(
+      ({ active }) => useProximityGap('test-gap', active, false),
+      { initialProps: { active } }
+    );
+
+    const mockNode = document.createElement('div');
+    const rectSpy = vi.spyOn(mockNode, 'getBoundingClientRect').mockReturnValue({
+      top: 100,
+      left: 0,
+      right: 100,
+      bottom: 120,
+      width: 100,
+      height: 20,
+      x: 0,
+      y: 100,
+      toJSON: () => ({}),
+    } as DOMRect);
+
+    vi.stubGlobal('getComputedStyle', vi.fn().mockReturnValue({ fontSize: '16px' }));
+
+    act(() => {
+      result.current.ref(mockNode);
+    });
+
+    // Enter zone: distance = +10 (within 48px)
+    pointerState.pointerPosition = { x: 50, y: 110 };
+    rerender({ active });
+    expect(result.current.expanded).toBe(true);
+    expect(result.current.expandedHeight).toBe(48);
+
+    // Slightly past enterDown (48px) but inside hysteresis (48 + 8 = 56px)
+    pointerState.pointerPosition = { x: 50, y: 152 };
+    rerender({ active });
+    expect(result.current.expanded).toBe(true);
+
+    // Well outside hysteresis band
+    pointerState.pointerPosition = { x: 50, y: 165 };
+    rerender({ active });
+    expect(result.current.expanded).toBe(false);
+    expect(result.current.expandedHeight).toBe(0);
+
+    rectSpy.mockRestore();
+    vi.unstubAllGlobals();
+  });
 });
