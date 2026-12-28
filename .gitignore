@@ -39,3 +39,7 @@ npm-debug.log*
 /TidyTabGroups
 /%TMP%
 .opencode/package-lock.json
+
+# Playwright
+/test-results
+/playwright-report
