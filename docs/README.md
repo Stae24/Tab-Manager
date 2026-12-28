@@ -14,7 +14,6 @@ This folder holds current plans, specs, and reference docs. Completed and replac
 | [playwright-testing.md](./playwright-testing.md) | Playwright E2E setup, test rules, and debugging | Current guide |
 | [testing-followups.md](./testing-followups.md) | Test coverage and E2E follow-up items | Current |
 | [as-any-cleanup.md](./as-any-cleanup.md) | Plan to remove `as any` casts from test files | Handed off |
-| [remaining-work.md](./remaining-work.md) | Known open work and test cleanup | Current |
 
 ## Archive (`docs/old/`)
 
@@ -25,10 +24,11 @@ This folder holds current plans, specs, and reference docs. Completed and replac
 - `docs/old/test-plans/` — older test plans.
 - `docs/old/audit-sprints.md` — audit sprint history.
 - `docs/old/SETTINGS-legacy.md` — old settings list. Replaced by `docs/SETTINGS.md`.
+- `docs/old/remaining-work.md` — archived open-work tracker; current open work lives in dedicated plans.
 
 ## How to keep docs clean
 
 1. Put new plans in `docs/` with a clear name.
 2. Add a status line at the top of a plan: status, date, and what is open.
 3. When a plan is done or replaced, move it to `docs/old/` and add a status note.
-4. Put open work in `remaining-work.md` or in a dedicated plan. Delete it from the list when done.
+4. Put open work in a dedicated plan under `docs/`.

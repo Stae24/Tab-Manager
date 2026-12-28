@@ -2,7 +2,7 @@
 
 > **Status (2026-12-28):** Reviewed against the current code. Checked items are done in the code. Unchecked items are open.
 >
-> **Open work is tracked in [`remaining-work.md`](./remaining-work.md).** Related plans:
+> **Open work is tracked in dedicated plans such as [`as-any-cleanup.md`](./as-any-cleanup.md).** Related plans:
 > - [`custom-bangs.md`](./custom-bangs.md) — custom bang aliases (not started)
 > - [`testing-followups.md`](./testing-followups.md) — test coverage and E2E gaps
 > - [`browser-checks.md`](./browser-checks.md) — manual checks that need a real browser
@@ -240,7 +240,7 @@
 
 ### High Priority
 - [x] Enable TypeScript strict mode
-- [ ] Remove the ~300 `as any` casts in test files (source files are clean; see [`remaining-work.md`](./remaining-work.md))
+- [ ] Remove the ~300 `as any` casts in test files (source files are clean; see [`as-any-cleanup.md`](./as-any-cleanup.md))
 - [ ] Consolidate duplicate DnD logic between panels
 - [ ] Add an ESLint setup, fix warnings, and add pre-commit hooks
 - [ ] Raise branch coverage to 80%+ (current: ~84% lines, ~76% branches; gaps in [`testing-followups.md`](./testing-followups.md))

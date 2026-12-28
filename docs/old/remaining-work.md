@@ -1,5 +1,7 @@
 # Remaining Work
 
+> **Status:** Archived. Moved to `docs/old/` for history. Current open work is tracked in dedicated plans such as `docs/as-any-cleanup.md`.
+
 This file lists open work. For the doc map, see `docs/README.md`. Separate plans exist for the two larger areas:
 
 - Custom bangs: `docs/custom-bangs.md`
@@ -7,12 +9,12 @@ This file lists open work. For the doc map, see `docs/README.md`. Separate plans
 
 ## Test cleanup
 
-- **`as any` in test files**: About 300 casts remain across test files. Source files are clean. The cleanup plan, patterns, and highest-count files are in [`docs/as-any-cleanup.md`](./as-any-cleanup.md). Handed off to another agent.
+- **`as any` in test files**: About 300 casts remain across test files. Source files are clean. The cleanup plan, patterns, and highest-count files are in [`docs/as-any-cleanup.md`](../as-any-cleanup.md). Handed off to another agent.
 - **TransferDialog deep flows**: Covered now: file reading (choose, drop, loading, oversized, read errors), import preview (truncation, groups, issue notes, skip-existing), window import results, retries, and result actions.
 
 ## Repo and docs
 
-- **`%TMP%` folder**: An untracked temp folder is in the repo root. It holds old dnd-kit files (~3.7 MB). Check with the owner before deleting it.
+- **`%TMP%` folder**: Deleted after owner confirmation.
 - **Roadmap checkboxes**: `docs/ROADMAP.md` was reviewed against the code again. Checked items match the code; remaining unchecked items were confirmed open.
 - **Archived docs**: Finished plans, old reviews, and old task lists are in `docs/old/`. Each file now has a status note at the top. Check the current code before you reuse an archived plan.
 

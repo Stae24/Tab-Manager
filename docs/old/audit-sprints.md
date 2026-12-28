@@ -1,6 +1,6 @@
 # Codebase Audit — Implementation Sprints
 
-> **Status (2026-12-28):** Most items in this plan are done. Done items include the hotkey, content script, stale revert, debounce typing, retry serialization, undo cap, double search fetch, dead code, and chunk splitting findings. Open items are tracked in `docs/remaining-work.md`. Moved to `docs/old/` for history.
+> **Status (2026-12-28):** Most items in this plan are done. Done items include the hotkey, content script, stale revert, debounce typing, retry serialization, undo cap, double search fetch, dead code, and chunk splitting findings. Open items are tracked in dedicated plans such as `docs/as-any-cleanup.md` (the old tracker is archived at `docs/old/remaining-work.md`). Moved to `docs/old/` for history.
 
 > Generated from a full codebase audit. Each sprint is independent and can be executed in parallel by separate agents. Files modified per sprint are disjoint.
 
