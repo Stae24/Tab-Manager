@@ -597,6 +597,7 @@ export type SyncState = Partial<{
 
 let pendingRetryTimer: ReturnType<typeof setTimeout> | null = null;
 let latestSyncPayload: SyncState | null = null;
+let syncGeneration = 0;
 
 const clearPendingRetry = () => {
   if (pendingRetryTimer) {
@@ -607,17 +608,33 @@ const clearPendingRetry = () => {
 
 export const performSync = async (settings: SyncState, retryCount = 0) => {
   clearPendingRetry();
-  latestSyncPayload = settings;
+  const generation = ++syncGeneration;
+
+  // A new call cancels a pending retry. Keep the pending keys so disjoint
+  // updates are not lost, then apply the new keys on top.
+  const payload: SyncState = retryCount === 0 && latestSyncPayload
+    ? { ...latestSyncPayload, ...settings }
+    : settings;
+  latestSyncPayload = payload;
 
   try {
-    await storageService.setSync(settings);
-    latestSyncPayload = null;
+    await storageService.setSync(payload);
+    // Only the newest write owns the pending state. An older success must not
+    // clear a newer failed write's payload.
+    if (generation === syncGeneration) {
+      latestSyncPayload = null;
+    }
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
     const isQuotaError = message.includes('QUOTA_EXCEEDED');
     const isThrottled = message.includes('MAX_WRITE_OPERATIONS') || message.includes('throttled');
 
     logger.error('SyncSettings', `Failed to sync settings (attempt ${retryCount + 1}):`, error);
+
+    // A stale failed write must not schedule a retry or replace newer state.
+    if (generation !== syncGeneration) {
+      return;
+    }
 
     if (retryCount < MAX_SYNC_RETRIES && (isQuotaError || isThrottled)) {
       const delay = INITIAL_SYNC_BACKOFF * Math.pow(2, retryCount);

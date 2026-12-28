@@ -432,6 +432,8 @@ export const Dashboard: React.FC = () => {
 
         logger.debug('Dashboard', `Creating island for tab: ${tabId}`);
 
+        // Register the refresh listener before creation so no REFRESH_TABS message is missed.
+        const refreshPromise = waitForNextRefresh();
         const groupId = await createIsland([tabId], undefined, 'blue' as chrome.tabGroups.Color);
 
         if (groupId) {
@@ -441,10 +443,14 @@ export const Dashboard: React.FC = () => {
         }
 
         if (started) {
-          await messageService.send({ type: 'END_ISLAND_CREATION' });
+          try {
+            await messageService.send({ type: 'END_ISLAND_CREATION' });
+          } catch (sendError) {
+            logger.error('Dashboard', 'END_ISLAND_CREATION sendMessage failed:', sendError);
+          }
         }
 
-        await waitForNextRefresh();
+        await refreshPromise;
       } catch (e) {
         logger.error('Dashboard', 'Island creation failed:', e);
       } finally {

@@ -5,12 +5,35 @@ export interface RuntimeMessage {
   [key: string]: unknown;
 }
 
+export interface SendMessageOptions {
+  ignoreNoReceiver?: boolean;
+}
+
+const isNoReceiverError = (message: string): boolean =>
+  message.includes('Receiving end does not exist') ||
+  message.includes('Could not establish connection');
+
 export const messageService = {
-  send: (message: unknown): Promise<unknown> => chrome.runtime.sendMessage(message),
+  send: async (message: unknown, options?: SendMessageOptions): Promise<unknown> => {
+    try {
+      return await chrome.runtime.sendMessage(message);
+    } catch (error: unknown) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      if (options?.ignoreNoReceiver && isNoReceiverError(errorMessage)) {
+        return undefined;
+      }
+      throw error;
+    }
+  },
 
   onMessage: (listener: (message: RuntimeMessage) => void): (() => void) => {
     const handler = (message: unknown) => {
-      if (message && typeof message === 'object' && 'type' in message) {
+      if (
+        message &&
+        typeof message === 'object' &&
+        'type' in message &&
+        typeof message.type === 'string'
+      ) {
         listener(message as RuntimeMessage);
       }
     };

@@ -34,7 +34,7 @@ A user defines a named alias that combines bangs and optional search terms. Exam
 The spec lists these as TBD. Decide them before coding:
 
 - Two bangs on one query: assume AND logic.
-- The same bang twice, for example `!gn work !gn personal`: last wins, OR, or error?
+- The same bang used twice, for example `!gn work !gn personal`: the last bang wins when repeated bangs resolve to the same type. Search already behaves this way.
 - A bang and its exclude together, for example `!frozen -!frozen`: no match or ignore the exclude?
 - A command with an empty result set, for example `/delete` on no matches: no-op or warning?
 - Unknown custom bang name: ignore, error, or plain text?

@@ -39,7 +39,7 @@ describe('messageService', () => {
     expect(listener).toHaveBeenCalledWith({ type: 'REFRESH_TABS' });
   });
 
-  it('ignores values that are not message objects with a type', () => {
+  it('ignores values that are not message objects with a string type', () => {
     const listener = vi.fn();
     messageService.onMessage(listener);
     const handler = addListener.mock.calls[0][0] as (message: unknown) => void;
@@ -47,7 +47,23 @@ describe('messageService', () => {
     handler(null);
     handler('text');
     handler({ noType: true });
+    handler({ type: 42 });
     expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('rejects when no receiver exists and ignoreNoReceiver is not set', async () => {
+    sendMessage.mockRejectedValue(new Error('Could not establish connection. Receiving end does not exist.'));
+    await expect(messageService.send({ type: 'PING' })).rejects.toThrow('Receiving end does not exist');
+  });
+
+  it('resolves undefined for a missing receiver when ignoreNoReceiver is set', async () => {
+    sendMessage.mockRejectedValue(new Error('Could not establish connection. Receiving end does not exist.'));
+    await expect(messageService.send({ type: 'PING' }, { ignoreNoReceiver: true })).resolves.toBeUndefined();
+  });
+
+  it('still rejects other errors when ignoreNoReceiver is set', async () => {
+    sendMessage.mockRejectedValue(new Error('Something else failed'));
+    await expect(messageService.send({ type: 'PING' }, { ignoreNoReceiver: true })).rejects.toThrow('Something else failed');
   });
 
   it('removes the same handler when unsubscribed', () => {

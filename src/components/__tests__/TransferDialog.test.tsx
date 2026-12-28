@@ -28,11 +28,20 @@ describe('TransferDialog', () => {
     render(<TransferDialog initialTab="export" onClose={vi.fn()} />);
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(screen.getByRole('tab', { name: 'Export' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Import' })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('id', 'transfer-export-panel');
+    expect(screen.getByText('What to export')).toBeInTheDocument();
   });
 
   it('renders the import tab in a modal dialog', () => {
     render(<TransferDialog initialTab="import" onClose={vi.fn()} />);
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(screen.getByRole('tab', { name: 'Import' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Export' })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('id', 'transfer-import-panel');
+    expect(screen.getByText('Drop a Tab Manager file here')).toBeInTheDocument();
   });
 
   it('calls onClose on Escape', async () => {

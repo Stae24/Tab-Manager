@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useStore } from '../useStore';
+import { performSync, defaultAppearanceSettings } from '../utils';
 
 describe('Sync Storage Robustness', () => {
   beforeEach(() => {
@@ -87,5 +88,50 @@ describe('Sync Storage Robustness', () => {
     );
     
     consoleSpy.mockRestore();
+  });
+
+  it('merges disjoint payloads when a new call cancels a pending retry', async () => {
+    const storageSet = vi.mocked(chrome.storage.sync.set);
+    storageSet.mockRejectedValueOnce(new Error('QUOTA_EXCEEDED'));
+    storageSet.mockResolvedValueOnce(undefined);
+
+    await performSync({ appearanceSettings: defaultAppearanceSettings });
+    expect(storageSet).toHaveBeenCalledTimes(1);
+
+    await performSync({ dividerPosition: 210 });
+    expect(storageSet).toHaveBeenLastCalledWith({
+      appearanceSettings: defaultAppearanceSettings,
+      dividerPosition: 210,
+    });
+
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(storageSet).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a newer failed payload for retry when an older write succeeds', async () => {
+    const storageSet = vi.mocked(chrome.storage.sync.set);
+    let resolveFirst: () => void = () => {};
+    const firstWrite = new Promise<void>((resolve) => {
+      resolveFirst = resolve;
+    });
+
+    storageSet.mockImplementationOnce(() => firstWrite);
+    storageSet.mockRejectedValueOnce(new Error('QUOTA_EXCEEDED'));
+    storageSet.mockResolvedValueOnce(undefined);
+
+    const first = performSync({ dividerPosition: 210 });
+    const second = performSync({ showVault: true });
+    await second;
+
+    resolveFirst();
+    await first;
+
+    // The stale success must not clear the newer failed payload.
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(storageSet).toHaveBeenLastCalledWith({
+      dividerPosition: 210,
+      showVault: true,
+    });
+    expect(storageSet).toHaveBeenCalledTimes(3);
   });
 });

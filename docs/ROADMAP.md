@@ -13,8 +13,8 @@
 The immediate focus is on stabilizing the existing codebase, eliminating technical debt, and ensuring robust error handling across all user interactions.
 
 ### Type System Consolidation
-- [x] Audit and catalog all duplicate type definitions across [`src/types/index.ts`](src/types/index.ts)
-- [x] Migrate all types to [`src/types/index.ts`](src/types/index.ts) with proper namespacing
+- [x] Audit and catalog all duplicate type definitions across [`src/types/index.ts`](../src/types/index.ts)
+- [x] Migrate all types to [`src/types/index.ts`](../src/types/index.ts) with proper namespacing
 - [x] Update all imports throughout the codebase to use consolidated types
 - [x] Delete the old `src/types.ts` after migration verification
 - [ ] Add strict type exports to prevent future duplication

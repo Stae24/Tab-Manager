@@ -1,14 +1,35 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { build as esbuild } from 'esbuild';
+
+// Content scripts run as classic scripts and cannot use static ES imports.
+// Bundle contentScript.ts separately as a self-contained IIFE.
+function classicContentScript(): Plugin {
+  return {
+    name: 'classic-content-script',
+    apply: 'build',
+    async closeBundle() {
+      await esbuild({
+        entryPoints: ['src/contentScript.ts'],
+        bundle: true,
+        format: 'iife',
+        platform: 'browser',
+        target: 'chrome114',
+        outfile: 'dist/contentScript.js',
+        define: { 'process.env.NODE_ENV': '"production"' },
+        logLevel: 'warning'
+      });
+    }
+  };
+}
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), classicContentScript()],
   build: {
     rollupOptions: {
       input: {
         main: 'index.html',
-        background: 'src/background.ts',
-        contentScript: 'src/contentScript.ts'
+        background: 'src/background.ts'
       },
       output: {
         manualChunks: (id) => {
@@ -19,9 +40,6 @@ export default defineConfig({
         entryFileNames: (chunkInfo) => {
           if (chunkInfo.name === 'background') {
             return 'background.js';
-          }
-          if (chunkInfo.name === 'contentScript') {
-            return 'contentScript.js';
           }
           return 'assets/[name]-[hash].js';
         }
