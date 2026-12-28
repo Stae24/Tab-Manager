@@ -67,7 +67,15 @@ const freezeCommand: CommandFunction = async (
     return { success: true, affectedCount: 0 };
   }
 
-  const tabIds = tabs
+  const settings = useStore.getState().appearanceSettings;
+  const skipActive = settings?.skipActiveTabOnFreeze !== false;
+  const tabsToFreeze = skipActive ? tabs.filter((tab) => !tab.active) : tabs;
+
+  if (tabsToFreeze.length === 0) {
+    return { success: true, affectedCount: 0 };
+  }
+
+  const tabIds = tabsToFreeze
     .map((tab) => parseNumericId(tab.id))
     .filter((id): id is number => id !== null);
 

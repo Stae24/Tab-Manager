@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Snowflake, LogOut, Trash2, X, Save, ExternalLink, Loader2, Link, Volume2, VolumeX, Copy, CopyPlus, ArrowDownToLine } from 'lucide-react';
+import { Snowflake, LogOut, Trash2, X, Save, BookmarkMinus, ExternalLink, Loader2, Link, Volume2, VolumeX, Copy, CopyPlus, ArrowDownToLine } from 'lucide-react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { cn, getBorderRadiusClass } from '../utils/cn';
@@ -12,7 +12,10 @@ import { VaultConnectionBorder, type VaultConnectionState } from './VaultConnect
 import { useVaultConnectionStatus } from '../hooks/useVaultConnection';
 import { useScrollContainer } from '../contexts/ScrollContainerContext';
 import { ContextMenu } from './ContextMenu';
-import { INTERSECTION_OBSERVER_MARGIN_PX, TAB_LOAD_DELAY_BASE_MS, Z_INDEX_SCALE, TAB_GAP_DEFAULT, TAB_FAVICON_MARGIN_LEFT_DEFAULT, TAB_FAVICON_MARGIN_RIGHT_DEFAULT } from '../constants';
+import { ConfirmCloseDialog } from './ConfirmCloseDialog';
+import { getShownLiveTabs, filterTabsForBulkAction, toNumericIds } from '../utils/bulkTabActions';
+import { INTERSECTION_OBSERVER_MARGIN_PX, TAB_LOAD_DELAY_BASE_MS, Z_INDEX_SCALE, TAB_GAP_DEFAULT, TAB_FAVICON_MARGIN_LEFT_DEFAULT, TAB_FAVICON_MARGIN_RIGHT_DEFAULT, TAB_ACTION_BUTTON_GAP_DEFAULT, TAB_FAVICON_DISPLAY_SIZE_DEFAULT, ACTIVE_INDICATOR_WIDTH_DEFAULT, ACTIVE_INDICATOR_HEIGHT_DEFAULT, TAB_BORDER_WIDTH_DEFAULT } from '../constants';
+import { getTabDensityPadding } from '../utils/spacingHelpers';
 import { logger } from '../utils/logger';
 import type { Tab } from '../types/index';
 
@@ -37,13 +40,18 @@ interface NavigatorWithConnection extends Navigator {
 export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClose, onSave, onRestore, isOverlay, disabled, isVault, isLoading }) => {
   const [showMenu, setShowMenu] = useState(false);
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
+  const [pendingCloseTabs, setPendingCloseTabs] = useState<Tab[] | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const [priority, setPriority] = useState<number | null>(null);
   const [hasStartedLoading, setHasStartedLoading] = useState(false);
   const appearanceSettings = useStore((state) => state.appearanceSettings);
   const islands = useStore((state) => (isVault ? null : state.islands));
+  const parsedQuery = useStore((state) => state.parsedQuery);
+  const searchResults = useStore((state) => state.searchResults);
   const removeFromVault = useStore((state) => state.removeFromVault);
+  const unsaveVaultTabsByUrl = useStore((state) => state.unsaveVaultTabsByUrl);
   const isConnected = useVaultConnectionStatus(tab.url, Boolean(isVault));
+  const showUnsaveButton = !isVault && isConnected && appearanceSettings.unsaveSavedTabs !== false;
   const vaultConnection: VaultConnectionState | null = isConnected
     ? (isVault ? 'open-live' : 'in-vault')
     : null;
@@ -80,6 +88,16 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
     normal: 'py-2 px-3 text-xs',
     spacious: 'py-3 px-4 text-sm',
   };
+  const densityPadding = getTabDensityPadding(appearanceSettings.tabDensity);
+  const tabPaddingTop = appearanceSettings.tabPaddingTop ?? densityPadding.top;
+  const tabPaddingBottom = appearanceSettings.tabPaddingBottom ?? densityPadding.bottom;
+  const tabPaddingLeft = appearanceSettings.tabPaddingLeft ?? densityPadding.left;
+  const tabPaddingRight = appearanceSettings.tabPaddingRight ?? densityPadding.right;
+  const tabActionButtonGap = appearanceSettings.tabActionButtonGap ?? TAB_ACTION_BUTTON_GAP_DEFAULT;
+  const faviconDisplaySize = appearanceSettings.tabFaviconDisplaySize ?? TAB_FAVICON_DISPLAY_SIZE_DEFAULT;
+  const activeIndicatorWidth = appearanceSettings.activeIndicatorWidth ?? ACTIVE_INDICATOR_WIDTH_DEFAULT;
+  const activeIndicatorHeight = appearanceSettings.activeIndicatorHeight ?? ACTIVE_INDICATOR_HEIGHT_DEFAULT;
+  const tabBorderWidth = appearanceSettings.tabBorderWidth ?? TAB_BORDER_WIDTH_DEFAULT;
 
   const buttonPadding: Record<string, string> = {
     small: 'px-1',
@@ -197,6 +215,71 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
     cardRef.current = node;
   };
 
+  const skipPinned = appearanceSettings.skipPinnedTabsOnBulkActions !== false;
+  const skipActiveOnFreeze = appearanceSettings.skipActiveTabOnFreeze !== false;
+
+  const shownLiveTabs = React.useMemo(() => {
+    if (isVault) return [];
+    const isSearchMode = Boolean(parsedQuery && isSearchActive(parsedQuery));
+    return getShownLiveTabs(islands, isSearchMode, searchResults);
+  }, [isVault, islands, parsedQuery, searchResults]);
+
+  const closeOtherTabsList = React.useMemo(
+    () => filterTabsForBulkAction(shownLiveTabs, {
+      excludeTabId: tab.id,
+      skipPinned,
+      skipActive: false,
+      skipDiscarded: false,
+    }),
+    [shownLiveTabs, tab.id, skipPinned]
+  );
+
+  const freezeOtherTabsList = React.useMemo(
+    () => filterTabsForBulkAction(shownLiveTabs, {
+      excludeTabId: tab.id,
+      skipPinned,
+      skipActive: skipActiveOnFreeze,
+      skipDiscarded: true,
+    }),
+    [shownLiveTabs, tab.id, skipPinned, skipActiveOnFreeze]
+  );
+
+  const handleFreezeOtherTabs = async () => {
+    setShowMenu(false);
+    const ids = toNumericIds(freezeOtherTabsList);
+    if (ids.length === 0) return;
+    try {
+      await tabService.discardTabs(ids);
+    } catch (error) {
+      logger.error('[TabCard] Failed to freeze other tabs:', error);
+    }
+  };
+
+  const closeOtherTabsNow = (tabsToClose: Tab[]) => {
+    const ids = toNumericIds(tabsToClose);
+    if (ids.length === 0) return;
+    tabService.closeTabs(ids);
+    const { parsedQuery: currentQuery, searchResults: currentResults, setSearchResults } = useStore.getState();
+    if (currentQuery && isSearchActive(currentQuery) && setSearchResults) {
+      const closedIds = new Set(ids.map(String));
+      const filtered = (currentResults ?? []).filter((r) => {
+        const numericId = parseNumericId(r.tab.id);
+        return numericId === null || !closedIds.has(String(numericId));
+      });
+      setSearchResults(filtered);
+    }
+  };
+
+  const handleCloseOtherTabs = () => {
+    setShowMenu(false);
+    if (closeOtherTabsList.length === 0) return;
+    if (appearanceSettings.confirmCloseOtherTabs !== false) {
+      setPendingCloseTabs(closeOtherTabsList);
+    } else {
+      closeOtherTabsNow(closeOtherTabsList);
+    }
+  };
+
   return (
     <div className="relative" ref={combinedRef} style={style}>
 
@@ -214,7 +297,14 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
           !isOverlay && 'hover:border-gx-accent/30 hover:bg-gx-gray/80',
           isLoading && !isOverlay && 'border-gx-cyan/50 shadow-[0_0_20px_rgba(6,182,212,0.3)] animate-pulse-glow cursor-not-allowed opacity-90'
         )}
-        style={{ gap: appearanceSettings.tabGap ?? TAB_GAP_DEFAULT }}
+        style={{
+          gap: appearanceSettings.tabGap ?? TAB_GAP_DEFAULT,
+          paddingTop: tabPaddingTop,
+          paddingBottom: tabPaddingBottom,
+          paddingLeft: tabPaddingLeft,
+          paddingRight: tabPaddingRight,
+          borderWidth: tabBorderWidth,
+        }}
         onClick={(e) => {
           if (isDragging || isOverlay) return;
           onClick?.();
@@ -253,16 +343,18 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
 
         {appearanceSettings.showFavicons && (
           <div
-            className="w-4 h-4 flex-shrink-0 flex items-center justify-center relative z-10"
+            className="flex-shrink-0 flex items-center justify-center relative z-10"
             style={{
+              width: faviconDisplaySize,
+              height: faviconDisplaySize,
               marginLeft: appearanceSettings.tabFaviconMarginLeft ?? TAB_FAVICON_MARGIN_LEFT_DEFAULT,
               marginRight: appearanceSettings.tabFaviconMarginRight ?? TAB_FAVICON_MARGIN_RIGHT_DEFAULT,
             }}
           >
             {hasStartedLoading ? (
-              <Favicon src={tab.favicon} url={tab.url} className="w-4 h-4 pointer-events-none" source={appearanceSettings.faviconSource} fallback={appearanceSettings.faviconFallback} size={appearanceSettings.faviconSize} />
+              <Favicon src={tab.favicon} url={tab.url} className="pointer-events-none" style={{ width: faviconDisplaySize, height: faviconDisplaySize }} source={appearanceSettings.faviconSource} fallback={appearanceSettings.faviconFallback} size={appearanceSettings.faviconSize} />
             ) : (
-              <div className="w-4 h-4" />
+              <div style={{ width: faviconDisplaySize, height: faviconDisplaySize }} />
             )}
           </div>
         )}
@@ -276,8 +368,24 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
 
         {/* Action Buttons - visible on hover */}
         {!isOverlay && (
-          <div className="hidden group-hover:flex items-stretch gap-1.5 relative z-20">
-            {!isVault && onSave && (
+          <div className="hidden group-hover:flex items-stretch relative z-20" style={{ gap: tabActionButtonGap }}>
+            {!isVault && onSave && showUnsaveButton && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void unsaveVaultTabsByUrl?.(tab.url);
+                }}
+                className={cn(
+                  "flex items-center rounded-lg hover:bg-gx-red/20 text-gx-muted hover:text-gx-red transition-all group/save",
+                  getButtonPaddingClass()
+                )}
+                style={getButtonPaddingStyle()}
+                title="Unsave from Vault"
+              >
+                <BookmarkMinus size={buttonIconSize[appearanceSettings.buttonSize]} className="group-hover/save:scale-110 transition-transform" />
+              </button>
+            )}
+            {!isVault && onSave && !showUnsaveButton && (
               <button
                 onClick={(e) => {
                   e.stopPropagation();
@@ -339,7 +447,7 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
 
         {/* Active tab indicator */}
         {tab.active && appearanceSettings.showActiveIndicator && (
-          <div className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-3 bg-gx-accent rounded-r-full shadow-[0_0_8px_#7f22fe] z-20" />
+          <div className="absolute left-0 top-1/2 -translate-y-1/2 bg-gx-accent rounded-r-full shadow-[0_0_8px_#7f22fe] z-20" style={{ width: activeIndicatorWidth, height: activeIndicatorHeight }} />
         )}
 
         <VaultConnectionBorder
@@ -356,7 +464,12 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
         y={menuPosition?.y ?? 0}
         onClose={() => setShowMenu(false)}
       >
-        {!isVault && onSave && (
+        {!isVault && onSave && showUnsaveButton && (
+          <button onClick={() => { void unsaveVaultTabsByUrl?.(tab.url); setShowMenu(false); }} className="flex items-center gap-2 px-2 py-1 text-[10px] hover:bg-gx-red/20 hover:text-gx-red rounded">
+            <BookmarkMinus size={10} /> UNSAVE FROM VAULT
+          </button>
+        )}
+        {!isVault && onSave && !showUnsaveButton && (
           <button onClick={() => { onSave(); setShowMenu(false); }} className="flex items-center gap-2 px-2 py-1 text-[10px] hover:bg-gx-cyan/20 hover:text-gx-cyan rounded">
             <Save size={10} /> SAVE TO VAULT
           </button>
@@ -384,6 +497,30 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
               )}
             >
               <Snowflake size={10} /> {tab.discarded ? 'FROZEN' : 'FREEZE'}
+            </button>
+            <button
+              onClick={() => { void handleFreezeOtherTabs(); }}
+              disabled={freezeOtherTabsList.length === 0}
+              className={cn(
+                "flex items-center gap-2 px-2 py-1 text-[10px] rounded",
+                freezeOtherTabsList.length === 0
+                  ? "text-gx-muted cursor-not-allowed"
+                  : "hover:bg-gx-cyan/20 hover:text-gx-cyan"
+              )}
+            >
+              <Snowflake size={10} /> FREEZE OTHER TABS{freezeOtherTabsList.length > 0 ? ` (${freezeOtherTabsList.length})` : ''}
+            </button>
+            <button
+              onClick={handleCloseOtherTabs}
+              disabled={closeOtherTabsList.length === 0}
+              className={cn(
+                "flex items-center gap-2 px-2 py-1 text-[10px] rounded",
+                closeOtherTabsList.length === 0
+                  ? "text-gx-muted cursor-not-allowed"
+                  : "hover:bg-gx-red/20 text-gx-red"
+              )}
+            >
+              <X size={10} /> CLOSE OTHER TABS{closeOtherTabsList.length > 0 ? ` (${closeOtherTabsList.length})` : ''}
             </button>
             {tab.groupId !== -1 && (
               <button
@@ -552,6 +689,16 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
           <Trash2 size={10} /> {isVault ? 'DELETE' : 'CLOSE'}
         </button>
       </ContextMenu>
+
+      <ConfirmCloseDialog
+        open={pendingCloseTabs !== null}
+        count={pendingCloseTabs?.length ?? 0}
+        onCancel={() => setPendingCloseTabs(null)}
+        onConfirm={() => {
+          if (pendingCloseTabs) closeOtherTabsNow(pendingCloseTabs);
+          setPendingCloseTabs(null);
+        }}
+      />
     </div>
   );
 });

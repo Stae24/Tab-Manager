@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { MousePointer, Pin, Keyboard, Search as SearchIcon, ArrowDownUp, GripVertical, Sidebar, Box } from 'lucide-react';
+import { MousePointer, Pin, Keyboard, Search as SearchIcon, ArrowDownUp, GripVertical, Sidebar, Box, Snowflake } from 'lucide-react';
 import { CollapsibleSection } from './ui/CollapsibleSection';
 import { Slider } from './ui/Slider';
 import { Toggle } from './ui/Toggle';
@@ -42,6 +42,17 @@ export const SETTING_SECTIONS: SettingSection[] = [
             { id: 'auto-pin-tab-manager', label: 'Auto-Pin Tab Manager', description: 'Automatically pin the Tab Manager page when opened via extension icon', keywords: ['auto', 'pin', 'tab', 'manager'] },
             { id: 'focus-existing-tab', label: 'Focus Existing Tab', description: 'If Tab Manager is already open, switch to it instead of creating a new tab', keywords: ['focus', 'existing', 'tab'] },
             { id: 'configure-shortcut', label: 'Configure Shortcut', keywords: ['shortcut', 'keyboard', 'hotkey'] },
+        ],
+    },
+    {
+        id: 'tab-actions',
+        title: 'Tab Actions',
+        category: 'behavior',
+        icon: Snowflake,
+        controls: [
+            { id: 'skip-pinned-bulk-actions', label: 'Skip Pinned Tabs', description: 'Keep pinned tabs open and unfrozen when using Freeze Other Tabs, Close Other Tabs, or Freeze All', keywords: ['pinned', 'pin', 'freeze', 'close', 'other', 'bulk'] },
+            { id: 'skip-active-tab-freeze', label: 'Keep Active Tab Unfrozen', description: 'Leave the currently active tab loaded when freezing tabs', keywords: ['active', 'freeze', 'frozen', 'tab'] },
+            { id: 'confirm-close-other-tabs', label: 'Confirm Close Other Tabs', description: 'Ask before closing multiple tabs with Close Other Tabs', keywords: ['confirm', 'close', 'other', 'tabs', 'dialog'] },
         ],
     },
     {
@@ -186,6 +197,33 @@ export const BehaviorTab: React.FC<BehaviorTabProps> = ({
                         </span>
                     </div>
                 </button>
+            </CollapsibleSection>
+
+            <CollapsibleSection
+                id="tab-actions"
+                title="Tab Actions"
+                icon={Snowflake}
+                isExpanded={expandedSections.has('tab-actions')}
+                onToggle={() => toggleSection('tab-actions')}
+            >
+                <Toggle
+                    checked={appearanceSettings.skipPinnedTabsOnBulkActions !== false}
+                    onChange={(checked) => setAppearanceSettings({ skipPinnedTabsOnBulkActions: checked })}
+                    label="Skip Pinned Tabs"
+                    description="Keep pinned tabs open and unfrozen when using Freeze Other Tabs, Close Other Tabs, or Freeze All"
+                />
+                <Toggle
+                    checked={appearanceSettings.skipActiveTabOnFreeze !== false}
+                    onChange={(checked) => setAppearanceSettings({ skipActiveTabOnFreeze: checked })}
+                    label="Keep Active Tab Unfrozen"
+                    description="Leave the currently active tab loaded when freezing tabs"
+                />
+                <Toggle
+                    checked={appearanceSettings.confirmCloseOtherTabs !== false}
+                    onChange={(checked) => setAppearanceSettings({ confirmCloseOtherTabs: checked })}
+                    label="Confirm Close Other Tabs"
+                    description="Ask before closing multiple tabs with Close Other Tabs"
+                />
             </CollapsibleSection>
 
             <CollapsibleSection

@@ -41,6 +41,16 @@ const mockStore = {
     faviconSize: '16' as const,
     tabElementOrder: 'favicon-indicators-title' as const,
     dragOpacity: 0.5,
+    tabPaddingTop: undefined as number | undefined,
+    tabPaddingBottom: undefined as number | undefined,
+    tabPaddingLeft: undefined as number | undefined,
+    tabPaddingRight: undefined as number | undefined,
+    tabActionButtonGap: undefined as number | undefined,
+    tabFaviconDisplaySize: undefined as number | undefined,
+    activeIndicatorWidth: undefined as number | undefined,
+    activeIndicatorHeight: undefined as number | undefined,
+    tabIndicatorIconSize: undefined as number | undefined,
+    tabBorderWidth: undefined as number | undefined,
   },
   islands: [] as LiveItem[],
   vault: [] as VaultItem[],
@@ -58,7 +68,9 @@ vi.mock('../../store/useStore', () => ({
 vi.mock('../../services/tabService', () => ({
   tabService: {
     closeTab: vi.fn(),
+    closeTabs: vi.fn(),
     discardTab: vi.fn(),
+    discardTabs: vi.fn(),
     ungroupTab: vi.fn(),
     pinTab: vi.fn(),
     unpinTab: vi.fn(),
@@ -110,6 +122,16 @@ describe('TabCard', () => {
     mockStore.appearanceSettings.vaultIndicatorStyle = 'off';
     mockStore.appearanceSettings.vaultIndicatorColor = '#00d4ff';
     mockStore.appearanceSettings.vaultIndicatorBorderWidth = 2;
+    mockStore.appearanceSettings.tabPaddingTop = undefined;
+    mockStore.appearanceSettings.tabPaddingBottom = undefined;
+    mockStore.appearanceSettings.tabPaddingLeft = undefined;
+    mockStore.appearanceSettings.tabPaddingRight = undefined;
+    mockStore.appearanceSettings.tabActionButtonGap = undefined;
+    mockStore.appearanceSettings.tabFaviconDisplaySize = undefined;
+    mockStore.appearanceSettings.activeIndicatorWidth = undefined;
+    mockStore.appearanceSettings.activeIndicatorHeight = undefined;
+    mockStore.appearanceSettings.tabIndicatorIconSize = undefined;
+    mockStore.appearanceSettings.tabBorderWidth = undefined;
     mockStore.islands = [];
     mockStore.vault = [];
     const module = await import('../TabCard');
@@ -422,6 +444,57 @@ describe('TabCard', () => {
       mockStore.appearanceSettings.dragOpacity = 0.7;
       render(<TabCard tab={defaultTab} />);
     });
+
+    it('applies custom tab padding and border width', () => {
+      mockStore.appearanceSettings.tabPaddingTop = 3;
+      mockStore.appearanceSettings.tabPaddingBottom = 5;
+      mockStore.appearanceSettings.tabPaddingLeft = 7;
+      mockStore.appearanceSettings.tabPaddingRight = 9;
+      mockStore.appearanceSettings.tabBorderWidth = 4;
+
+      const { container } = render(<TabCard tab={defaultTab} />);
+      const row = container.firstChild?.firstChild as HTMLElement;
+
+      expect(row.style.paddingTop).toBe('3px');
+      expect(row.style.paddingBottom).toBe('5px');
+      expect(row.style.paddingLeft).toBe('7px');
+      expect(row.style.paddingRight).toBe('9px');
+      expect(row.style.borderWidth).toBe('4px');
+    });
+
+    it('applies custom tab action button gap', () => {
+      mockStore.appearanceSettings.tabActionButtonGap = 10;
+
+      render(<TabCard tab={defaultTab} onClose={vi.fn()} />);
+      const actions = screen.getByTitle('Close Tab').parentElement as HTMLElement;
+
+      expect(actions.style.gap).toBe('10px');
+    });
+
+    it('applies custom favicon display size', async () => {
+      mockStore.appearanceSettings.showFavicons = true;
+      mockStore.appearanceSettings.tabFaviconDisplaySize = 24;
+
+      render(<TabCard tab={defaultTab} isOverlay={true} />);
+      const favicon = await screen.findByTestId('favicon');
+      const wrapper = favicon.parentElement as HTMLElement;
+
+      expect(wrapper.style.width).toBe('24px');
+      expect(wrapper.style.height).toBe('24px');
+    });
+
+    it('applies custom active indicator size', () => {
+      mockStore.appearanceSettings.activeIndicatorWidth = 4;
+      mockStore.appearanceSettings.activeIndicatorHeight = 20;
+
+      const { container } = render(<TabCard tab={{ ...defaultTab, active: true }} />);
+      const indicator = Array.from(container.querySelectorAll('div')).find(
+        (el) => el.style.width === '4px' && el.style.height === '20px'
+      );
+
+      expect(indicator).toBeTruthy();
+    });
+
   });
 
   describe('Context Menu', () => {

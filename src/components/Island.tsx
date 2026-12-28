@@ -6,11 +6,15 @@ import { TabCard } from './TabCard';
 import { VaultConnectionBorder, VaultConnectionMarker, type VaultConnectionState } from './VaultConnectionIndicator';
 import { useVaultGroupConnectionStatus } from '../hooks/useVaultConnection';
 import { ContextMenu } from './ContextMenu';
+import { ConfirmCloseDialog } from './ConfirmCloseDialog';
+import { getShownLiveTabs, filterTabsForBulkAction, toNumericIds } from '../utils/bulkTabActions';
+import { isSearchActive } from '../search';
 import { cn, getIslandBorderColor, getBorderRadiusClass, getBottomBorderRadiusClass } from '../utils/cn';
 import { Island as IslandType, Tab, UniversalId } from '../types/index';
-import { ungroupTab, discardTabs, duplicateIsland } from '../utils/chromeApi';
+import { ungroupTab, discardTabs, duplicateIsland, closeTabs } from '../utils/chromeApi';
 import { useStore, parseNumericId } from '../store/useStore';
-import { VIRTUAL_ROW_ESTIMATE_SIZE, Z_INDEX_SCALE } from '../constants';
+import { VIRTUAL_ROW_ESTIMATE_SIZE, Z_INDEX_SCALE, GROUP_TAB_PADDING_X_DEFAULT, GROUP_TAB_PADDING_TOP_DEFAULT, GROUP_TAB_PADDING_BOTTOM_DEFAULT, GROUP_TAB_GAP_DEFAULT, GROUP_HEADER_GAP_DEFAULT, GROUP_BORDER_WIDTH_DEFAULT } from '../constants';
+import { getGroupHeaderPadding } from '../utils/spacingHelpers';
 import { logger } from '../utils/logger';
 
 interface IslandProps {
@@ -59,8 +63,23 @@ export const Island: React.FC<IslandProps> = React.memo(({
   const [editTitle, setEditTitle] = useState(island.title);
   const [showMenu, setShowMenu] = useState(false);
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
+  const [pendingCloseTabs, setPendingCloseTabs] = useState<Tab[] | null>(null);
+  const storeIslands = useStore(state => state.islands);
+  const parsedQuery = useStore(state => state.parsedQuery);
+  const searchResults = useStore(state => state.searchResults);
 
   const borderColor = getIslandBorderColor(island.color);
+  const groupTabPaddingX = appearanceSettings.groupTabPaddingX ?? GROUP_TAB_PADDING_X_DEFAULT;
+  const groupTabPaddingTop = appearanceSettings.groupTabPaddingTop ?? GROUP_TAB_PADDING_TOP_DEFAULT;
+  const groupTabPaddingBottom = appearanceSettings.groupTabPaddingBottom ?? GROUP_TAB_PADDING_BOTTOM_DEFAULT;
+  const groupTabGap = appearanceSettings.groupTabGap ?? GROUP_TAB_GAP_DEFAULT;
+  const groupHeaderGap = appearanceSettings.groupHeaderGap ?? GROUP_HEADER_GAP_DEFAULT;
+  const groupBorderWidth = appearanceSettings.groupBorderWidth ?? GROUP_BORDER_WIDTH_DEFAULT;
+  const groupHeaderPaddingDefaults = getGroupHeaderPadding(appearanceSettings.compactGroupHeaders);
+  const groupHeaderPaddingTop = appearanceSettings.groupHeaderPaddingTop ?? groupHeaderPaddingDefaults.top;
+  const groupHeaderPaddingBottom = appearanceSettings.groupHeaderPaddingBottom ?? groupHeaderPaddingDefaults.bottom;
+  const groupHeaderPaddingLeft = appearanceSettings.groupHeaderPaddingLeft ?? groupHeaderPaddingDefaults.left;
+  const groupHeaderPaddingRight = appearanceSettings.groupHeaderPaddingRight ?? groupHeaderPaddingDefaults.right;
 
   const buttonPadding: Record<string, string> = {
     small: 'p-0.5',
@@ -128,11 +147,47 @@ export const Island: React.FC<IslandProps> = React.memo(({
     if (ids.length > 0) ungroupTab(ids);
   };
 
+  const skipPinned = appearanceSettings.skipPinnedTabsOnBulkActions !== false;
+  const skipActiveOnFreeze = appearanceSettings.skipActiveTabOnFreeze !== false;
+
+  const shownLiveTabs = React.useMemo(() => {
+    if (isVault) return [];
+    const isSearchMode = Boolean(parsedQuery && isSearchActive(parsedQuery));
+    return getShownLiveTabs(storeIslands, isSearchMode, searchResults);
+  }, [isVault, storeIslands, parsedQuery, searchResults]);
+
+  const groupTabIds = React.useMemo(
+    () => new Set((island.tabs || []).map(t => String(t.id))),
+    [island.tabs]
+  );
+
+  const closeOtherTabsList = React.useMemo(
+    () => filterTabsForBulkAction(shownLiveTabs, {
+      excludeGroupTabIds: groupTabIds,
+      skipPinned,
+      skipActive: false,
+      skipDiscarded: false,
+    }),
+    [shownLiveTabs, groupTabIds, skipPinned]
+  );
+
+  const freezeOtherTabsList = React.useMemo(
+    () => filterTabsForBulkAction(shownLiveTabs, {
+      excludeGroupTabIds: groupTabIds,
+      skipPinned,
+      skipActive: skipActiveOnFreeze,
+      skipDiscarded: true,
+    }),
+    [shownLiveTabs, groupTabIds, skipPinned, skipActiveOnFreeze]
+  );
+
   // Freeze all tabs (only non-discarded ones)
   const handleFreezeAll = async () => {
     setShowMenu(false);
     const ids = (island.tabs || [])
       .filter(t => !t.discarded)
+      .filter(t => !(skipPinned && t.pinned))
+      .filter(t => !(skipActiveOnFreeze && t.active))
       .map(t => parseNumericId(t.id))
       .filter((id): id is number => id !== null);
     if (ids.length > 0) {
@@ -141,6 +196,32 @@ export const Island: React.FC<IslandProps> = React.memo(({
       } catch (error) {
         logger.error('[Island] Failed to freeze tabs:', error);
       }
+    }
+  };
+
+  const handleFreezeOtherTabs = async () => {
+    setShowMenu(false);
+    const ids = toNumericIds(freezeOtherTabsList);
+    if (ids.length === 0) return;
+    try {
+      await discardTabs(ids);
+    } catch (error) {
+      logger.error('[Island] Failed to freeze other tabs:', error);
+    }
+  };
+
+  const closeOtherTabsNow = (tabsToClose: Tab[]) => {
+    const ids = toNumericIds(tabsToClose);
+    if (ids.length > 0) closeTabs(ids);
+  };
+
+  const handleCloseOtherTabs = () => {
+    setShowMenu(false);
+    if (closeOtherTabsList.length === 0) return;
+    if (appearanceSettings.confirmCloseOtherTabs !== false) {
+      setPendingCloseTabs(closeOtherTabsList);
+    } else {
+      closeOtherTabsNow(closeOtherTabsList);
     }
   };
 
@@ -174,13 +255,21 @@ export const Island: React.FC<IslandProps> = React.memo(({
         {...attributes}
         {...listeners}
         className={cn(
-          "relative flex items-center gap-2 bg-gx-gray/80 border-t-2 border-x-2 border-transparent cursor-grab active:cursor-grabbing",
+          "relative flex items-center bg-gx-gray/80 border-t-2 border-x-2 border-transparent cursor-grab active:cursor-grabbing",
           getBorderRadiusClass(appearanceSettings.borderRadius),
-          appearanceSettings.compactGroupHeaders ? "px-2 py-1" : "px-3 py-2",
           island.collapsed && cn(getBottomBorderRadiusClass(appearanceSettings.borderRadius), "border-b-2 shadow-lg"),
           isOverlay && cn("shadow-2xl ring-2 ring-gx-accent/50 bg-gx-dark border-b-2", getBorderRadiusClass(appearanceSettings.borderRadius))
         )}
         style={{
+          gap: groupHeaderGap,
+          paddingTop: groupHeaderPaddingTop,
+          paddingBottom: groupHeaderPaddingBottom,
+          paddingLeft: groupHeaderPaddingLeft,
+          paddingRight: groupHeaderPaddingRight,
+          borderTopWidth: groupBorderWidth,
+          borderLeftWidth: groupBorderWidth,
+          borderRightWidth: groupBorderWidth,
+          borderBottomWidth: (island.collapsed || isOverlay) ? groupBorderWidth : 0,
           borderTopColor: borderColor,
           borderLeftColor: borderColor,
           borderRightColor: borderColor,
@@ -263,7 +352,7 @@ export const Island: React.FC<IslandProps> = React.memo(({
           color={appearanceSettings.vaultIndicatorColor}
         />
         <div className={cn(
-          "flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-auto relative z-10",
+          "flex items-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-auto relative z-10",
           isEditing && "hidden"
         )}>
           {!isVault && !isOverlay && (
@@ -359,6 +448,30 @@ export const Island: React.FC<IslandProps> = React.memo(({
             >
               <Snowflake size={10} /> {allFrozen ? 'ALL FROZEN' : 'FREEZE ALL'}
             </button>
+            <button
+              onClick={() => { void handleFreezeOtherTabs(); }}
+              disabled={freezeOtherTabsList.length === 0}
+              className={cn(
+                "flex items-center gap-2 px-2 py-1 text-[10px] rounded",
+                freezeOtherTabsList.length === 0
+                  ? "text-gx-muted cursor-not-allowed"
+                  : "hover:bg-gx-cyan/20 hover:text-gx-cyan"
+              )}
+            >
+              <Snowflake size={10} /> FREEZE OTHER TABS{freezeOtherTabsList.length > 0 ? ` (${freezeOtherTabsList.length})` : ''}
+            </button>
+            <button
+              onClick={handleCloseOtherTabs}
+              disabled={closeOtherTabsList.length === 0}
+              className={cn(
+                "flex items-center gap-2 px-2 py-1 text-[10px] rounded",
+                closeOtherTabsList.length === 0
+                  ? "text-gx-muted cursor-not-allowed"
+                  : "hover:bg-gx-red/20 text-gx-red"
+              )}
+            >
+              <X size={10} /> CLOSE OTHER TABS{closeOtherTabsList.length > 0 ? ` (${closeOtherTabsList.length})` : ''}
+            </button>
           </>
         )}
         {!isVault && onNonDestructiveSave && (
@@ -387,15 +500,25 @@ export const Island: React.FC<IslandProps> = React.memo(({
         )}
       </ContextMenu>
 
+      <ConfirmCloseDialog
+        open={pendingCloseTabs !== null}
+        count={pendingCloseTabs?.length ?? 0}
+        onCancel={() => setPendingCloseTabs(null)}
+        onConfirm={() => {
+          if (pendingCloseTabs) closeOtherTabsNow(pendingCloseTabs);
+          setPendingCloseTabs(null);
+        }}
+      />
+
       {!island.collapsed && !isOverlay && (
         <div
           className={cn(
-            `p-2 bg-gx-gray/30 border-x-2 border-b-2 border-transparent shadow-inner min-h-[${VIRTUAL_ROW_ESTIMATE_SIZE}px]`,
+            `bg-gx-gray/30 border-x-2 border-b-2 border-transparent shadow-inner min-h-[${VIRTUAL_ROW_ESTIMATE_SIZE}px]`,
             getBottomBorderRadiusClass(appearanceSettings.borderRadius)
           )}
-          style={{ borderColor: `${borderColor}33`, borderBottomColor: borderColor }}
+          style={{ borderColor: `${borderColor}33`, borderBottomColor: borderColor, paddingLeft: groupTabPaddingX, paddingRight: groupTabPaddingX, paddingTop: groupTabPaddingTop, paddingBottom: groupTabPaddingBottom, borderLeftWidth: groupBorderWidth, borderRightWidth: groupBorderWidth, borderBottomWidth: groupBorderWidth }}
         >
-          <div className="space-y-1 relative">
+          <div className="flex flex-col relative" style={{ gap: groupTabGap }}>
             <SortableContext items={(island.tabs || []).map(t => t.id)} strategy={verticalListSortingStrategy}>
               {(island.tabs || []).map((tab) => (
                 <TabCard
@@ -418,12 +541,12 @@ export const Island: React.FC<IslandProps> = React.memo(({
       {isOverlay && !island.collapsed && (
         <div
           className={cn(
-            "p-2 bg-gx-gray/30 border-x-2 border-b-2 border-transparent",
+            "bg-gx-gray/30 border-x-2 border-b-2 border-transparent",
             getBottomBorderRadiusClass(appearanceSettings.borderRadius)
           )}
-          style={{ borderColor: `${borderColor}33` }}
+          style={{ borderColor: `${borderColor}33`, paddingLeft: groupTabPaddingX, paddingRight: groupTabPaddingX, paddingTop: groupTabPaddingTop, paddingBottom: groupTabPaddingBottom, borderLeftWidth: groupBorderWidth, borderRightWidth: groupBorderWidth, borderBottomWidth: groupBorderWidth }}
         >
-          <div className="space-y-1">
+          <div className="flex flex-col" style={{ gap: groupTabGap }}>
             {(island.tabs || []).map((tab) => (
               <TabCard
                 key={tab.id}

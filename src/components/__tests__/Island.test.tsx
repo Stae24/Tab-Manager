@@ -36,6 +36,16 @@ const mockStore = {
     vaultIndicatorStyle: 'off' as VaultIndicatorStyle,
     vaultIndicatorColor: '#00d4ff',
     vaultIndicatorBorderWidth: 2,
+    groupTabPaddingX: undefined as number | undefined,
+    groupTabPaddingTop: undefined as number | undefined,
+    groupTabPaddingBottom: undefined as number | undefined,
+    groupTabGap: undefined as number | undefined,
+    groupHeaderPaddingTop: undefined as number | undefined,
+    groupHeaderPaddingBottom: undefined as number | undefined,
+    groupHeaderPaddingLeft: undefined as number | undefined,
+    groupHeaderPaddingRight: undefined as number | undefined,
+    groupHeaderGap: undefined as number | undefined,
+    groupBorderWidth: undefined as number | undefined,
   },
   islands: [] as LiveItem[],
   vault: [] as VaultItem[],
@@ -57,6 +67,7 @@ vi.mock('../../utils/chromeApi', () => ({
   updateTabGroupCollapse: vi.fn(),
   discardTabs: vi.fn(),
   duplicateIsland: vi.fn(),
+  closeTabs: vi.fn(),
 }));
 
 vi.mock('../TabCard', () => ({
@@ -99,6 +110,17 @@ describe('Island', () => {
     mockStore.appearanceSettings.vaultIndicatorStyle = 'off';
     mockStore.appearanceSettings.vaultIndicatorColor = '#00d4ff';
     mockStore.appearanceSettings.vaultIndicatorBorderWidth = 2;
+    mockStore.appearanceSettings.groupTabPaddingX = undefined;
+    mockStore.appearanceSettings.groupTabPaddingTop = undefined;
+    mockStore.appearanceSettings.groupTabPaddingBottom = undefined;
+    mockStore.appearanceSettings.groupTabGap = undefined;
+    mockStore.appearanceSettings.groupHeaderPaddingTop = undefined;
+    mockStore.appearanceSettings.groupHeaderPaddingBottom = undefined;
+    mockStore.appearanceSettings.groupHeaderPaddingLeft = undefined;
+    mockStore.appearanceSettings.groupHeaderPaddingRight = undefined;
+    mockStore.appearanceSettings.groupHeaderGap = undefined;
+    mockStore.appearanceSettings.groupBorderWidth = undefined;
+    mockStore.appearanceSettings.compactGroupHeaders = false;
     mockStore.islands = [];
     mockStore.vault = [];
     const module = await import('../Island');
@@ -527,6 +549,73 @@ describe('Island', () => {
   });
 
   describe('Styling', () => {
+    it('applies default horizontal and vertical padding to expanded group tabs container', () => {
+      render(<Island island={defaultIsland} />);
+
+      const expandedContainer = screen.getByTestId('tabcard-live-tab-1').parentElement?.parentElement as HTMLElement;
+      expect(expandedContainer.className).not.toContain('p-2');
+      expect(expandedContainer.style.paddingLeft).toBe('8px');
+      expect(expandedContainer.style.paddingRight).toBe('8px');
+      expect(expandedContainer.style.paddingTop).toBe('8px');
+      expect(expandedContainer.style.paddingBottom).toBe('8px');
+    });
+
+    it('uses custom group tab padding on normal and overlay containers', () => {
+      mockStore.appearanceSettings.groupTabPaddingX = 16;
+      mockStore.appearanceSettings.groupTabPaddingTop = 12;
+      mockStore.appearanceSettings.groupTabPaddingBottom = 4;
+
+      const { rerender } = render(<Island island={defaultIsland} />);
+      const normalContainer = screen.getByTestId('tabcard-live-tab-1').parentElement?.parentElement as HTMLElement;
+      expect(normalContainer.style.paddingLeft).toBe('16px');
+      expect(normalContainer.style.paddingRight).toBe('16px');
+      expect(normalContainer.style.paddingTop).toBe('12px');
+      expect(normalContainer.style.paddingBottom).toBe('4px');
+
+      rerender(<Island island={defaultIsland} isOverlay={true} />);
+      const overlayContainer = screen.getByTestId('tabcard-live-tab-1').parentElement?.parentElement as HTMLElement;
+      expect(overlayContainer.style.paddingLeft).toBe('16px');
+      expect(overlayContainer.style.paddingRight).toBe('16px');
+      expect(overlayContainer.style.paddingTop).toBe('12px');
+      expect(overlayContainer.style.paddingBottom).toBe('4px');
+    });
+
+    it('applies custom group tab gap, header padding, header gap, and border width', () => {
+      mockStore.appearanceSettings.groupTabGap = 10;
+      mockStore.appearanceSettings.groupHeaderPaddingTop = 5;
+      mockStore.appearanceSettings.groupHeaderPaddingBottom = 6;
+      mockStore.appearanceSettings.groupHeaderPaddingLeft = 14;
+      mockStore.appearanceSettings.groupHeaderPaddingRight = 15;
+      mockStore.appearanceSettings.groupHeaderGap = 9;
+      mockStore.appearanceSettings.groupBorderWidth = 3;
+
+      const { container } = render(<Island island={defaultIsland} />);
+      const header = container.firstChild?.firstChild as HTMLElement;
+      const tabList = screen.getByTestId('tabcard-live-tab-1').parentElement as HTMLElement;
+      const tabsContainer = tabList.parentElement as HTMLElement;
+
+      expect(header.style.gap).toBe('9px');
+      expect(header.style.paddingTop).toBe('5px');
+      expect(header.style.paddingBottom).toBe('6px');
+      expect(header.style.paddingLeft).toBe('14px');
+      expect(header.style.paddingRight).toBe('15px');
+      expect(header.style.borderTopWidth).toBe('3px');
+      expect(tabsContainer.style.borderLeftWidth).toBe('3px');
+      expect(tabList.style.gap).toBe('10px');
+    });
+
+    it('falls back to compact defaults when compactGroupHeaders is true and header padding is not set', () => {
+      mockStore.appearanceSettings.compactGroupHeaders = true;
+
+      const { container } = render(<Island island={defaultIsland} />);
+      const header = container.firstChild?.firstChild as HTMLElement;
+
+      expect(header.style.paddingTop).toBe('4px');
+      expect(header.style.paddingBottom).toBe('4px');
+      expect(header.style.paddingLeft).toBe('8px');
+      expect(header.style.paddingRight).toBe('8px');
+    });
+
     it('applies overlay styles when isOverlay=true', () => {
       render(<Island island={defaultIsland} isOverlay={true} />);
     });
