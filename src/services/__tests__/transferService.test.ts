@@ -133,6 +133,12 @@ describe('transferService', () => {
     expect(tabServiceMock.createIsland).toHaveBeenCalledWith([102], 'Docs', 'blue', 12);
     expect(tabServiceMock.updateTabGroupCollapse).toHaveBeenCalledWith(55, true);
     expect(tabServiceMock.discardTabWhenReady).toHaveBeenCalledWith(102);
+    expect(tabServiceMock.createIsland.mock.invocationCallOrder[0]).toBeLessThan(
+      tabServiceMock.discardTabWhenReady.mock.invocationCallOrder[0]
+    );
+    expect(tabServiceMock.updateTabGroupCollapse.mock.invocationCallOrder[0]).toBeLessThan(
+      tabServiceMock.discardTabWhenReady.mock.invocationCallOrder[0]
+    );
   });
 
   it('seeds a new window with the first tab instead of opening it twice', async () => {

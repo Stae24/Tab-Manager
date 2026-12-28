@@ -533,16 +533,25 @@ describe('useVaultSlice', () => {
       vi.mocked(tabService.getCurrentWindowTabs).mockResolvedValue([]);
       vi.mocked(tabService.getCurrentWindowGroups).mockResolvedValue([]);
       vi.mocked(tabService.createTab).mockResolvedValue({ id: 1 } as chrome.tabs.Tab);
+      let resolveCreateIsland!: (value: number) => void;
+      const createIslandPromise = new Promise<number>((resolve) => {
+        resolveCreateIsland = resolve;
+      });
       vi.mocked(tabService.createIsland).mockImplementation(async () => {
         order.push('createIsland');
-        return 1;
+        return createIslandPromise;
       });
       vi.mocked(tabService.discardTabWhenReady).mockImplementation(async () => {
         order.push('discardTabWhenReady');
         return true;
       });
 
-      await store.getState().restoreFromVault('vault-group-1');
+      const restorePromise = store.getState().restoreFromVault('vault-group-1');
+      await vi.waitFor(() => expect(tabService.createIsland).toHaveBeenCalled());
+
+      expect(tabService.discardTabWhenReady).not.toHaveBeenCalled();
+      resolveCreateIsland(1);
+      await restorePromise;
 
       expect(tabService.discardTabWhenReady).toHaveBeenCalledWith(1);
       expect(order).toEqual(['createIsland', 'discardTabWhenReady']);

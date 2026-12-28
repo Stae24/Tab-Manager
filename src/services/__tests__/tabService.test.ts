@@ -508,6 +508,30 @@ describe('tabService', () => {
       expect(mockTabsOnUpdated.removeListener).toHaveBeenCalled();
     });
 
+    it('waits for a pending URL to commit before discarding', async () => {
+      mockTabsGet.mockResolvedValue({
+        id: 1,
+        url: 'https://old.test',
+        pendingUrl: 'https://new.test',
+      });
+      mockTabsDiscard.mockResolvedValue({ id: 1 });
+
+      const promise = tabService.discardTabWhenReady(1);
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(mockTabsDiscard).not.toHaveBeenCalled();
+      const listener = mockTabsOnUpdated.addListener.mock.calls[0]?.[0] as (
+        tabId: number,
+        changeInfo: chrome.tabs.OnUpdatedInfo,
+        tab: chrome.tabs.Tab
+      ) => void;
+      listener(1, { url: 'https://new.test' }, { id: 1, url: 'https://new.test' } as chrome.tabs.Tab);
+
+      expect(await promise).toBe(true);
+      expect(mockTabsDiscard).toHaveBeenCalledWith(1);
+    });
+
     it('leaves the tab loaded when the URL does not commit before timeout', async () => {
       vi.useFakeTimers();
       try {
