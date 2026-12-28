@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Tab, Island, VaultItem, VaultTab, AppearanceSettings, VaultQuotaInfo, VaultStorageResult } from '../../../types/index';
+import type { TransferItem } from '../../../utils/transferFormat';
 
 vi.mock('../../../services/vaultService', () => ({
   vaultService: {
@@ -1093,6 +1094,256 @@ describe('useVaultSlice', () => {
       const result = await store.getState().setVaultSyncEnabled(true);
 
       expect(result.success).toBe(false);
+    });
+  });
+
+  describe('importToVault', () => {
+    const importItems: TransferItem[] = [
+      { title: 'Loose Tab', url: 'https://new.test' },
+      {
+        title: 'Imported Group',
+        color: 'blue',
+        collapsed: true,
+        tabs: [
+          { title: 'A', url: 'https://a.test', pinned: true },
+          { title: 'B', url: 'https://b.test', discarded: true },
+        ],
+      },
+    ];
+
+    it('imports loose tabs and groups into the vault', async () => {
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota());
+      vi.mocked(vaultService.saveVault).mockResolvedValue({ success: true });
+
+      const result = await store.getState().importToVault(importItems, { skipExisting: false });
+
+      expect(result).toEqual({ success: true, addedGroups: 1, addedTabs: 3, skippedDuplicates: 0 });
+      const vault = store.getState().vault;
+      expect(vault).toHaveLength(2);
+      expect(vault[0]).toMatchObject({ title: 'Loose Tab', url: 'https://new.test' });
+      const group = vault[1] as Extract<VaultItem, { tabs: unknown[] }>;
+      expect(group).toMatchObject({ title: 'Imported Group', color: 'blue', collapsed: true });
+      expect(group.tabs.map((tab) => tab.url)).toEqual(['https://a.test', 'https://b.test']);
+      expect(vaultService.saveVault).toHaveBeenCalled();
+    });
+
+    it('skips existing URLs including duplicates within the import', async () => {
+      const existing = createMockVaultTab({ id: 'vault-existing', url: 'https://example.com/page' });
+      store = createTestStore({ vault: [existing] });
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota());
+      vi.mocked(vaultService.saveVault).mockResolvedValue({ success: true });
+
+      const result = await store.getState().importToVault([
+        { title: 'Duplicate', url: 'https://www.example.com/page?utm_source=x' },
+        {
+          title: 'Group',
+          color: 'red',
+          tabs: [
+            { title: 'Dup', url: 'https://example.com/page' },
+            { title: 'Fresh', url: 'https://fresh.test' },
+          ],
+        },
+      ], { skipExisting: true });
+
+      expect(result).toEqual({ success: true, addedGroups: 1, addedTabs: 1, skippedDuplicates: 2 });
+      const importedGroup = store.getState().vault[1] as Extract<VaultItem, { tabs: VaultTab[] }>;
+      expect(importedGroup.tabs).toHaveLength(1);
+      expect(importedGroup.tabs[0].url).toBe('https://fresh.test');
+    });
+
+    it('returns success without persisting when every tab is skipped', async () => {
+      const existing = createMockVaultTab({ url: 'https://example.com/page' });
+      store = createTestStore({ vault: [existing] });
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota());
+
+      const result = await store.getState().importToVault([
+        { title: 'Duplicate', url: 'https://example.com/page' },
+        {
+          title: 'All duplicate group',
+          color: 'blue',
+          tabs: [{ title: 'Dup', url: 'https://example.com/page' }],
+        },
+      ], { skipExisting: true });
+
+      expect(result).toEqual({ success: true, addedGroups: 0, addedTabs: 0, skippedDuplicates: 2 });
+      expect(vaultService.saveVault).not.toHaveBeenCalled();
+    });
+
+    it('returns QUOTA_EXCEEDED when quota is exhausted and sync is off', async () => {
+      store = createTestStore({
+        effectiveSyncEnabled: true,
+        appearanceSettings: { ...defaultAppearanceSettings, vaultSyncEnabled: false },
+      });
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota({ total: 100, available: 0, percentage: 1 }));
+
+      const result = await store.getState().importToVault(importItems);
+
+      expect(result).toMatchObject({ success: false, error: 'QUOTA_EXCEEDED', addedTabs: 0 });
+      expect(vaultService.saveVault).not.toHaveBeenCalled();
+    });
+
+    it('auto-switches to local storage when quota is exhausted with sync on', async () => {
+      vi.mocked(quotaService.getVaultQuota)
+        .mockResolvedValueOnce(createMockQuota({ total: 100, available: 0, percentage: 1 }))
+        .mockResolvedValue(createMockQuota());
+      vi.mocked(vaultService.disableVaultSync).mockResolvedValue({ success: true });
+      vi.mocked(vaultService.saveVault).mockResolvedValue({ success: true });
+
+      const result = await store.getState().importToVault(importItems);
+
+      expect(result.success).toBe(true);
+      expect(store.getState().effectiveSyncEnabled).toBe(false);
+      expect(store.getState().appearanceSettings.vaultSyncEnabled).toBe(false);
+      expect(vaultService.disableVaultSync).toHaveBeenCalled();
+    });
+
+    it('returns an error when disabling sync fails after quota exhaustion', async () => {
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota({ total: 100, available: 0, percentage: 1 }));
+      vi.mocked(vaultService.disableVaultSync).mockResolvedValue({ success: false, error: 'SYNC_FAILED' });
+
+      const result = await store.getState().importToVault(importItems);
+
+      expect(result).toMatchObject({ success: false, error: 'SYNC_FAILED' });
+      expect(vaultService.saveVault).not.toHaveBeenCalled();
+    });
+
+    it('rolls back and returns error when persistence fails', async () => {
+      const existing = createMockVaultItem({ id: 'vault-existing' });
+      store = createTestStore({ vault: [existing] });
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota());
+      vi.mocked(vaultService.saveVault).mockResolvedValue({ success: false, error: 'SYNC_FAILED' });
+
+      const result = await store.getState().importToVault(importItems);
+
+      expect(result).toMatchObject({ success: false, error: 'SYNC_FAILED', addedTabs: 0 });
+      expect(store.getState().vault).toEqual([existing]);
+    });
+  });
+
+  describe('deleteEmptyVaultGroups', () => {
+    it('removes empty groups and keeps non-empty groups and loose tabs', async () => {
+      const emptyGroup = { id: 'vault-group-empty-1', title: 'Empty', color: 'blue', collapsed: false, tabs: [], savedAt: 1, originalId: 1 };
+      const fullGroup = { id: 'vault-group-full-1', title: 'Full', color: 'green', collapsed: false, tabs: [createMockVaultTab({ id: 'vault-tab-in-group' })], savedAt: 1, originalId: 2 };
+      const loose = createMockVaultTab({ id: 'vault-loose' });
+      store = createTestStore({ vault: [emptyGroup, fullGroup, loose] as VaultItem[] });
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota());
+      vi.mocked(vaultService.saveVault).mockResolvedValue({ success: true });
+
+      await store.getState().deleteEmptyVaultGroups();
+
+      expect(store.getState().vault.map((item) => item.id)).toEqual(['vault-group-full-1', 'vault-loose']);
+      expect(vaultService.saveVault).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing when there are no empty groups', async () => {
+      const loose = createMockVaultTab({ id: 'vault-loose' });
+      store = createTestStore({ vault: [loose] });
+
+      await store.getState().deleteEmptyVaultGroups();
+
+      expect(vaultService.saveVault).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('removeFromVault nested tabs', () => {
+    it('removes a tab from inside a vault group', async () => {
+      const tabA = createMockVaultTab({ id: 'vault-tab-a' });
+      const tabB = createMockVaultTab({ id: 'vault-tab-b' });
+      const group = { id: 'vault-group-1', title: 'Group', color: 'blue', collapsed: false, tabs: [tabA, tabB], savedAt: 1, originalId: 1 };
+      store = createTestStore({ vault: [group] as VaultItem[] });
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota());
+      vi.mocked(vaultService.saveVault).mockResolvedValue({ success: true });
+
+      await store.getState().removeFromVault('vault-tab-a');
+
+      const updated = store.getState().vault[0] as Extract<VaultItem, { tabs: VaultTab[] }>;
+      expect(updated.tabs.map((tab) => tab.id)).toEqual(['vault-tab-b']);
+    });
+  });
+
+  describe('unsaveVaultTabsByUrl edge cases', () => {
+    it('ignores invalid URLs and vaults without matches', async () => {
+      store = createTestStore({ vault: [createMockVaultTab({ id: 'vault-keep', url: 'https://keep.test' })] });
+      vi.mocked(vaultService.loadVault).mockResolvedValue({
+        vault: [createMockVaultTab({ id: 'vault-keep', url: 'https://keep.test' })],
+        timestamp: 0,
+      });
+
+      await store.getState().unsaveVaultTabsByUrl('');
+      await store.getState().unsaveVaultTabsByUrl('https://missing.test');
+
+      expect(vaultService.saveVault).not.toHaveBeenCalled();
+    });
+
+    it('removes matching tabs from groups', async () => {
+      const matching = createMockVaultTab({ id: 'vault-tab-match', url: 'https://example.com/page' });
+      const keep = createMockVaultTab({ id: 'vault-tab-keep', url: 'https://other.test' });
+      const group = { id: 'vault-group-1', title: 'Group', color: 'blue', collapsed: false, tabs: [matching, keep], savedAt: 1, originalId: 1 };
+      store = createTestStore({ vault: [group] as VaultItem[] });
+      vi.mocked(vaultService.loadVault).mockResolvedValue({ vault: [group] as VaultItem[], timestamp: 0 });
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota());
+      vi.mocked(vaultService.saveVault).mockResolvedValue({ success: true });
+
+      await store.getState().unsaveVaultTabsByUrl('https://www.example.com/page?utm_medium=test');
+
+      const updated = store.getState().vault[0] as Extract<VaultItem, { tabs: VaultTab[] }>;
+      expect(updated.tabs.map((tab) => tab.id)).toEqual(['vault-tab-keep']);
+    });
+  });
+
+  describe('toggleVaultTabHint and clearVaultFrozenState', () => {
+    it('toggles hints on loose and nested vault tabs', async () => {
+      const loose = createMockVaultTab({ id: 'vault-loose' });
+      const nested = createMockVaultTab({ id: 'vault-nested' });
+      const group = { id: 'vault-group-1', title: 'Group', color: 'blue', collapsed: false, tabs: [nested], savedAt: 1, originalId: 1 };
+      store = createTestStore({ vault: [loose, group] as VaultItem[] });
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota());
+      vi.mocked(vaultService.saveVault).mockResolvedValue({ success: true });
+
+      await store.getState().toggleVaultTabHint('vault-loose', 'wasPinned');
+      await store.getState().toggleVaultTabHint('vault-nested', 'wasMuted');
+
+      expect((store.getState().vault[0] as VaultTab).wasPinned).toBe(true);
+      const updatedGroup = store.getState().vault[1] as Extract<VaultItem, { tabs: VaultTab[] }>;
+      expect(updatedGroup.tabs[0].wasMuted).toBe(true);
+    });
+
+    it('skips frozen hint changes when restoreFrozenState is off', async () => {
+      store = createTestStore({
+        vault: [createMockVaultTab({ id: 'vault-loose' })],
+        appearanceSettings: { ...defaultAppearanceSettings, restoreFrozenState: false },
+      });
+
+      await store.getState().toggleVaultTabHint('vault-loose', 'wasFrozen');
+
+      expect(vaultService.saveVault).not.toHaveBeenCalled();
+    });
+
+    it('clears wasFrozen hints from both loose and grouped tabs', async () => {
+      const loose = createMockVaultTab({ id: 'vault-loose', wasFrozen: true, wasPinned: true });
+      const nested = createMockVaultTab({ id: 'vault-nested', wasFrozen: true });
+      const group = { id: 'vault-group-1', title: 'Group', color: 'blue', collapsed: false, tabs: [nested], savedAt: 1, originalId: 1 };
+      const untouchedGroup = { id: 'vault-group-2', title: 'Plain', color: 'red', collapsed: false, tabs: [createMockVaultTab({ id: 'vault-plain' })], savedAt: 1, originalId: 2 };
+      store = createTestStore({ vault: [loose, group, untouchedGroup] as VaultItem[] });
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota());
+      vi.mocked(vaultService.saveVault).mockResolvedValue({ success: true });
+
+      await store.getState().clearVaultFrozenState();
+
+      const updatedLoose = store.getState().vault[0] as VaultTab;
+      const updatedGroup = store.getState().vault[1] as Extract<VaultItem, { tabs: VaultTab[] }>;
+      expect(updatedLoose.wasFrozen).toBeUndefined();
+      expect(updatedLoose.wasPinned).toBe(true);
+      expect(updatedGroup.tabs[0].wasFrozen).toBeUndefined();
+      expect(vaultService.saveVault).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing when no tab has frozen state', async () => {
+      store = createTestStore({ vault: [createMockVaultTab({ id: 'vault-loose' })] });
+
+      await store.getState().clearVaultFrozenState();
+
+      expect(vaultService.saveVault).not.toHaveBeenCalled();
     });
   });
 });

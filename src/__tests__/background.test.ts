@@ -46,6 +46,7 @@ const chromeMock = {
   windows: {
     update: vi.fn().mockResolvedValue({ focused: true }),
     getCurrent: vi.fn().mockResolvedValue({ id: 1 }),
+    onRemoved: { addListener: vi.fn(), removeListener: vi.fn() },
   },
   tabGroups: {
     onCreated: { addListener: vi.fn() },
@@ -61,6 +62,10 @@ const chromeMock = {
     session: {
       get: vi.fn().mockResolvedValue({}),
       set: vi.fn().mockResolvedValue(undefined),
+    },
+    onChanged: {
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
     },
   },
   sidePanel: {
@@ -727,6 +732,93 @@ describe('background - Edge Cases', () => {
         expect(() => groupCreatedHandler({ id: i, title: `Group ${i}` })).not.toThrow();
       }
     });
+  });
+});
+
+describe('background - command and context menu wiring', () => {
+  const setupBackground = async () => {
+    vi.clearAllMocks();
+    vi.resetModules();
+    await import('../background');
+    const { sidebarService } = await import('../services/sidebarService');
+    const { messageListener } = await import('../background');
+    const commandHandler = (chrome.commands.onCommand.addListener as unknown as MockFn).mock.calls[0]?.[0] as (command: string) => Promise<void>;
+    const menuClickHandler = (chrome.contextMenus.onClicked.addListener as unknown as MockFn).mock.calls[0]?.[0] as (info: chrome.contextMenus.OnClickData, tab?: chrome.tabs.Tab) => Promise<void>;
+    return { sidebarService, messageListener, commandHandler, menuClickHandler };
+  };
+
+  it('opens the manager page for the toggle-island-manager command', async () => {
+    const { sidebarService, commandHandler } = await setupBackground();
+    const openSpy = vi.spyOn(sidebarService, 'openManagerPage').mockResolvedValue(undefined);
+
+    await commandHandler('toggle-island-manager');
+    expect(openSpy).toHaveBeenCalledTimes(1);
+
+    openSpy.mockClear();
+    await commandHandler('some-other-command');
+    expect(openSpy).not.toHaveBeenCalled();
+    openSpy.mockRestore();
+  });
+
+  it('forwards context menu clicks to the sidebar service', async () => {
+    const { sidebarService, menuClickHandler } = await setupBackground();
+    const clickSpy = vi.spyOn(sidebarService, 'handleContextMenuClick').mockResolvedValue(undefined);
+    const info = { menuItemId: 'toggle-sidebar' } as chrome.contextMenus.OnClickData;
+    const tab = { id: 1, windowId: 2 } as chrome.tabs.Tab;
+
+    await menuClickHandler(info, tab);
+
+    expect(clickSpy).toHaveBeenCalledWith(info, tab);
+    clickSpy.mockRestore();
+  });
+
+  it('merges and saves SIDEBAR_SETTINGS_UPDATE messages', async () => {
+    const { messageListener } = await setupBackground();
+    const sendResponse = vi.fn();
+    (chrome.storage.sync.get as any).mockResolvedValue({
+      appearanceSettings: { toolbarClickAction: 'toggle-sidebar', contextMenuSaveLink: true },
+    });
+    (chrome.storage.sync.set as any).mockResolvedValue(undefined);
+
+    const result = messageListener(
+      { type: 'SIDEBAR_SETTINGS_UPDATE', settings: { toolbarClickAction: 'open-manager-page' } },
+      {} as chrome.runtime.MessageSender,
+      sendResponse
+    );
+
+    expect(result).toBe(true);
+    await vi.waitFor(() => expect(sendResponse).toHaveBeenCalledWith({ success: true }));
+    expect(chrome.storage.sync.set).toHaveBeenCalledWith({
+      appearanceSettings: expect.objectContaining({ toolbarClickAction: 'open-manager-page' }),
+    });
+  });
+
+  it('reports failures for SIDEBAR_SETTINGS_UPDATE', async () => {
+    const { messageListener } = await setupBackground();
+    const sendResponse = vi.fn();
+    (chrome.storage.sync.get as any).mockRejectedValue(new Error('storage failed'));
+
+    messageListener(
+      { type: 'SIDEBAR_SETTINGS_UPDATE', settings: { toolbarClickAction: 'open-manager-page' } },
+      {} as chrome.runtime.MessageSender,
+      sendResponse
+    );
+
+    await vi.waitFor(() => expect(sendResponse).toHaveBeenCalledWith({ success: false }));
+  });
+
+  it('ignores SIDEBAR_SETTINGS_UPDATE without settings', async () => {
+    const { messageListener } = await setupBackground();
+    const sendResponse = vi.fn();
+
+    const result = messageListener(
+      { type: 'SIDEBAR_SETTINGS_UPDATE' },
+      {} as chrome.runtime.MessageSender,
+      sendResponse
+    );
+
+    expect(result).toBe(false);
+    expect(sendResponse).not.toHaveBeenCalled();
   });
 });
 

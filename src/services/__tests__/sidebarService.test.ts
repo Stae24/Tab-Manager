@@ -328,6 +328,151 @@ describe('sidebarService', () => {
         });
     });
 
+    describe('window listeners and initialization', () => {
+        it('removes sticky state when a window is removed', async () => {
+            await sidebarService.setupWindowListeners();
+            const listener = (chrome.windows.onRemoved.addListener as ReturnType<typeof vi.fn>).mock.calls[0][0] as (windowId: number) => Promise<void>;
+            (chrome.storage.session.get as any).mockResolvedValue({ sidebarStickyState: { 0: true, 10: true } });
+
+            await listener(10);
+
+            expect(chrome.storage.session.set).toHaveBeenCalledWith({ sidebarStickyState: { 0: true } });
+        });
+
+        it('initializes listeners and caches toolbar settings', async () => {
+            (chrome.storage.sync.get as any).mockResolvedValue({
+                appearanceSettings: { toolbarClickAction: 'open-manager-page' }
+            });
+
+            await sidebarService.initialize();
+
+            expect(chrome.windows.onRemoved.addListener).toHaveBeenCalled();
+            expect(chrome.contextMenus.removeAll).toHaveBeenCalled();
+            expect(await sidebarService.getToolbarClickAction()).toBe('open-manager-page');
+        });
+    });
+
+    describe('setupSidebarMessageListener edge cases', () => {
+        it('handles SIDEBAR_SET_WINDOW_OPEN', async () => {
+            const sendResponse = vi.fn();
+
+            const handled = setupSidebarMessageListener(
+                { type: 'SIDEBAR_SET_WINDOW_OPEN', windowId: 4 },
+                {} as any,
+                sendResponse
+            );
+
+            expect(handled).toBe(true);
+            await vi.waitFor(() => expect(sendResponse).toHaveBeenCalledWith({ success: true, isOpen: true }));
+        });
+
+        it('reports a sticky-state error when SIDEBAR_SET_WINDOW_OPEN fails', async () => {
+            const sendResponse = vi.fn();
+            const spy = vi.spyOn(sidebarService, 'setWindowStickyState').mockRejectedValue(new Error('nope'));
+
+            const handled = setupSidebarMessageListener(
+                { type: 'SIDEBAR_SET_WINDOW_OPEN', windowId: 4 },
+                {} as any,
+                sendResponse
+            );
+
+            expect(handled).toBe(true);
+            await vi.waitFor(() => expect(sendResponse).toHaveBeenCalledWith({
+                success: false,
+                isOpen: false,
+                error: 'Failed to set sticky state',
+            }));
+            spy.mockRestore();
+        });
+
+        it('handles SIDEBAR_SYNC_REQUEST', async () => {
+            const sendResponse = vi.fn();
+            (chrome.storage.session.get as any).mockResolvedValue({ sidebarStickyState: { 5: true } });
+
+            const handled = setupSidebarMessageListener(
+                { type: 'SIDEBAR_SYNC_REQUEST', windowId: 5 },
+                {} as any,
+                sendResponse
+            );
+
+            expect(handled).toBe(true);
+            await vi.waitFor(() => expect(sendResponse).toHaveBeenCalledWith({ success: true, isOpen: true }));
+        });
+
+        it('reports a sticky-state error when SIDEBAR_SYNC_REQUEST fails', async () => {
+            const sendResponse = vi.fn();
+            const spy = vi.spyOn(sidebarService, 'getWindowStickyState').mockRejectedValue(new Error('nope'));
+
+            setupSidebarMessageListener(
+                { type: 'SIDEBAR_SYNC_REQUEST', windowId: 5 },
+                {} as any,
+                sendResponse
+            );
+
+            await vi.waitFor(() => expect(sendResponse).toHaveBeenCalledWith({
+                success: false,
+                isOpen: false,
+                error: 'Failed to get sticky state',
+            }));
+            spy.mockRestore();
+        });
+
+        it('handles OPEN_MANAGER_PAGE and reports failures', async () => {
+            const sendResponse = vi.fn();
+            const openSpy = vi.spyOn(sidebarService, 'openManagerPage').mockResolvedValue(undefined);
+
+            const handled = setupSidebarMessageListener({ type: 'OPEN_MANAGER_PAGE' }, {} as any, sendResponse);
+            expect(handled).toBe(true);
+            await vi.waitFor(() => expect(sendResponse).toHaveBeenCalledWith({ success: true }));
+
+            sendResponse.mockClear();
+            openSpy.mockRejectedValue(new Error('failed'));
+            setupSidebarMessageListener({ type: 'OPEN_MANAGER_PAGE' }, {} as any, sendResponse);
+            await vi.waitFor(() => expect(sendResponse).toHaveBeenCalledWith({
+                success: false,
+                error: 'Failed to open manager page',
+            }));
+            openSpy.mockRestore();
+        });
+
+        it('uses the last focused window for SIDEBAR_GET_STICKY_STATE without windowId', async () => {
+            const sendResponse = vi.fn();
+            Object.defineProperty(chrome.windows, 'getLastFocused', {
+                configurable: true,
+                value: vi.fn().mockResolvedValue({ id: 22 }),
+            });
+            (chrome.storage.session.get as any).mockResolvedValue({ sidebarStickyState: { 22: true } });
+
+            const handled = setupSidebarMessageListener({ type: 'SIDEBAR_GET_STICKY_STATE' }, {} as any, sendResponse);
+
+            expect(handled).toBe(true);
+            await vi.waitFor(() => expect(sendResponse).toHaveBeenCalledWith({ success: true, isSticky: true }));
+        });
+
+        it('falls back to the current-window sentinel when the focused window has no id', async () => {
+            const sendResponse = vi.fn();
+            Object.defineProperty(chrome.windows, 'getLastFocused', {
+                configurable: true,
+                value: vi.fn().mockResolvedValue({}),
+            });
+            (chrome.storage.session.get as any).mockResolvedValue({ sidebarStickyState: { '-2': true } });
+
+            setupSidebarMessageListener({ type: 'SIDEBAR_GET_STICKY_STATE' }, {} as any, sendResponse);
+
+            await vi.waitFor(() => expect(sendResponse).toHaveBeenCalledWith({ success: true, isSticky: true }));
+        });
+
+        it('ignores message types without an id and unknown messages', () => {
+            const sendResponse = vi.fn();
+
+            expect(setupSidebarMessageListener({ type: 'SIDEBAR_TOGGLE_WINDOW' }, {} as any, sendResponse)).toBe(false);
+            expect(setupSidebarMessageListener({ type: 'SIDEBAR_SET_WINDOW_OPEN' }, {} as any, sendResponse)).toBe(false);
+            expect(setupSidebarMessageListener({ type: 'SIDEBAR_SYNC_REQUEST' }, {} as any, sendResponse)).toBe(false);
+            expect(setupSidebarMessageListener({ type: 'SOMETHING_ELSE' }, {} as any, sendResponse)).toBe(false);
+            expect(sendResponse).not.toHaveBeenCalled();
+        });
+    });
+
     describe('Helper Functions', () => {
         it('isManagerPage should identify extension URL', () => {
             const managerUrl = chrome.runtime.getURL('index.html');

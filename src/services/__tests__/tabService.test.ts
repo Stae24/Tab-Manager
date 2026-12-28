@@ -16,6 +16,8 @@ const mockTabGroupsMove = vi.fn();
 const mockTabGroupsUpdate = vi.fn();
 const mockWindowsGetCurrent = vi.fn();
 const mockWindowsGetLastFocused = vi.fn();
+const mockWindowsCreate = vi.fn();
+const mockWindowsRemove = vi.fn();
 
 let mockRuntimeLastError: chrome.runtime.LastError | null = null;
 
@@ -44,6 +46,8 @@ vi.stubGlobal('chrome', {
     WINDOW_ID_CURRENT: -2,
     getCurrent: mockWindowsGetCurrent,
     getLastFocused: mockWindowsGetLastFocused,
+    create: mockWindowsCreate,
+    remove: mockWindowsRemove,
   },
   runtime: {
     get lastError() { return mockRuntimeLastError; },
@@ -1037,6 +1041,85 @@ describe('tabService', () => {
 
       await expect(tabService.consolidateAndGroupTabs([10], { color: 'blue' })).resolves.toBeUndefined();
       expect(mockTabsMove).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('createWindowWithUrl', () => {
+    beforeEach(() => {
+      mockWindowsCreate.mockReset();
+      mockWindowsRemove.mockReset();
+      mockTabsQuery.mockReset();
+      mockWindowsRemove.mockResolvedValue(undefined);
+    });
+
+    it('creates a window and returns its id and first tab id', async () => {
+      mockWindowsCreate.mockResolvedValue({ id: 50, tabs: [{ id: 51 }] });
+
+      await expect(tabService.createWindowWithUrl('https://example.com')).resolves.toEqual({
+        windowId: 50,
+        tabId: 51,
+      });
+      expect(mockWindowsCreate).toHaveBeenCalledWith({
+        url: 'https://example.com',
+        focused: true,
+        type: 'normal',
+      });
+    });
+
+    it('returns null when the created window has no id', async () => {
+      mockWindowsCreate.mockResolvedValue({ tabs: [{ id: 1 }] });
+
+      await expect(tabService.createWindowWithUrl('https://example.com')).resolves.toBeNull();
+      expect(mockWindowsRemove).not.toHaveBeenCalled();
+    });
+
+    it('queries tabs when the created window has no tab id and prefers the active tab', async () => {
+      mockWindowsCreate.mockResolvedValue({ id: 50, tabs: [{ id: undefined }] });
+      mockTabsQuery.mockResolvedValue([
+        { id: 60, active: false },
+        { id: 61, active: true },
+      ]);
+
+      await expect(tabService.createWindowWithUrl('https://example.com')).resolves.toEqual({
+        windowId: 50,
+        tabId: 61,
+      });
+      expect(mockTabsQuery).toHaveBeenCalledWith({ windowId: 50 });
+    });
+
+    it('closes the window when no usable tab exists', async () => {
+      mockWindowsCreate.mockResolvedValue({ id: 50, tabs: [] });
+      mockTabsQuery.mockResolvedValue([]);
+
+      await expect(tabService.createWindowWithUrl('https://example.com')).resolves.toBeNull();
+      expect(mockWindowsRemove).toHaveBeenCalledWith(50);
+    });
+
+    it('cleans up the created window when a later step throws', async () => {
+      mockWindowsCreate.mockResolvedValue({ id: 50, tabs: [] });
+      mockTabsQuery.mockRejectedValue(new Error('query failed'));
+      mockWindowsRemove.mockResolvedValue(undefined);
+
+      await expect(tabService.createWindowWithUrl('https://example.com')).resolves.toBeNull();
+      expect(mockWindowsRemove).toHaveBeenCalledWith(50);
+    });
+
+    it('still returns null when cleanup of a failed window also throws', async () => {
+      mockWindowsCreate.mockResolvedValue({ id: 50, tabs: [] });
+      mockTabsQuery.mockRejectedValue(new Error('query failed'));
+      mockWindowsRemove.mockRejectedValue(new Error('cleanup failed'));
+
+      await expect(tabService.createWindowWithUrl('https://example.com')).resolves.toBeNull();
+    });
+  });
+
+  describe('getCurrentWindowId', () => {
+    it('returns the id when available and null on error', async () => {
+      mockWindowsGetCurrent.mockResolvedValue({ id: 12 });
+      await expect(tabService.getCurrentWindowId()).resolves.toBe(12);
+
+      mockWindowsGetCurrent.mockRejectedValue(new Error('no window'));
+      await expect(tabService.getCurrentWindowId()).resolves.toBeNull();
     });
   });
 });
