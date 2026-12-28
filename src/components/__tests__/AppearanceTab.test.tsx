@@ -1,0 +1,114 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import '@testing-library/jest-dom/vitest';
+import userEvent from '@testing-library/user-event';
+import React from 'react';
+
+import { AppearanceTab, SETTING_SECTIONS } from '../AppearanceTab';
+import { defaultAppearanceSettings } from '../../store/utils';
+
+vi.mock('../ui/CollapsibleSection', () => ({
+  CollapsibleSection: ({ id, isExpanded, children }: { id: string; isExpanded: boolean; children: React.ReactNode }) => (
+    <section data-testid={id}>{isExpanded && children}</section>
+  ),
+}));
+
+vi.mock('../ui/ColorPalette', () => ({
+  ColorPalette: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
+    <button aria-label="Mock color palette" onClick={() => onChange(value)}>Palette</button>
+  ),
+}));
+
+vi.mock('../ui/Dropdown', () => ({
+  Dropdown: ({ value, onChange, options, label }: { value: string; onChange: (value: string) => void; options: { value: string; label: string }[]; label: string }) => (
+    <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>{option.label}</option>
+      ))}
+    </select>
+  ),
+}));
+
+const allSections = new Set([
+  'color-themes',
+  'accent-color',
+  'themed-elements',
+  'animations',
+  'border-radius',
+  'icon-pack',
+  'loading-spinner',
+]);
+
+describe('AppearanceTab', () => {
+  const setAppearanceSettings = vi.fn();
+  const toggleSection = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function renderTab(expanded: Set<string> = allSections) {
+    return render(
+      <AppearanceTab
+        appearanceSettings={defaultAppearanceSettings}
+        setAppearanceSettings={setAppearanceSettings}
+        expandedSections={expanded}
+        toggleSection={toggleSection}
+      />
+    );
+  }
+
+  it('exports all appearance sections', () => {
+    expect(SETTING_SECTIONS.map((section) => section.id)).toEqual([
+      'color-themes',
+      'accent-color',
+      'themed-elements',
+      'animations',
+      'border-radius',
+      'icon-pack',
+      'loading-spinner',
+    ]);
+  });
+
+  it('hides content for collapsed sections', () => {
+    renderTab(new Set());
+    expect(screen.queryByText('Ocean')).not.toBeInTheDocument();
+  });
+
+  it('selects a theme', async () => {
+    renderTab();
+    await userEvent.click(screen.getByText('Ocean'));
+    expect(setAppearanceSettings).toHaveBeenCalledWith({ theme: 'ocean' });
+  });
+
+  it('switches accent mode to theme default', async () => {
+    renderTab();
+    await userEvent.click(screen.getByText('Theme Default'));
+    expect(setAppearanceSettings).toHaveBeenCalledWith({
+      themeElements: { ...defaultAppearanceSettings.themeElements, accent: 'theme' },
+    });
+  });
+
+  it('toggles a themed element', async () => {
+    renderTab();
+    await userEvent.click(screen.getByText('Backgrounds'));
+    expect(setAppearanceSettings).toHaveBeenCalledWith({
+      themeElements: {
+        ...defaultAppearanceSettings.themeElements,
+        background: !defaultAppearanceSettings.themeElements.background,
+      },
+    });
+  });
+
+  it('changes animation style through the dropdown', async () => {
+    renderTab();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Animation Style' }), 'subtle');
+    expect(setAppearanceSettings).toHaveBeenCalledWith({ animationIntensity: 'subtle' });
+  });
+
+  it('changes corner style through the dropdown', async () => {
+    renderTab();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Corner Style' }), 'full');
+    expect(setAppearanceSettings).toHaveBeenCalledWith({ borderRadius: 'full' });
+  });
+});
