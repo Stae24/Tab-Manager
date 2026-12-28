@@ -138,4 +138,26 @@ describe('createCollisionDetection', () => {
     const passedArgs = closestCornersMock.mock.calls[0][0] as { droppableContainers: Array<{ id: string }> };
     expect(passedArgs.droppableContainers.map((c) => c.id)).toEqual(['live-group-2']);
   });
+
+  it('activates a zero-height gap when its node has data-gap-expanded="true"', () => {
+    const gapNode = document.createElement('div');
+    gapNode.setAttribute('data-gap-expanded', 'true');
+    const detect = createCollisionDetection([], () => 20);
+    const rects = new Map([
+      ['live-gap-1', rect(0, 100, 100, 100)], // zero layout height
+      ['live-group-2', rect(0, 100, 100, 200)],
+    ]);
+
+    const result = detect({
+      droppableRects: rects,
+      droppableContainers: [
+        { id: 'live-gap-1', node: { current: gapNode } },
+        { id: 'live-group-2' },
+      ],
+      pointerCoordinates: { x: 50, y: 92 },
+    } as unknown as Parameters<ReturnType<typeof createCollisionDetection>>[0]);
+
+    expect(result).toEqual([{ id: 'live-gap-1', data: { value: 0 } }]);
+    expect(closestCornersMock).not.toHaveBeenCalled();
+  });
 });

@@ -65,12 +65,14 @@ describe('DroppableGap', () => {
       expect(container.firstChild).toHaveClass('h-0');
     });
 
-    it('has expanded height when expanded=true', () => {
+    it('renders zero-height indicator without expanding layout when expanded=true', () => {
       mockState.proximityResult.expanded = true;
       mockState.proximityResult.expandedHeight = 38;
 
       const { container } = render(<DroppableGap index={0} panelType="live" />);
-      expect(container.firstChild).toHaveStyle({ height: '38px' });
+      expect(container.firstChild).toHaveClass('h-0');
+      expect(container.firstChild).toHaveAttribute('data-gap-expanded', 'true');
+      expect(container.firstChild?.firstChild).toBeInTheDocument();
     });
   });
 

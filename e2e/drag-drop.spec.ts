@@ -402,12 +402,42 @@ test.describe('Drag and drop', () => {
       return tabs.find((tab) => tab.id === src1.id)?.groupId;
     }, { timeout: 10_000 }).toBe(groupBId);
 
+    // Wait for the dashboard DOM to reflect the completed move into Group B before measuring seam coordinates
+    await expect(
+      groupHeaderForTitle(dashboard, 'E2E Gap Group B')
+        .locator('xpath=ancestor::div[@data-index][1]')
+        .getByText('E2E Gap Src 1', { exact: true })
+    ).toBeVisible({ timeout: 10_000 });
+    await dashboard.waitForTimeout(100);
+
     // 2) Drag Src 2 into the seam between Group A and Group B — should become ungrouped between them
+    //    AND total list height must never spike by an extra tab height (no double-space / "2 places at once").
     const src2Card = cardForTitle(dashboard, 'E2E Gap Src 2');
     const groupBHeader = groupHeaderForTitle(dashboard, 'E2E Gap Group B');
     const src2Box = await src2Card.boundingBox();
     const groupBBox = await groupBHeader.boundingBox();
     if (!src2Box || !groupBBox) throw new Error('Missing bounding boxes for gap drag');
+
+    const baselineListHeight = await dashboard.evaluate(() => {
+      const list = document.querySelector('#live-dropzone div.relative.shrink-0') as HTMLElement | null;
+      return list ? list.getBoundingClientRect().height : 0;
+    });
+
+    await dashboard.evaluate(() => {
+      (window as unknown as Record<string, unknown>).__maxListHeight = 0;
+      (window as unknown as Record<string, unknown>).__stopHeightSample = false;
+      const sample = () => {
+        if ((window as unknown as Record<string, unknown>).__stopHeightSample) return;
+        const list = document.querySelector('#live-dropzone div.relative.shrink-0') as HTMLElement | null;
+        if (list) {
+          const h = list.getBoundingClientRect().height;
+          const prev = (window as unknown as Record<string, unknown>).__maxListHeight as number;
+          if (h > prev) (window as unknown as Record<string, unknown>).__maxListHeight = h;
+        }
+        requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
 
     const seamX = groupBBox.x + groupBBox.width / 2;
     const seamY = groupBBox.y - 10; // middle of the 20px tabGap seam above Group B
@@ -418,6 +448,15 @@ test.describe('Drag and drop', () => {
     await dashboard.mouse.move(seamX, seamY, { steps: 14 });
     await dashboard.waitForTimeout(250);
     await dashboard.mouse.up();
+
+    const maxListHeight = await dashboard.evaluate(() => {
+      (window as unknown as Record<string, unknown>).__stopHeightSample = true;
+      return (window as unknown as Record<string, unknown>).__maxListHeight as number;
+    });
+
+    // Only the difference between tabGap (20px) and groupTabGap (4px) = 16px is allowed;
+    // an extra tab height (+40px or more) means the gap pushed items down while the tab was still in Group A.
+    expect(maxListHeight - baselineListHeight).toBeLessThanOrEqual(20);
 
     await expect.poll(async () => {
       const tabs = await getChromeTabs(serviceWorker);

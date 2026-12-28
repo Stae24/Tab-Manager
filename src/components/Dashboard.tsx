@@ -539,6 +539,36 @@ export const Dashboard: React.FC = () => {
             targetItem = dragData.tab;
             browserIndex = Math.max(0, totalTabs - 1);
           }
+        } else if (overIdStr.startsWith('live-gap-')) {
+          const gapIndex = parseInt(overIdStr.split('-')[2], 10);
+          let foundActive = false;
+          let count = 0;
+          for (const item of finalIslands) {
+            if (String(item.id) === activeIdStr) {
+              targetItem = item;
+              isMovingGroup = 'tabs' in item;
+              targetIslandId = null;
+              browserIndex = count;
+              foundActive = true;
+              break;
+            }
+            if ('tabs' in item && item.tabs) {
+              count += item.tabs.length;
+            } else {
+              count += 1;
+            }
+          }
+          if (!foundActive && !isNaN(gapIndex) && dragData?.type === 'tab') {
+            targetItem = dragData.tab;
+            isMovingGroup = false;
+            targetIslandId = null;
+            let countBeforeGap = 0;
+            for (let i = 0; i < Math.min(gapIndex, finalIslands.length); i += 1) {
+              const item = finalIslands[i];
+              countBeforeGap += 'tabs' in item && item.tabs ? item.tabs.length : 1;
+            }
+            browserIndex = countBeforeGap;
+          }
         } else {
           // Find the drop target (overId) position, not the source position
           for (const item of finalIslands) {
