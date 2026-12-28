@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Cloud, HardDrive, Link, Volume2, Snowflake, Menu } from 'lucide-react';
 import { CollapsibleSection } from './ui/CollapsibleSection';
@@ -209,14 +209,54 @@ interface ConfirmDisableFrozenDialogProps {
 }
 
 const ConfirmDisableFrozenDialog: React.FC<ConfirmDisableFrozenDialogProps> = ({ open, onConfirm, onCancel }) => {
+    const dialogRef = useRef<HTMLDivElement>(null);
+    const cancelRef = useRef<HTMLButtonElement>(null);
+    const onCancelRef = useRef(onCancel);
+
+    useEffect(() => {
+        onCancelRef.current = onCancel;
+    }, [onCancel]);
+
     useEffect(() => {
         if (!open) return;
+        const previouslyFocused = document.activeElement as HTMLElement | null;
+        cancelRef.current?.focus();
         const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') onCancel();
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                onCancelRef.current();
+                return;
+            }
+            if (event.key !== 'Tab') return;
+            const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
+                'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+            );
+            const elements = focusable ? Array.from(focusable) : [];
+            if (elements.length === 0) {
+                event.preventDefault();
+                return;
+            }
+            const first = elements[0];
+            const last = elements[elements.length - 1];
+            const activeInside = dialogRef.current?.contains(document.activeElement) ?? false;
+            if (event.shiftKey) {
+                if (!activeInside || document.activeElement === first) {
+                    event.preventDefault();
+                    last.focus();
+                }
+            } else if (!activeInside || document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
+            }
         };
         document.addEventListener('keydown', handleKeyDown);
-        return () => document.removeEventListener('keydown', handleKeyDown);
-    }, [open, onCancel]);
+        return () => {
+            document.removeEventListener('keydown', handleKeyDown);
+            if (previouslyFocused && previouslyFocused.isConnected) {
+                previouslyFocused.focus();
+            }
+        };
+    }, [open]);
 
     if (!open) return null;
 
@@ -228,6 +268,7 @@ const ConfirmDisableFrozenDialog: React.FC<ConfirmDisableFrozenDialogProps> = ({
             }}
         >
             <div
+                ref={dialogRef}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="confirm-disable-frozen-title"
@@ -246,6 +287,7 @@ const ConfirmDisableFrozenDialog: React.FC<ConfirmDisableFrozenDialogProps> = ({
                 </div>
                 <div className="mt-4 flex justify-end gap-2">
                     <button
+                        ref={cancelRef}
                         type="button"
                         onClick={onCancel}
                         className="rounded border border-gx-border px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-gx-muted transition-colors hover:bg-gx-hover hover:text-gx-text"
