@@ -23,14 +23,14 @@ Fixtures live in `e2e/fixtures/extension.ts`; helpers in `e2e/helpers.ts`.
 
 ## Rules for stable tests
 
-- Scope locators when text or button titles can appear in multiple panels; use `exact: true` for generic role names.
-- Text can include adjacent counts or descriptions; use substring/regex matching where needed rather than exact text.
-- Collapsed sections must be opened before interacting. Settings panels may only close via backdrop/close button.
-- Search input is debounced: wait for a non-zero result/execute count before running commands.
-- Commands may skip active tabs or depend on tab/window focus; assert real Chrome state, not just UI.
-- Transfer imports accept only applicable URLs (not `data:`); skip-existing can leave the submit button disabled if nothing new remains.
-- Use Playwright download events for exports; filenames vary by selected source.
-- For persisted settings/preferences, assert stored state via the service worker instead of DOM classes.
+- Scope locators when the same title/text appears in both panels (e.g. duplicate/delete buttons); use `exact: true` for generic role names since cards can also match names like `FREEZE`.
+- Group titles render next to the tab count (`Island2`), and labels often include descriptions; prefer substring/regex over exact text.
+- Select transfer destination radios by `input[name="transfer-import-destination"][value="..."]`, not label text.
+- Collapsed settings sections must be opened before interacting; open the panel via `button:has(svg.lucide-settings)` (no accessible name) and close via backdrop/close button (no Escape handler).
+- Search is debounced: before `/delete`, `/freeze`, `/save`, wait for `Execute on N tabs` with `N > 0`; `/freeze` skips the active tab, so keep the target inactive.
+- Transfer imports reject unsafe schemes like `data:` — use `https://...`; filenames are `live-…`, `vault-…`, or `all-…` depending on source, and Playwright download events are required.
+- Skip-existing import disables `Add to vault` if every imported tab is already in the vault; keep at least one new tab in that scenario.
+- For persisted settings/preferences, assert synced storage via the service worker instead of DOM classes.
 - Never run Playwright commands concurrently — parallel runs share `test-results/` artifacts and produce false failures.
 
 ## Debugging
