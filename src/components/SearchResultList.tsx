@@ -2,8 +2,7 @@ import React from 'react';
 import { Loader2, Search } from 'lucide-react';
 import { Virtualizer } from '@tanstack/react-virtual';
 import { TabCard } from './TabCard';
-import { TAB_GAP_DEFAULT } from '../constants';
-import { useStore } from '../store/useStore';
+import { VIRTUAL_ROW_GAP_PX } from '../constants';
 import { Tab as TabType, UniversalId } from '../types';
 
 export interface SearchResultListProps {
@@ -27,7 +26,6 @@ export const SearchResultList: React.FC<SearchResultListProps> = ({
     isCreatingIsland,
     creatingTabId,
 }) => {
-    const tabGap = useStore((s) => s.appearanceSettings.tabGap) ?? TAB_GAP_DEFAULT;
     if (isSearching) {
         return (
             <div className="flex flex-col items-center justify-center h-48 text-gray-600 opacity-40">
@@ -71,7 +69,7 @@ export const SearchResultList: React.FC<SearchResultListProps> = ({
                             left: 0,
                             width: '100%',
                             transform: `translateY(${virtualRow.start}px)`,
-                            paddingBottom: `${tabGap}px`,
+                            paddingBottom: `${VIRTUAL_ROW_GAP_PX}px`,
                         }}
                         className="search-mode-enter"
                     >

@@ -7,7 +7,7 @@ import { TabCard } from './TabCard';
 import { DroppableGap } from './DroppableGap';
 import { cn } from '../utils/cn';
 import { useStore } from '../store/useStore';
-import { DROPZONE_PADDING_DEFAULT, TAB_GAP_DEFAULT } from '../constants';
+import { VIRTUAL_ROW_GAP_PX, DROPZONE_PADDING_DEFAULT } from '../constants';
 import { Island as IslandType, Tab as TabType, LiveItem, UniversalId, DashboardRow } from '../types';
 
 interface VirtualizedLiveListProps {
@@ -56,7 +56,6 @@ export const VirtualizedLiveList: React.FC<VirtualizedLiveListProps> = ({
     showDebugOverlays,
 }) => {
     const dropzonePadding = useStore((s) => s.appearanceSettings.dropzonePadding) ?? DROPZONE_PADDING_DEFAULT;
-    const tabGap = useStore((s) => s.appearanceSettings.tabGap) ?? TAB_GAP_DEFAULT;
     const wrapperRef = useRef<HTMLDivElement>(null);
     const [bottomNode, setBottomNode] = useState<HTMLElement | null>(null);
     const [isShortContent, setIsShortContent] = useState(false);
@@ -131,7 +130,7 @@ export const VirtualizedLiveList: React.FC<VirtualizedLiveListProps> = ({
                                     left: 0,
                                     width: '100%',
                                     transform: `translateY(${virtualRow.start}px)`,
-                                    ...(row.type !== 'gap' && { paddingBottom: `${tabGap}px` }),
+                                    ...(row.type !== 'gap' && { paddingBottom: `${VIRTUAL_ROW_GAP_PX}px` }),
                                 }}
                             >
                                 {row.type === 'gap' ? (

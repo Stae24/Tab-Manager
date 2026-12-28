@@ -13,7 +13,7 @@ import { cn } from '../utils/cn';
 import { logger } from '../utils/logger';
 import { useStore } from '../store/useStore';
 import { VaultItem, Island as IslandType, Tab as TabType, UniversalId, VaultQuotaInfo, DashboardRow, CompressionTier } from '../types';
-import { TAB_GAP_DEFAULT, VIRTUAL_ROW_ESTIMATE_SIZE, VIRTUAL_ROW_OVERSCAN, PANEL_LIST_PADDING_X_DEFAULT, PANEL_HEADER_PADDING_TOP_DEFAULT, PANEL_HEADER_PADDING_BOTTOM_DEFAULT, PANEL_HEADER_PADDING_LEFT_DEFAULT, PANEL_HEADER_PADDING_RIGHT_DEFAULT, PANEL_HEADER_ICON_TITLE_GAP_DEFAULT, PANEL_HEADER_TITLE_ACTION_GAP_DEFAULT, PANEL_HEADER_ACTION_GAP_DEFAULT, PANEL_LIST_GAP_DEFAULT, PANEL_LIST_PADDING_TOP_DEFAULT, PANEL_LIST_PADDING_BOTTOM_DEFAULT, EMPTY_STATE_PADDING_DEFAULT } from '../constants';
+import { VIRTUAL_ROW_ESTIMATE_SIZE, VIRTUAL_ROW_OVERSCAN, VIRTUAL_ROW_GAP_PX, PANEL_LIST_PADDING_X_DEFAULT, PANEL_HEADER_PADDING_TOP_DEFAULT, PANEL_HEADER_PADDING_BOTTOM_DEFAULT, PANEL_HEADER_PADDING_LEFT_DEFAULT, PANEL_HEADER_PADDING_RIGHT_DEFAULT, PANEL_HEADER_ICON_TITLE_GAP_DEFAULT, PANEL_HEADER_TITLE_ACTION_GAP_DEFAULT, PANEL_HEADER_ACTION_GAP_DEFAULT, PANEL_LIST_GAP_DEFAULT, PANEL_LIST_PADDING_TOP_DEFAULT, PANEL_LIST_PADDING_BOTTOM_DEFAULT, EMPTY_STATE_PADDING_DEFAULT } from '../constants';
 
 interface VaultPanelProps {
   dividerPosition: number;
@@ -99,7 +99,6 @@ export const VaultPanel: React.FC<VaultPanelProps> = ({
   const panelListPaddingTop = useStore((s) => s.appearanceSettings.panelListPaddingTop);
   const panelListPaddingBottom = useStore((s) => s.appearanceSettings.panelListPaddingBottom);
   const emptyStatePadding = useStore((s) => s.appearanceSettings.emptyStatePadding) ?? EMPTY_STATE_PADDING_DEFAULT;
-  const tabGap = useStore((s) => s.appearanceSettings.tabGap) ?? TAB_GAP_DEFAULT;
 
   const contentWrapperRef = useRef<HTMLDivElement>(null);
 
@@ -221,7 +220,7 @@ export const VaultPanel: React.FC<VaultPanelProps> = ({
                   left: 0,
                   width: '100%',
                   transform: `translateY(${virtualRow.start}px)`,
-                  ...(row.type !== 'gap' && { paddingBottom: `${tabGap}px` }),
+                  ...(row.type !== 'gap' && { paddingBottom: `${VIRTUAL_ROW_GAP_PX}px` }),
                 }}
               >
                 {row.type === 'gap' ? (
