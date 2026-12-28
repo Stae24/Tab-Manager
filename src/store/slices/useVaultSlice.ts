@@ -122,6 +122,7 @@ export interface VaultSlice {
   importToVault: (items: TransferItem[], options?: { skipExisting?: boolean }) => Promise<VaultImportResult>;
   restoreFromVault: (id: UniversalId) => void;
   removeFromVault: (id: UniversalId) => Promise<void>;
+  unsaveVaultTabsByUrl: (url: string) => Promise<void>;
   createVaultGroup: () => Promise<void>;
   reorderVault: (newVault: VaultItem[]) => Promise<void>;
   toggleVaultGroupCollapse: (id: UniversalId) => Promise<void>;
@@ -813,6 +814,37 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
       });
     }
 
+    set({ vault: newVault });
+    await persistVault(newVault, appearanceSettings.vaultSyncEnabled);
+  },
+
+  unsaveVaultTabsByUrl: async (url) => {
+    const { vault, appearanceSettings, persistVault } = get();
+    const target = normalizeVaultUrl(url);
+    if (!target) return;
+
+    let changed = false;
+    const newVault: VaultItem[] = [];
+    vault.forEach((item) => {
+      if ('tabs' in item && Array.isArray(item.tabs)) {
+        const filteredTabs = item.tabs.filter((t) => normalizeVaultUrl(t.url) !== target);
+        if (filteredTabs.length !== item.tabs.length) {
+          changed = true;
+          newVault.push({ ...item, tabs: filteredTabs });
+        } else {
+          newVault.push(item);
+        }
+      } else {
+        const vaultTab = item as VaultTab;
+        if (normalizeVaultUrl(vaultTab.url) === target) {
+          changed = true;
+        } else {
+          newVault.push(item);
+        }
+      }
+    });
+
+    if (!changed) return;
     set({ vault: newVault });
     await persistVault(newVault, appearanceSettings.vaultSyncEnabled);
   },

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Cloud, HardDrive, Link, Volume2, Snowflake } from 'lucide-react';
+import { Cloud, HardDrive, Link, Volume2, Snowflake, Menu } from 'lucide-react';
 import { CollapsibleSection } from './ui/CollapsibleSection';
 import { Toggle } from './ui/Toggle';
 import { cn } from '../utils/cn';
@@ -27,6 +27,16 @@ export const SETTING_SECTIONS: SettingSection[] = [
             { id: 'restore-pinned', label: 'Restore Pinned State', description: 'Reopen pinned tabs as pinned', keywords: ['restore', 'pinned', 'pin'] },
             { id: 'restore-muted', label: 'Restore Muted State', description: 'Reopen muted tabs as muted', keywords: ['restore', 'muted', 'mute'] },
             { id: 'restore-frozen', label: 'Restore Frozen State', description: 'Reopen frozen tabs as frozen', keywords: ['restore', 'frozen', 'freeze', 'discard'] },
+        ],
+    },
+    {
+        id: 'vault-context-menu',
+        title: 'Context Menu',
+        category: 'vault',
+        icon: Menu,
+        controls: [
+            { id: 'context-menu-save-link', label: 'Save Link to Vault', description: 'Show Save Link to Vault when right-clicking a link', keywords: ['context menu', 'right click', 'link', 'save', 'vault', 'browser'] },
+            { id: 'context-menu-unsave-link', label: 'Unsave Link from Vault', description: 'Show Unsave Link from Vault when right-clicking a link', keywords: ['context menu', 'right click', 'link', 'unsave', 'remove', 'vault', 'browser'] },
         ],
     },
 ];
@@ -137,6 +147,54 @@ export const VaultSettings: React.FC<VaultSettingsProps> = ({
                         </div>
                     </div>
                 )}
+            </div>
+        </CollapsibleSection>
+    );
+};
+
+interface VaultContextMenuSettingsProps {
+    appearanceSettings: AppearanceSettings;
+    setAppearanceSettings: (settings: Partial<AppearanceSettings>) => void;
+    expandedSections: Set<string>;
+    toggleSection: (id: string) => void;
+    highlightedControl?: { sectionId: string; controlId: string } | null;
+}
+
+export const VaultContextMenuSettings: React.FC<VaultContextMenuSettingsProps> = ({
+    appearanceSettings,
+    setAppearanceSettings,
+    expandedSections,
+    toggleSection,
+    highlightedControl
+}) => {
+    const saveHighlighted = highlightedControl?.sectionId === 'vault-context-menu' && highlightedControl?.controlId === 'context-menu-save-link';
+    const unsaveHighlighted = highlightedControl?.sectionId === 'vault-context-menu' && highlightedControl?.controlId === 'context-menu-unsave-link';
+
+    return (
+        <CollapsibleSection
+            id="vault-context-menu"
+            title="Context Menu"
+            icon={Menu}
+            isExpanded={expandedSections.has('vault-context-menu')}
+            onToggle={() => toggleSection('vault-context-menu')}
+        >
+            <div className="space-y-4">
+                <div id="context-menu-save-link" className={cn(saveHighlighted && "animate-pulse rounded-lg ring-2 ring-gx-accent -m-1 p-1")}>
+                    <Toggle
+                        checked={appearanceSettings.contextMenuSaveLink !== false}
+                        onChange={(checked) => setAppearanceSettings({ contextMenuSaveLink: checked })}
+                        label="Save Link to Vault"
+                        description="Show Save Link to Vault when right-clicking a link"
+                    />
+                </div>
+                <div id="context-menu-unsave-link" className={cn(unsaveHighlighted && "animate-pulse rounded-lg ring-2 ring-gx-accent -m-1 p-1")}>
+                    <Toggle
+                        checked={appearanceSettings.contextMenuUnsaveLink !== false}
+                        onChange={(checked) => setAppearanceSettings({ contextMenuUnsaveLink: checked })}
+                        label="Unsave Link from Vault"
+                        description="Show Unsave Link from Vault when right-clicking a link"
+                    />
+                </div>
             </div>
         </CollapsibleSection>
     );

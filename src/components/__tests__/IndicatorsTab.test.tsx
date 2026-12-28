@@ -29,6 +29,7 @@ describe('IndicatorsTab vault indicators', () => {
     const section = SETTING_SECTIONS.find((entry) => entry.id === 'vault-indicators');
     expect(section?.controls?.map((control) => control.id)).toEqual([
       'vault-indicator-style',
+      'unsave-saved-tabs',
       'vault-indicator-color',
       'vault-indicator-border',
     ]);

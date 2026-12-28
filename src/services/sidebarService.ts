@@ -3,6 +3,7 @@ import { mergeAppearanceSettings, defaultAppearanceSettings } from '../store/uti
 import { detectSidebarApi, getCachedSidebarApi } from '../utils/browser';
 import type { SidebarApi } from '../utils/browser';
 import { ToolbarClickAction } from '../types/index';
+import { vaultService } from './vaultService';
 
 const SIDEBAR_STICKY_STATE_KEY = 'sidebarStickyState';
 
@@ -14,6 +15,9 @@ const SIDEBAR_STICKY_STATE_KEY = 'sidebarStickyState';
  */
 const sidePanelOpenWindows = new Set<number>();
 let cachedToolbarClickAction: ToolbarClickAction = 'toggle-sidebar';
+let cachedContextMenuSaveLink = true;
+let cachedContextMenuUnsaveLink = true;
+let contextMenuSetupChain: Promise<void> = Promise.resolve();
 let storageListenerRegistered = false;
 
 function resolveSidebarApi(): SidebarApi {
@@ -181,62 +185,115 @@ export const sidebarService = {
   },
 
   async setupContextMenus(): Promise<void> {
-    try {
-      await chrome.contextMenus.removeAll();
+    const build = async (): Promise<void> => {
+      try {
+        await chrome.contextMenus.removeAll();
 
-      chrome.contextMenus.create({
-        id: 'toggle-sidebar',
-        title: 'Toggle Sidebar',
-        contexts: ['action']
-      });
+        chrome.contextMenus.create({
+          id: 'toggle-sidebar',
+          title: 'Toggle Sidebar',
+          contexts: ['action']
+        });
 
-      chrome.contextMenus.create({
-        id: 'open-manager-page',
-        title: 'Open Manager Page',
-        contexts: ['action']
-      });
+        chrome.contextMenus.create({
+          id: 'open-manager-page',
+          title: 'Open Manager Page',
+          contexts: ['action']
+        });
 
-      chrome.contextMenus.create({
-        id: 'toolbar-click-default',
-        title: 'Default Click Action',
-        contexts: ['action'],
-        parentId: undefined
-      });
+        chrome.contextMenus.create({
+          id: 'toolbar-click-default',
+          title: 'Default Click Action',
+          contexts: ['action'],
+          parentId: undefined
+        });
 
-      chrome.contextMenus.create({
-        id: 'toolbar-click-toggle-sidebar',
-        title: 'Toggle Sidebar',
-        contexts: ['action'],
-        parentId: 'toolbar-click-default',
-        type: 'radio'
-      });
+        chrome.contextMenus.create({
+          id: 'toolbar-click-toggle-sidebar',
+          title: 'Toggle Sidebar',
+          contexts: ['action'],
+          parentId: 'toolbar-click-default',
+          type: 'radio'
+        });
 
-      chrome.contextMenus.create({
-        id: 'toolbar-click-open-manager',
-        title: 'Open Manager Page',
-        contexts: ['action'],
-        parentId: 'toolbar-click-default',
-        type: 'radio'
-      });
+        chrome.contextMenus.create({
+          id: 'toolbar-click-open-manager',
+          title: 'Open Manager Page',
+          contexts: ['action'],
+          parentId: 'toolbar-click-default',
+          type: 'radio'
+        });
 
-      const settings = await this.loadSettings();
-      cachedToolbarClickAction = settings.toolbarClickAction;
-      const action = settings.toolbarClickAction;
-      chrome.contextMenus.update(
-        action === 'toggle-sidebar' ? 'toolbar-click-toggle-sidebar' : 'toolbar-click-open-manager',
-        { checked: true }
-      );
+        const settings = await this.loadSettings();
+        cachedToolbarClickAction = settings.toolbarClickAction;
+        cachedContextMenuSaveLink = settings.contextMenuSaveLink !== false;
+        cachedContextMenuUnsaveLink = settings.contextMenuUnsaveLink !== false;
+        const action = settings.toolbarClickAction;
+        chrome.contextMenus.update(
+          action === 'toggle-sidebar' ? 'toolbar-click-toggle-sidebar' : 'toolbar-click-open-manager',
+          { checked: true }
+        );
 
-      logger.info('SidebarService', 'Context menus created');
-    } catch (error) {
-      logger.error('SidebarService', 'Failed to create context menus:', error);
-    }
+        if (cachedContextMenuSaveLink) {
+          chrome.contextMenus.create({
+            id: 'save-link-to-vault',
+            title: 'Save Link to Vault',
+            contexts: ['link']
+          });
+        }
+
+        if (cachedContextMenuUnsaveLink) {
+          chrome.contextMenus.create({
+            id: 'unsave-link-from-vault',
+            title: 'Unsave Link from Vault',
+            contexts: ['link']
+          });
+        }
+
+        logger.info('SidebarService', 'Context menus created');
+      } catch (error) {
+        logger.error('SidebarService', 'Failed to create context menus:', error);
+      }
+    };
+
+    const run = contextMenuSetupChain.then(build, build);
+    contextMenuSetupChain = run.catch(() => undefined);
+    return run;
   },
 
   async handleContextMenuClick(
-    info: { menuItemId: string | number },
+    info: { menuItemId: string | number; linkUrl?: string; selectionText?: string },
     tab: chrome.tabs.Tab | undefined
   ): Promise<void> {
+    if (info.menuItemId === 'save-link-to-vault' || info.menuItemId === 'unsave-link-from-vault') {
+      const linkUrl = info.linkUrl?.trim();
+      if (!linkUrl) return;
+
+      try {
+        const settings = await this.loadSettings();
+        const config = { syncEnabled: settings.vaultSyncEnabled };
+
+        if (info.menuItemId === 'save-link-to-vault') {
+          const result = await vaultService.saveLinkToVault(linkUrl, info.selectionText, config);
+          if (!result.success) {
+            logger.error('SidebarService', 'Failed to save link to vault:', result.error);
+          } else if (result.added) {
+            logger.info('SidebarService', 'Saved link to vault');
+          }
+        } else {
+          const result = await vaultService.unsaveLinkFromVault(linkUrl, config);
+          if (!result.success) {
+            logger.error('SidebarService', 'Failed to unsave link from vault:', result.error);
+          } else if (result.removed) {
+            logger.info('SidebarService', `Unsaved ${result.removed} link(s) from vault`);
+          }
+        }
+      } catch (error) {
+        logger.error('SidebarService', 'Link context menu action failed:', error);
+      }
+      return;
+    }
+
     const windowId = tab?.windowId;
     if (windowId === undefined) return;
 
@@ -288,7 +345,13 @@ export const sidebarService = {
       chrome.storage.onChanged.addListener((changes, areaName) => {
         if (areaName === 'sync' && changes.appearanceSettings?.newValue) {
           const newSettings = mergeAppearanceSettings(changes.appearanceSettings.newValue);
+          const toolbarChanged = newSettings.toolbarClickAction !== cachedToolbarClickAction;
+          const saveLinkChanged = (newSettings.contextMenuSaveLink !== false) !== cachedContextMenuSaveLink;
+          const unsaveLinkChanged = (newSettings.contextMenuUnsaveLink !== false) !== cachedContextMenuUnsaveLink;
           cachedToolbarClickAction = newSettings.toolbarClickAction;
+          if (toolbarChanged || saveLinkChanged || unsaveLinkChanged) {
+            void sidebarService.setupContextMenus();
+          }
         }
       });
       storageListenerRegistered = true;

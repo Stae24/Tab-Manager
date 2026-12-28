@@ -29,7 +29,7 @@ import { AppearanceTab, SETTING_SECTIONS as APPEARANCE_SECTIONS } from './Appear
 import { LayoutTab, SETTING_SECTIONS as LAYOUT_SECTIONS } from './LayoutTab';
 import { IndicatorsTab, SETTING_SECTIONS as INDICATORS_SECTIONS } from './IndicatorsTab';
 import { BehaviorTab, SETTING_SECTIONS as BEHAVIOR_SECTIONS } from './BehaviorTab';
-import { VaultSettings, VaultRestorationSettings, SETTING_SECTIONS as VAULT_SECTIONS } from './VaultSettings';
+import { VaultSettings, VaultRestorationSettings, VaultContextMenuSettings, SETTING_SECTIONS as VAULT_SECTIONS } from './VaultSettings';
 import { AdvancedTab, SETTING_SECTIONS as ADVANCED_SECTIONS } from './AdvancedTab';
 
 export interface SettingControl {
@@ -531,6 +531,13 @@ export const AppearanceSettingsPanel: React.FC<AppearanceSettingsPanelProps> = (
                     highlightedControl={highlightedControl}
                   />
                   <VaultRestorationSettings
+                    appearanceSettings={appearanceSettings}
+                    setAppearanceSettings={setAppearanceSettings}
+                    expandedSections={expandedSections}
+                    toggleSection={toggleSection}
+                    highlightedControl={highlightedControl}
+                  />
+                  <VaultContextMenuSettings
                     appearanceSettings={appearanceSettings}
                     setAppearanceSettings={setAppearanceSettings}
                     expandedSections={expandedSections}

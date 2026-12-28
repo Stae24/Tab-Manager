@@ -62,6 +62,7 @@ export const SETTING_SECTIONS: SettingSection[] = [
         icon: Archive,
         controls: [
             { id: 'vault-indicator-style', label: 'Vault Indicator Style', description: 'Mark live tabs that are saved in the vault, and vault tabs that are open in a tab', keywords: ['vault', 'saved', 'open', 'indicator', 'icon', 'dot', 'border', 'style'] },
+            { id: 'unsave-saved-tabs', label: 'Unsave Button for Saved Tabs', description: 'Live tabs saved in the vault show an unsave button instead of a save button', keywords: ['vault', 'saved', 'unsave', 'save', 'button', 'live'] },
             { id: 'vault-indicator-color', label: 'Vault Indicator Color', keywords: ['vault', 'indicator', 'color', 'border', 'icon', 'dot'] },
             { id: 'vault-indicator-border', label: 'Vault Indicator Border Thickness', keywords: ['vault', 'indicator', 'border', 'thickness', 'size', 'width'] },
         ],
@@ -233,6 +234,15 @@ export const IndicatorsTab: React.FC<IndicatorsTabProps> = ({
                     label="Indicator Style"
                     highlighted={highlightedControl?.sectionId === 'vault-indicators' && highlightedControl?.controlId === 'vault-indicator-style'}
                 />
+                <div className="mt-4">
+                    <Toggle
+                        checked={appearanceSettings.unsaveSavedTabs !== false}
+                        onChange={(checked) => setAppearanceSettings({ unsaveSavedTabs: checked })}
+                        label="Unsave Button for Saved Tabs"
+                        description="Live tabs saved in the vault show an unsave button instead of a save button"
+                        highlighted={highlightedControl?.sectionId === 'vault-indicators' && highlightedControl?.controlId === 'unsave-saved-tabs'}
+                    />
+                </div>
                 {vaultIndicatorStyle !== 'off' && (
                     <div className="mt-4 space-y-4">
                         <ColorPalette

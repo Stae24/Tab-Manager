@@ -227,6 +227,100 @@ describe('vaultService - Core Storage', () => {
         });
     });
 
+    describe('link context menu vault actions', () => {
+        it('adds a link to the local vault with the selected text as title', async () => {
+            const result = await vaultService.saveLinkToVault('https://example.com/page', 'Example', { syncEnabled: false });
+
+            expect(result).toMatchObject({ success: true, added: true });
+            const saved = localStore['vault_local'] as any[];
+            expect(saved).toHaveLength(1);
+            expect(saved[0]).toMatchObject({
+                url: 'https://example.com/page',
+                title: 'Example',
+                favicon: '',
+                originalId: -1,
+            });
+            expect(String(saved[0].id).startsWith('vault-')).toBe(true);
+        });
+
+        it('uses the URL as title when no selection text is given', async () => {
+            await vaultService.saveLinkToVault('https://example.com/page', '   ', { syncEnabled: false });
+            expect((localStore['vault_local'] as any[])[0].title).toBe('https://example.com/page');
+        });
+
+        it('skips duplicate links using normalized URL matching', async () => {
+            await vaultService.saveLinkToVault('https://www.example.com/page?utm_source=x', undefined, { syncEnabled: false });
+            const duplicate = await vaultService.saveLinkToVault('HTTPS://example.com/page#section', 'Again', { syncEnabled: false });
+
+            expect(duplicate).toMatchObject({ success: true, added: false });
+            expect(localStore['vault_local'] as any[]).toHaveLength(1);
+        });
+
+        it('serializes concurrent link saves without losing one', async () => {
+            const [first, second] = await Promise.all([
+                vaultService.saveLinkToVault('https://example.com/one', undefined, { syncEnabled: false }),
+                vaultService.saveLinkToVault('https://example.com/two', undefined, { syncEnabled: false }),
+            ]);
+
+            expect(first.added).toBe(true);
+            expect(second.added).toBe(true);
+            expect(localStore['vault_local'] as any[]).toHaveLength(2);
+        });
+
+        it('rejects empty and javascript links', async () => {
+            const empty = await vaultService.saveLinkToVault('   ', undefined, { syncEnabled: false });
+            const js = await vaultService.saveLinkToVault('javascript:alert(1)', undefined, { syncEnabled: false });
+
+            expect(empty.success).toBe(false);
+            expect(js.success).toBe(false);
+            expect(localStore['vault_local']).toBeUndefined();
+        });
+
+        it('removes matching link from loose tabs and groups, keeping empty groups', async () => {
+            localStore['vault_local'] = [
+                createMockVaultItem({ id: 'vault-a', url: 'https://example.com/page' }),
+                {
+                    id: 'vault-g',
+                    title: 'Group',
+                    color: 'blue',
+                    collapsed: false,
+                    savedAt: 1,
+                    originalId: -1,
+                    tabs: [
+                        createMockVaultItem({ id: 'vault-b', url: 'https://example.com/other' }),
+                        createMockVaultItem({ id: 'vault-c', url: 'https://example.com/page' }),
+                    ],
+                },
+            ];
+
+            const result = await vaultService.unsaveLinkFromVault('https://www.example.com/page?utm_source=test', { syncEnabled: false });
+
+            expect(result).toMatchObject({ success: true, removed: 2 });
+            const saved = localStore['vault_local'] as any[];
+            expect(saved).toHaveLength(1);
+            expect(saved[0].id).toBe('vault-g');
+            expect(saved[0].tabs).toHaveLength(1);
+            expect(saved[0].tabs[0].id).toBe('vault-b');
+        });
+
+        it('does nothing when unsaving a link that is not saved', async () => {
+            const vault = [createMockVaultItem({ id: 'vault-a', url: 'https://example.com/page' })];
+            localStore['vault_local'] = vault;
+            const setCallsBefore = mockStorageLocalSet.mock.calls.length;
+
+            const result = await vaultService.unsaveLinkFromVault('https://example.com/missing', { syncEnabled: false });
+
+            expect(result).toMatchObject({ success: true, removed: 0 });
+            expect(localStore['vault_local']).toBe(vault);
+            expect(mockStorageLocalSet).toHaveBeenCalledTimes(setCallsBefore);
+        });
+
+        it('rejects empty links for unsave', async () => {
+            const result = await vaultService.unsaveLinkFromVault('   ', { syncEnabled: false });
+            expect(result).toMatchObject({ success: false, removed: 0 });
+        });
+    });
+
     describe('recoverVaultSync', () => {
         it('clears chunks and resaves', async () => {
             const vault = [createMockVaultItem()];

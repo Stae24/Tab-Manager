@@ -26,6 +26,7 @@ import {
 import { VAULT_META_KEY, VAULT_CHUNK_PREFIX, VAULT_DIFF_KEY, VAULT_LOCAL_KEY, LEGACY_VAULT_KEY, LEGACY_VAULT_BACKUP_KEY, getVaultChunkKeys } from './storageKeys';
 import { logger } from '../utils/logger';
 import { denormalizeStorageUrl, normalizeUrlForStorage } from '../utils/urlNormalization';
+import { normalizeVaultUrl } from '../utils/vaultConnection';
 
 const getByteLength = (str: string): number => new TextEncoder().encode(str).length;
 
@@ -569,7 +570,76 @@ async function loadFaviconsFromLocal(): Promise<FaviconMap> {
   }
 }
 
-let saveLock: Promise<VaultStorageResult> | null = null;
+const VAULT_WRITE_LOCK_NAME = 'vault-write';
+let vaultLockTail: Promise<void> = Promise.resolve();
+
+async function withVaultWriteLock<T>(task: () => Promise<T>): Promise<T> {
+  const lockManager = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  if (lockManager && typeof lockManager.request === 'function') {
+    return lockManager.request(VAULT_WRITE_LOCK_NAME, () => task());
+  }
+
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const previous = vaultLockTail;
+  vaultLockTail = previous.then(() => current);
+  await previous.catch(() => undefined);
+  try {
+    return await task();
+  } finally {
+    release();
+  }
+}
+
+function generateVaultLinkId(): string {
+  const uuid = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  return `vault-${uuid}`;
+}
+
+function vaultContainsUrl(vault: VaultItem[], targetNormalizedUrl: string): boolean {
+  for (const item of vault) {
+    if ('tabs' in item && Array.isArray(item.tabs)) {
+      if ((item as VaultIsland).tabs.some((tab) => normalizeVaultUrl(tab.url) === targetNormalizedUrl)) {
+        return true;
+      }
+    } else if (normalizeVaultUrl((item as VaultTab).url) === targetNormalizedUrl) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function removeUrlFromVault(vault: VaultItem[], targetNormalizedUrl: string): { vault: VaultItem[]; removed: number } {
+  let removed = 0;
+  const newVault: VaultItem[] = [];
+
+  for (const item of vault) {
+    if ('tabs' in item && Array.isArray(item.tabs)) {
+      const island = item as VaultIsland;
+      const filteredTabs = island.tabs.filter((tab) => {
+        const matches = normalizeVaultUrl(tab.url) === targetNormalizedUrl;
+        if (matches) removed += 1;
+        return !matches;
+      });
+      newVault.push(filteredTabs.length === island.tabs.length ? item : { ...island, tabs: filteredTabs });
+    } else if (normalizeVaultUrl((item as VaultTab).url) === targetNormalizedUrl) {
+      removed += 1;
+    } else {
+      newVault.push(item);
+    }
+  }
+
+  return { vault: newVault, removed };
+}
+
+function isSaveableLinkUrl(url: string): boolean {
+  const trimmed = url.trim();
+  return trimmed.length > 0 && !/^javascript:/i.test(trimmed);
+}
 
 async function computeChecksum(data: string): Promise<string> {
   const encoder = new TextEncoder();
@@ -890,8 +960,13 @@ export const vaultService = {
 
   saveVault: async (
     vault: VaultItem[],
-    config: VaultStorageConfig
+    config: VaultStorageConfig,
+    lockHeld = false
   ): Promise<VaultStorageResult> => {
+    if (!lockHeld) {
+      return withVaultWriteLock(() => vaultService.saveVault(vault, config, true));
+    }
+
     // Extract favicons and save them locally (never synced)
     const favicons = extractFavicons(vault);
     await saveFaviconsLocally(favicons);
@@ -1093,16 +1168,71 @@ export const vaultService = {
       return doSaveWithRetry(false, availableBytes);
     };
 
-    const lockChain = (saveLock || Promise.resolve()).catch(() => {});
-    const newLock = lockChain.then(() => doSave());
-    saveLock = newLock;
-    try {
-      return await newLock;
-    } finally {
-      if (saveLock === newLock) {
-        saveLock = null;
-      }
+    return doSave();
+  },
+
+  saveLinkToVault: async (
+    url: string,
+    title: string | undefined,
+    config: VaultStorageConfig
+  ): Promise<VaultStorageResult & { added?: boolean }> => {
+    if (!isSaveableLinkUrl(url)) {
+      return { success: false, error: 'SYNC_FAILED', added: false };
     }
+
+    const trimmedUrl = url.trim();
+    const normalizedUrl = normalizeVaultUrl(trimmedUrl);
+    if (!normalizedUrl) {
+      return { success: false, error: 'SYNC_FAILED', added: false };
+    }
+
+    return withVaultWriteLock(async () => {
+      const { vault } = await vaultService.loadVault(config);
+      if (vaultContainsUrl(vault, normalizedUrl)) {
+        logger.info('VaultService', 'Link already in vault, skipping save');
+        return { success: true, added: false };
+      }
+
+      const trimmedTitle = title?.trim();
+      const vaultTab: VaultTab = {
+        id: generateVaultLinkId(),
+        title: trimmedTitle || trimmedUrl,
+        url: trimmedUrl,
+        favicon: '',
+        savedAt: Date.now(),
+        originalId: -1
+      };
+
+      const result = await vaultService.saveVault([...vault, vaultTab], config, true);
+      return { ...result, added: result.success };
+    });
+  },
+
+  unsaveLinkFromVault: async (
+    url: string,
+    config: VaultStorageConfig
+  ): Promise<VaultStorageResult & { removed?: number }> => {
+    const trimmedUrl = url?.trim();
+    if (!trimmedUrl) {
+      return { success: false, error: 'SYNC_FAILED', removed: 0 };
+    }
+
+    const normalizedUrl = normalizeVaultUrl(trimmedUrl);
+    if (!normalizedUrl) {
+      return { success: false, error: 'SYNC_FAILED', removed: 0 };
+    }
+
+    return withVaultWriteLock(async () => {
+      const { vault } = await vaultService.loadVault(config);
+      const { vault: newVault, removed } = removeUrlFromVault(vault, normalizedUrl);
+      if (removed === 0) {
+        logger.info('VaultService', 'Link not found in vault, nothing to unsave');
+        return { success: true, removed: 0 };
+      }
+
+      const result = await vaultService.saveVault(newVault, config, true);
+      return { ...result, removed: result.success ? removed : 0 };
+    });
   },
 
   migrateFromLegacy: async (config: VaultStorageConfig): Promise<MigrationResult> => {

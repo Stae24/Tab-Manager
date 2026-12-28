@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { sidebarService, setupSidebarMessageListener } from '../sidebarService';
+import { vaultService } from '../vaultService';
 import { resetSidebarApiCache } from '../../utils/browser';
 
 const { defaultAppearanceSettings: defaultSettings } = vi.hoisted(() => ({
@@ -221,6 +222,78 @@ describe('sidebarService', () => {
 
             expect(chrome.tabs.create).toHaveBeenCalledWith({ url: expect.stringContaining('index.html') });
             expect(chrome.tabs.update).not.toHaveBeenCalled();
+        });
+
+        it('should create both link context menu items by default', async () => {
+            await sidebarService.setupContextMenus();
+
+            expect(chrome.contextMenus.create).toHaveBeenCalledWith(expect.objectContaining({
+                id: 'save-link-to-vault',
+                title: 'Save Link to Vault',
+                contexts: ['link']
+            }));
+            expect(chrome.contextMenus.create).toHaveBeenCalledWith(expect.objectContaining({
+                id: 'unsave-link-from-vault',
+                title: 'Unsave Link from Vault',
+                contexts: ['link']
+            }));
+        });
+
+        it('should hide both link context menu items when their settings are off', async () => {
+            (chrome.storage.sync.get as any).mockResolvedValue({
+                appearanceSettings: { contextMenuSaveLink: false, contextMenuUnsaveLink: false }
+            });
+
+            await sidebarService.setupContextMenus();
+
+            expect(chrome.contextMenus.create).not.toHaveBeenCalledWith(expect.objectContaining({ id: 'save-link-to-vault' }));
+            expect(chrome.contextMenus.create).not.toHaveBeenCalledWith(expect.objectContaining({ id: 'unsave-link-from-vault' }));
+        });
+
+        it('should enable each link context menu item separately', async () => {
+            (chrome.storage.sync.get as any).mockResolvedValue({
+                appearanceSettings: { contextMenuSaveLink: false, contextMenuUnsaveLink: true }
+            });
+
+            await sidebarService.setupContextMenus();
+
+            expect(chrome.contextMenus.create).not.toHaveBeenCalledWith(expect.objectContaining({ id: 'save-link-to-vault' }));
+            expect(chrome.contextMenus.create).toHaveBeenCalledWith(expect.objectContaining({ id: 'unsave-link-from-vault' }));
+        });
+
+        it('should save the clicked link to the vault', async () => {
+            (chrome.storage.sync.get as any).mockResolvedValue({ appearanceSettings: { vaultSyncEnabled: false } });
+            const saveSpy = vi.spyOn(vaultService, 'saveLinkToVault').mockResolvedValue({ success: true, added: true });
+
+            await sidebarService.handleContextMenuClick(
+                { menuItemId: 'save-link-to-vault', linkUrl: 'https://example.com', selectionText: 'Example' },
+                undefined
+            );
+
+            expect(saveSpy).toHaveBeenCalledWith('https://example.com', 'Example', { syncEnabled: false });
+            saveSpy.mockRestore();
+        });
+
+        it('should unsave the clicked link from the vault', async () => {
+            (chrome.storage.sync.get as any).mockResolvedValue({ appearanceSettings: { vaultSyncEnabled: true } });
+            const unsaveSpy = vi.spyOn(vaultService, 'unsaveLinkFromVault').mockResolvedValue({ success: true, removed: 1 });
+
+            await sidebarService.handleContextMenuClick(
+                { menuItemId: 'unsave-link-from-vault', linkUrl: 'https://example.com' },
+                undefined
+            );
+
+            expect(unsaveSpy).toHaveBeenCalledWith('https://example.com', { syncEnabled: true });
+            unsaveSpy.mockRestore();
+        });
+
+        it('should ignore link menu clicks without a link URL', async () => {
+            const saveSpy = vi.spyOn(vaultService, 'saveLinkToVault').mockResolvedValue({ success: true, added: true });
+
+            await sidebarService.handleContextMenuClick({ menuItemId: 'save-link-to-vault' }, undefined);
+
+            expect(saveSpy).not.toHaveBeenCalled();
+            saveSpy.mockRestore();
         });
     });
 
