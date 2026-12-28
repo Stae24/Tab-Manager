@@ -19,6 +19,12 @@ Never run the full test command unless you have to.
 If tests related to your changes fail, fix the code and re-run until passing.
 Then run `npm run build` to ensure the code compiles.
 
+## Git Commits
+
+- When you finish a task, commit your changes automatically.
+- Commit only the files you changed. Leave unrelated working-tree changes from other agents alone.
+- Stage explicit paths instead of using `git add -A` or `git commit -a`.
+
 ## UI
 
 - Use shadcn/ui components
