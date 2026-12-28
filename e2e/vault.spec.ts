@@ -6,6 +6,7 @@ import {
   makeVaultGroup,
   makeVaultTab,
   readLocalStorage,
+  routeHtmlPage,
   saveLiveTabToVault,
   seedLocalVault,
   waitForTab,
@@ -13,11 +14,20 @@ import {
 } from './helpers';
 
 test.describe('Vault', () => {
-  test('26 save live tab to vault persists across reload', async ({ context, dashboard }) => {
+  test('26 save live tab to vault persists across reload', async ({ context, serviceWorker, dashboard }) => {
     await createTabPage(context, 'E2E Vault Persist');
     await waitForTitle(dashboard, 'E2E Vault Persist');
     await saveLiveTabToVault(dashboard, 'E2E Vault Persist');
     await expect(dashboard.getByText('E2E Vault Persist', { exact: true })).toHaveCount(2, { timeout: 10_000 });
+    await expect.poll(async () => {
+      const vault = await readLocalStorage<Array<{ title?: string; tabs?: Array<{ title?: string }> }>>(
+        serviceWorker,
+        'vault_local'
+      );
+      return vault?.some((item) =>
+        item.title === 'E2E Vault Persist' || item.tabs?.some((tab) => tab.title === 'E2E Vault Persist')
+      ) ?? false;
+    }).toBe(true);
 
     await dashboard.reload();
     await dashboard.waitForLoadState('domcontentloaded');
@@ -39,6 +49,7 @@ test.describe('Vault', () => {
     const dashboard = await openDashboard(context, extensionId);
     try {
       await expect(dashboard.getByText('Vault Restore Item', { exact: true })).toBeVisible();
+      await routeHtmlPage(context, 'https://restore-e2e.test/', 'Restore E2E');
       await hoverCardAction(dashboard, 'Vault Restore Item', 'Open in Window');
       await waitForTab(serviceWorker, (tab) => tab.url === 'https://restore-e2e.test/');
     } finally {
@@ -104,7 +115,12 @@ test.describe('Vault', () => {
       await expect(dashboard.getByText('Vault Duplicate Copy', { exact: true })).toBeVisible();
       await dashboard.locator('#vault-dropzone').getByTitle('Delete Duplicates').click();
       await expect(dashboard.getByText('Vault Duplicate Copy', { exact: true })).toHaveCount(0);
+      await expect(dashboard.getByText('Vault Duplicate', { exact: true })).toBeVisible();
       await expect(dashboard.getByText('Vault Unique', { exact: true })).toBeVisible();
+      await expect.poll(async () => {
+        const vault = await readLocalStorage<Array<{ url?: string }>>(serviceWorker, 'vault_local');
+        return vault?.filter((item) => item.url === 'https://duplicate-e2e.test/').length;
+      }).toBe(1);
     } finally {
       await dashboard.close();
     }
@@ -154,6 +170,7 @@ test.describe('Vault', () => {
     ]);
     const dashboard = await openDashboard(context, extensionId);
     try {
+      await routeHtmlPage(context, 'https://pinned-restore.test/', 'Pinned Restore E2E');
       await hoverCardAction(dashboard, 'Vault Pinned Restore', 'Open in Window');
       const tab = await waitForTab(serviceWorker, (item) => item.url === 'https://pinned-restore.test/');
       await expect.poll(async () => {

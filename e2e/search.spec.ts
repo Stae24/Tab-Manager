@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures/extension';
-import { createTabPage, getChromeTabs, waitForTab, waitForTitle } from './helpers';
+import { createTabPage, getChromeTabs, routeHtmlPage, waitForTab, waitForTitle } from './helpers';
 
 async function executeSearch(dashboard: import('@playwright/test').Page, query: string): Promise<void> {
   await dashboard.getByPlaceholder('Search tabs...').fill(query);
@@ -34,8 +34,10 @@ test.describe('Search and commands', () => {
   });
 
   test('19 searches by URL fragment', async ({ context, dashboard }) => {
+    const pageUrl = 'https://e2e-tab.test/url-fragment-marker.html';
+    await routeHtmlPage(context, pageUrl, 'URL Search Page', 'URL fragment page');
     const page = await context.newPage();
-    await page.goto(`data:text/html,${encodeURIComponent('<title>URL Search Page</title>url-fragment-marker')}`);
+    await page.goto(pageUrl);
     await waitForTitle(dashboard, 'URL Search Page');
 
     await dashboard.getByPlaceholder('Search tabs...').fill('url-fragment-marker');
@@ -64,7 +66,10 @@ test.describe('Search and commands', () => {
     await waitForTitle(dashboard, 'E2E Delete Command');
     const tab = await waitForTab(serviceWorker, (item) => item.title === 'E2E Delete Command');
     await dashboard.bringToFront();
-    await dashboard.waitForTimeout(300);
+    await expect.poll(async () => {
+      const tabs = await getChromeTabs(serviceWorker);
+      return tabs.find((item) => item.id === tab.id)?.active;
+    }).toBe(false);
 
     await executeSearch(dashboard, '/delete E2E Delete Command');
 
@@ -107,13 +112,21 @@ test.describe('Search and commands', () => {
     await createTabPage(context, 'E2E Group Search Two');
     await waitForTitle(dashboard, 'E2E Group Search One');
     await waitForTitle(dashboard, 'E2E Group Search Two');
+    const tabIds = await serviceWorker.evaluate(async () => {
+      const tabs = await chrome.tabs.query({});
+      return tabs.filter((tab) => tab.title?.startsWith('E2E Group Search')).map((tab) => tab.id as number);
+    });
+    expect(tabIds).toHaveLength(2);
 
     await dashboard.getByPlaceholder('Search tabs...').fill('E2E Group Search');
     await dashboard.getByTitle('Group search results').click();
 
     await expect.poll(async () => {
       const tabs = await serviceWorker.evaluate(async () => chrome.tabs.query({}));
-      return tabs.filter((tab) => tab.title?.startsWith('E2E Group Search')).every((tab) => tab.groupId >= 0);
+      const matched = tabs.filter((tab) => tabIds.includes(tab.id as number));
+      return matched.length === 2
+        && matched.every((tab) => tab.groupId >= 0)
+        && matched[0].groupId === matched[1].groupId;
     }).toBe(true);
   });
 });

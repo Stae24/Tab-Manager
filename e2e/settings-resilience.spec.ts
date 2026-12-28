@@ -1,5 +1,5 @@
 import { test, expect, openDashboard } from './fixtures/extension';
-import { makeVaultTab, openTransferDialog, readSyncSettings, seedLocalVault, seedSettings } from './helpers';
+import { makeVaultTab, readSyncSettings, seedLocalVault } from './helpers';
 
 async function openSettings(dashboard: import('@playwright/test').Page): Promise<void> {
   await dashboard.locator('button:has(svg.lucide-settings)').first().click();

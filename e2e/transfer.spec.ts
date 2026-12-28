@@ -7,6 +7,7 @@ import {
   openTransferDialog,
   pasteImportAndPreview,
   readLocalStorage,
+  routeHtmlPage,
   seedLocalVault,
   waitForTab,
   waitForTitle,
@@ -112,7 +113,7 @@ test.describe('Transfer export and import', () => {
           { title: 'New Skipped Import', url: 'https://new-skip.test/' },
         ],
       }));
-      await dashboard.locator('input[type="checkbox"]').check();
+      await dashboard.getByRole('checkbox', { name: /already in the vault/ }).check();
       await dashboard.getByRole('button', { name: 'Add to vault' }).click();
       await expect(dashboard.getByText('Import complete')).toBeVisible({ timeout: 10_000 });
       await expect(dashboard.getByText('Skipped 1 tab already in the vault.')).toBeVisible();
@@ -128,6 +129,7 @@ test.describe('Transfer export and import', () => {
     try {
       await openTransferDialog(dashboard);
       const url = 'https://current-window-e2e.test/';
+      await routeHtmlPage(context, url, 'E2E Imported Window Tab');
       await pasteImportAndPreview(dashboard, buildTransferDocument({
         live: [{ title: 'E2E Imported Window Tab', url }],
       }));

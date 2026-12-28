@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures/extension';
-import { cardForTitle, createTabPage, getChromeTabs, rightClickCardAction, waitForTab, waitForTitle } from './helpers';
+import { cardForTitle, createTabPage, getChromeTabs, rightClickCardAction, routeHtmlPage, waitForTab, waitForTitle } from './helpers';
 
 test.describe('Live tabs', () => {
   test('05 syncs a newly opened tab into the Live panel', async ({ context, dashboard }) => {
@@ -11,7 +11,9 @@ test.describe('Live tabs', () => {
     const page = await createTabPage(context, 'E2E Before Nav');
     await waitForTitle(dashboard, 'E2E Before Nav');
 
-    await page.goto(`data:text/html,${encodeURIComponent('<title>E2E After Nav</title><h1>After</h1>')}`);
+    const navigatedUrl = 'https://e2e-tab.test/after-nav.html';
+    await routeHtmlPage(context, navigatedUrl, 'E2E After Nav', 'After');
+    await page.goto(navigatedUrl);
     await waitForTitle(dashboard, 'E2E After Nav');
     await expect(dashboard.getByText('E2E Before Nav', { exact: true })).toHaveCount(0);
   });
@@ -75,6 +77,13 @@ test.describe('Live tabs', () => {
   test('11 context menu FREEZE discards the real tab', async ({ context, serviceWorker, dashboard }) => {
     await createTabPage(context, 'E2E Freeze Tab');
     await waitForTitle(dashboard, 'E2E Freeze Tab');
+    await createTabPage(context, 'E2E Freeze Active Sink');
+    await waitForTitle(dashboard, 'E2E Freeze Active Sink');
+    const targetTab = await waitForTab(serviceWorker, (item) => item.title === 'E2E Freeze Tab');
+    await expect.poll(async () => {
+      const tabs = await getChromeTabs(serviceWorker);
+      return tabs.find((item) => item.id === targetTab.id)?.active;
+    }).toBe(false);
 
     await rightClickCardAction(dashboard, 'E2E Freeze Tab', 'FREEZE');
 
@@ -143,12 +152,20 @@ test.describe('Live tabs', () => {
     await createTabPage(context, 'E2E Loose Two');
     await waitForTitle(dashboard, 'E2E Loose One');
     await waitForTitle(dashboard, 'E2E Loose Two');
+    const tabIds = await serviceWorker.evaluate(async () => {
+      const tabs = await chrome.tabs.query({});
+      return tabs.filter((tab) => tab.title?.startsWith('E2E Loose')).map((tab) => tab.id as number);
+    });
+    expect(tabIds).toHaveLength(2);
 
     await dashboard.getByTitle(/Group 2 ungrouped tabs/).click();
 
     await expect.poll(async () => {
       const tabs = await serviceWorker.evaluate(async () => chrome.tabs.query({}));
-      return tabs.filter((tab) => tab.title?.startsWith('E2E Loose')).every((tab) => tab.groupId >= 0);
+      const matched = tabs.filter((tab) => tabIds.includes(tab.id as number));
+      return matched.length === 2
+        && matched.every((tab) => tab.groupId >= 0)
+        && matched[0].groupId === matched[1].groupId;
     }).toBe(true);
   });
 });

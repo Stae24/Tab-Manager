@@ -43,15 +43,6 @@ export const makeVaultGroup = (id: string, title: string, tabs: SeedVaultTab[]):
   originalId: 1,
 });
 
-export async function seedSettings(sw: Worker, settings: Record<string, unknown>): Promise<void> {
-  await sw.evaluate(async (patch) => {
-    const current = await chrome.storage.sync.get(['appearanceSettings']);
-    await chrome.storage.sync.set({
-      appearanceSettings: { ...(current.appearanceSettings ?? {}), ...patch },
-    });
-  }, settings);
-}
-
 export async function seedLocalVault(
   sw: Worker,
   items: Array<SeedVaultTab | SeedVaultGroup>,
@@ -76,14 +67,32 @@ export async function readSyncSettings(sw: Worker): Promise<Record<string, unkno
   return (result.appearanceSettings ?? {}) as Record<string, unknown>;
 }
 
+const E2E_PAGE_URL_PREFIX = 'https://e2e-tab.test/';
+let pageSequence = 0;
+
+const buildTestPageHtml = (title: string, body: string): string => `<title>${title}</title><h1>${body}</h1>`;
+
+export async function routeHtmlPage(
+  context: BrowserContext,
+  url: string,
+  title: string,
+  body = title
+): Promise<void> {
+  await context.route(url, async (route) => {
+    await route.fulfill({ status: 200, contentType: 'text/html', body: buildTestPageHtml(title, body) });
+  });
+}
+
 export async function createTabPage(
   context: BrowserContext,
   title: string,
   body = title
 ): Promise<Page> {
   const page = await context.newPage();
-  const html = `<title>${title}</title><h1>${body}</h1>`;
-  await page.goto(`data:text/html,${encodeURIComponent(html)}`);
+  pageSequence += 1;
+  const url = `${E2E_PAGE_URL_PREFIX}${pageSequence}-${Date.now()}.html`;
+  await routeHtmlPage(context, url, title, body);
+  await page.goto(url);
   return page;
 }
 
@@ -103,16 +112,6 @@ export async function waitForTab(
     return Boolean(matched);
   }, { message, timeout: 10_000 }).toBe(true);
   return matched as chrome.tabs.Tab;
-}
-
-export async function closeExtraTabs(sw: Worker): Promise<void> {
-  await sw.evaluate(async () => {
-    const tabs = await chrome.tabs.query({});
-    const extras = tabs.filter((tab) => /^data:text\/html/.test(tab.url ?? '')).map((tab) => tab.id).filter((id): id is number => id !== undefined);
-    if (extras.length > 0) {
-      await chrome.tabs.remove(extras);
-    }
-  });
 }
 
 export function cardForTitle(dashboard: Page, title: string) {
