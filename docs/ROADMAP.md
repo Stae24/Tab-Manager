@@ -1,296 +1,265 @@
 # Opera GX Island Manager - Product Roadmap
 
-> **Status (2026-12-27):** This is a planning document. Many items in Version 1.1 and 1.2 are already done, and some file links are out of date. Check the current code before you start an item. Open work is tracked in [`remaining-work.md`](./remaining-work.md).
+> **Status (2026-12-28):** Reviewed against the current code. Checked items are done in the code. Unchecked items are open.
+>
+> **Open work is tracked in [`remaining-work.md`](./remaining-work.md).** Related plans:
+> - [`custom-bangs.md`](./custom-bangs.md) — custom bang aliases (not started)
+> - [`testing-followups.md`](./testing-followups.md) — test coverage and E2E gaps
+> - [`browser-checks.md`](./browser-checks.md) — manual checks that need a real browser
 
-> **Project Vision**: The ultimate tab management solution for power users, combining tactical workspace control with intelligent organization and seamless cross-device synchronization.
+**Current baseline:** Chromium (Chrome and Opera GX, `npm run build` → `dist/`) and Firefox 139+ (`npm run build:firefox` → `dist-firefox/`), live tabs and groups, vault with sync, compression, and quota handling, search syntax and commands, transfer import/export, themes, virtualized panels, unit tests, and Playwright E2E in CI.
 
 ---
 
 ## Version 1.1 - Stability & Polish
-**Timeline**: Immediate - 2-4 weeks  
 **Theme**: Foundation Hardening
 
-The immediate focus is on stabilizing the existing codebase, eliminating technical debt, and ensuring robust error handling across all user interactions.
-
 ### Type System Consolidation
-- [x] Audit and catalog all duplicate type definitions across [`src/types/index.ts`](../src/types/index.ts)
-- [x] Migrate all types to [`src/types/index.ts`](../src/types/index.ts) with proper namespacing
-- [x] Update all imports throughout the codebase to use consolidated types
-- [x] Delete the old `src/types.ts` after migration verification
+- [x] Consolidate all shared types in [`src/types/index.ts`](../src/types/index.ts)
+- [x] Remove the old `src/types.ts`
+- [x] Use strict TypeScript (`strict: true` in [`tsconfig.json`](../tsconfig.json))
 - [ ] Add strict type exports to prevent future duplication
 
 ### Error Boundaries & Resilience
-- [x] Create [`src/components/ErrorBoundary.tsx`](src/components/ErrorBoundary.tsx) with DnD-specific recovery
-- [ ] Implement storage error boundary for [`chrome.storage`](../src/services/storageService.ts) failures
-- [ ] Add graceful degradation UI for when Chrome API is unavailable
-- [ ] Create user-friendly error reporting component with retry actions
-- [ ] Add Sentry or similar error tracking integration (optional)
+- [x] Add [`ErrorBoundary.tsx`](../src/components/ErrorBoundary.tsx) with recovery UI
+- [ ] Add a storage error boundary for [`storageService.ts`](../src/services/storageService.ts) failures
+- [ ] Add graceful degradation UI when a browser API is not available
+- [ ] Add a user-friendly error component with retry actions
+- [ ] Add error tracking integration (optional)
 
 ### Memory Leak Fixes
-- [ ] Fix memory leak in [`useProximityGap`](../src/hooks/useProximityGap.ts) hook - clear all pending timers
-- [ ] Audit all `setTimeout`/`setInterval` calls for proper cleanup
-- [ ] Add `useEffect` cleanup verification for event listeners
-- [ ] Implement WeakRef usage for large tab data caches
-- [ ] Profile memory usage with Chrome DevTools and document baseline
+- [x] Clean up [`useProximityGap.ts`](../src/hooks/useProximityGap.ts) (no timers remain; scroll/resize listeners are removed)
+- [ ] Audit all `setTimeout`/`setInterval` calls for cleanup
+- [ ] Verify `useEffect` cleanup for all event listeners
+- [ ] Use `WeakRef` for large tab data caches
+- [ ] Profile memory with browser DevTools and record a baseline
 
 ### Background Script Cleanup
-- [x] Add proper listener cleanup in [`background.ts`](src/background.ts) on extension update
-- [x] Implement `chrome.runtime.onSuspend` handler
-- [ ] Remove orphaned message ports on disconnect
-- [ ] Add listener unsubscription for tab event handlers
-- [ ] Create lifecycle management utilities for background tasks
+- [x] Remove the message listener in [`background.ts`](../src/background.ts) on `runtime.onSuspend`
+- [ ] Remove tab and group listeners on suspend
+- [ ] Add lifecycle management helpers for background work
+- Note: the extension uses one-shot `runtime.sendMessage` only. It has no long-lived message ports.
 
 ### Debug Infrastructure
-- [x] Create [`src/utils/logger.ts`](src/utils/logger.ts) with DEBUG flag support
-- [x] Replace all `console.log` with structured logger calls
-- [x] Add log level filtering (debug, info, warn, error)
-- [ ] Gate all logging behind `process.env.NODE_ENV` checks
-- [ ] Document debug mode activation in development
+- [x] Add [`logger.ts`](../src/utils/logger.ts) with debug/info/warn/error levels and a debug toggle
+- [x] Replace `console.log` with structured logger calls
+- [x] Add a debug toggle in Advanced settings
+- [ ] Gate info/debug logging to reduce production console noise
+- [ ] Document how to turn on debug mode in the docs
 
 ### Store Action Type Safety
-- [ ] Add explicit return types to all actions in [`useStore.ts`](src/store/useStore.ts)
-- [ ] Create typed action creator utilities
-- [ ] Remove all implicit `any` return types
-- [ ] Add return type linting rule to ESLint config
+- [x] Split the store into typed slices in [`src/store/slices/`](../src/store/slices) with a combined `StoreState` type
+- [ ] Add typed action creator helpers
 - [ ] Document action return type conventions
 
 ---
 
 ## Version 1.2 - Performance & UX
-**Timeline**: 1-2 months  
 **Theme**: Speed & Delight
 
-Focus on making the extension feel instant and responsive, even with hundreds of tabs. Implement memory-conscious features and keyboard-first workflows.
-
 ### Component Optimization
-- [ ] Wrap [`TabCard`](src/components/TabCard.tsx) with `React.memo` and custom comparator
-- [ ] Implement `React.memo` for [`Island`](src/components/Island.tsx) component
-- [ ] Add `useMemo` for expensive tab filtering operations
-- [ ] Implement `useCallback` for all event handlers passed to children
-- [ ] Create performance benchmarks for render times
+- [x] Wrap [`TabCard`](../src/components/TabCard.tsx) and [`Island`](../src/components/Island.tsx) in `React.memo`
+- [x] Memoize the drag overlay preview in [`Dashboard.tsx`](../src/components/Dashboard.tsx)
+- [x] Use `useMemo` and `useCallback` for list and filter work in the panels
+- [ ] Add render-time performance benchmarks
 
 ### Virtual Scrolling
-- [ ] Research and select virtual scrolling library (react-window vs react-virtualized vs @tanstack/react-virtual)
-- [ ] Implement virtual list for Live Workspace panel
-- [ ] Implement virtual list for Neural Vault panel
-- [ ] Handle drag-and-drop with virtual scrolling constraints
-- [ ] Add overscan configuration for smooth scrolling
-- [ ] Test with 500+ tabs to verify performance
+- [x] Use `@tanstack/react-virtual`
+- [x] Virtualize the Live Workspace panel in [`LivePanel.tsx`](../src/components/LivePanel.tsx)
+- [x] Virtualize the Vault panel in [`VaultPanel.tsx`](../src/components/VaultPanel.tsx)
+- [x] Virtualize search results
+- [x] Add overscan configuration
+- [x] Keep drag-and-drop working inside virtual lists
+- [ ] Run a manual performance check with 500+ tabs
 
 ### Drag Overlay Optimization
-- [ ] Create lightweight drag preview component
-- [ ] Use `CSS transform` instead of `top/left` for drag positioning
-- [ ] Implement `will-change` hints for GPU acceleration
-- [ ] Reduce drag overlay DOM complexity (remove nested elements)
-- [ ] Add drag ghost image caching
+- [x] Use a lightweight drag preview component (drag positioning uses `@dnd-kit` transforms)
+- [ ] Add `will-change` hints if profiling shows a need
+- [ ] Cache the drag ghost image if a custom ghost is added
 
 ### Optimistic UI for Vault
-- [ ] Implement optimistic updates for vault save operations
-- [ ] Add rollback mechanism for failed vault saves
-- [ ] Create pending state indicators for vault items
-- [ ] Implement optimistic delete with undo capability
-- [ ] Add toast notifications for vault operation status
+- [ ] Add optimistic updates for vault saves
+- [ ] Add rollback for failed vault saves
+- [ ] Add pending state indicators for vault items
+- [ ] Add optimistic delete with undo
+- [ ] Add toast notifications for vault operations
 
 ### Memory Management
-- [ ] Implement tab freezing detection (discarded tabs)
+- [x] Freeze tabs (discarded tabs) and show the frozen state in the UI
 - [ ] Add automatic tab suspension for inactive vault items
-- [ ] Create memory pressure monitoring
-- [ ] Implement aggressive cleanup for background tabs
-- [ ] Add user preference for memory management aggressiveness
+- [ ] Add memory pressure monitoring
+- [ ] Add aggressive cleanup for background tabs
+- [ ] Add a memory management preference in Settings
 
 ### Keyboard Shortcuts
-- [ ] Design keyboard shortcut schema (avoid Chrome reserved shortcuts)
-- [ ] Implement `Ctrl/Cmd+Shift+S` for quick save to vault
-- [ ] Add `Ctrl/Cmd+Shift+O` for opening vault
-- [ ] Implement arrow key navigation between tabs
-- [ ] Add `Enter` to activate tab, `Delete` to close/remove
-- [ ] Create keyboard shortcut help modal
-- [ ] Add shortcut customization in settings
+- [x] Add hotkey helpers with validation and duplicate checks in [`hotkeys.ts`](../src/utils/hotkeys.ts)
+- [x] Add customizable sidebar-toggle and manager-page hotkeys in Settings (synced to [`contentScript.ts`](../src/contentScript.ts))
+- [x] Add the `Ctrl/Cmd+Shift+M` browser command to open the manager page
+- [x] Arrow keys select search suggestions, `Enter` runs a command, `Escape` closes overlays
+- [ ] Add `Ctrl/Cmd+Shift+S` to save the active tab to the vault
+- [ ] Add `Ctrl/Cmd+Shift+O` to open the vault
+- [ ] Add arrow-key navigation and `Enter`/`Delete` actions in the tab lists
+- [ ] Add a keyboard shortcut help modal (the search help dialog covers search syntax only)
 
 ---
 
 ## Version 1.3 - Architecture Improvements
-**Timeline**: 2-3 months  
 **Theme**: Code Quality & Maintainability
 
-Refactor the monolithic store into domain-specific modules and establish clear architectural boundaries.
-
 ### Store Refactoring
-- [ ] Create [`useVaultStore.ts`](src/store/useVaultStore.ts) for vault-specific state
-  - [ ] Extract vault item CRUD operations
-  - [ ] Implement vault search and filtering
-  - [ ] Add vault persistence layer
-- [ ] Create [`useLiveTabsStore.ts`](src/store/useLiveTabsStore.ts) for live tab state
-  - [ ] Extract Chrome tab synchronization logic
-  - [ ] Implement tab grouping operations
-  - [ ] Add live tab filtering and search
-- [ ] Create [`useAppearanceStore.ts`](src/store/useAppearanceStore.ts) for UI state
-  - [ ] Extract theme and layout preferences
-  - [ ] Implement panel sizing state
-  - [ ] Add animation preference handling
-- [ ] Create [`useSyncStore.ts`](src/store/useSyncStore.ts) for synchronization state
-  - [ ] Extract sync status tracking
-  - [ ] Implement conflict resolution state
-  - [ ] Add sync queue management
-- [ ] Create store composition layer for cross-domain operations
-- [ ] Update all components to use new store imports
-- [ ] Deprecate and remove [`useStore.ts`](src/store/useStore.ts) monolith
+- [x] Create domain slices: tab, vault, UI, appearance, and command
+- [x] Compose slices in [`useStore.ts`](../src/store/useStore.ts)
+- [x] Update components to use the store slices
+- [ ] Split oversized slices as they grow
 
 ### Service Layer
-- [ ] Create [`src/services/`](src/services/) directory
-- [ ] Implement [`ChromeApiService.ts`](src/services/ChromeApiService.ts) with retry logic
-- [ ] Create [`StorageService.ts`](src/services/StorageService.ts) for persistence
-- [ ] Implement [`SyncService.ts`](src/services/SyncService.ts) for cloud operations
-- [ ] Add service factory and dependency injection pattern
-- [ ] Create service interfaces for test mocking
-- [ ] Migrate all direct Chrome API calls to service layer
+- [x] Create [`src/services/`](../src/services) with `tabService`, `vaultService`, `settingsService`, `storageService`, `quotaService`, `sidebarService`, `transferService`, `contextService`, and `messageService`
+- [x] Add retry helpers in `tabService` and `vaultService`
+- [x] Move component and store browser calls to services
+- Note: entry points [`background.ts`](../src/background.ts) and [`contentScript.ts`](../src/contentScript.ts) call browser APIs directly by design.
+- [ ] Add service interfaces for test mocking (optional; current tests stub browser APIs)
 
 ### Error Handling Standardization
-- [ ] Define error code taxonomy (ERR_STORAGE_QUOTA, ERR_NETWORK, etc.)
-- [ ] Create [`src/errors/`](src/errors/) with custom error classes
-- [ ] Implement error serialization for storage
-- [ ] Add error recovery strategies for each error type
-- [ ] Create user-facing error message mapping
-- [ ] Implement error analytics tracking
+- [ ] Define an error code taxonomy (quota, network, storage, and so on)
+- [ ] Add custom error classes in `src/errors/`
+- [ ] Add error serialization and recovery strategies
+- [ ] Add user-facing error message mapping
+- [ ] Add error analytics tracking (optional)
 
 ### Documentation
-- [ ] Add JSDoc to all exported functions
-- [ ] Document all component props with `@param` tags
-- [ ] Create architecture decision records (ADRs) for major choices
+- [ ] Add JSDoc to exported functions
+- [ ] Document component props with `@param` tags
+- [ ] Add architecture decision records (ADRs)
 - [ ] Document store state shape and update patterns
 - [ ] Add inline comments for complex DnD logic
-- [ ] Create contributor documentation
+- [ ] Expand contributor documentation in [`README.md`](../README.md)
 
 ---
 
 ## Version 2.0 - Feature Expansion
-**Timeline**: 3-6 months  
 **Theme**: Power User Features
 
-Major feature additions targeting power users and those who live in their browser.
-
-### Cloud Sync with Encryption
-- [ ] Research cloud storage providers (Firebase, AWS, self-hosted)
-- [ ] Implement end-to-end encryption using user-provided key
-- [ ] Create sync conflict resolution UI
-- [ ] Add sync scheduling (real-time vs manual)
-- [ ] Implement sync quota management
+### Sync Improvements (Current: browser storage sync)
+- [x] Store vault data in chunked sync storage with compression
+- [x] Add sync quota tracking, warning banner, and local fallback
+- [x] Keep sync settings across reloads
+- [ ] Add end-to-end encryption with a user key
+- [ ] Add a conflict resolution UI (currently last-timestamp wins)
 - [ ] Add sync history and restore points
-- [ ] Create device management UI
+- [ ] Add a device management UI
+- [ ] Add sync scheduling options
 
 ### Session Restore
-- [ ] Detect browser crash on startup
-- [ ] Implement session backup before crash
-- [ ] Create session restore UI with preview
-- [ ] Add selective restore (choose which tabs/groups)
-- [ ] Implement automatic crash recovery option
-- [ ] Create session timeline view
+- [ ] Detect a browser crash on startup
+- [ ] Back up the session before a crash
+- [ ] Add a session restore UI with a preview
+- [ ] Add selective restore (choose tabs and groups)
+- [ ] Add an automatic crash recovery option
+- [ ] Add a session timeline view
 
 ### Tab Session History
-- [ ] Implement versioning for saved sessions
-- [ ] Create timeline view of session changes
-- [ ] Add diff view between session versions
-- [ ] Implement point-in-time restore
+- [ ] Add versioning for saved sessions
+- [ ] Add a timeline view of session changes
+- [ ] Add a diff view between versions
+- [ ] Add point-in-time restore
 - [ ] Add automatic snapshots (hourly/daily)
-- [ ] Create pruning strategy for old versions
+- [ ] Add a pruning strategy for old versions
 
 ### Import/Export Enhancements
-- [ ] Implement HTML bookmark import
-- [ ] Add OneTab format compatibility
-- [ ] Create JSON export with full metadata
-- [ ] Add CSV export for analytics
-- [ ] Implement bulk import with duplicate detection
-- [ ] Add import preview and selective import
-- [ ] Create export templates (daily, weekly, full)
+- [x] Export JSON with full metadata (`.tabmanager.json`)
+- [x] Export a CSV list
+- [x] Add import preview, destination choice, and skip-existing (duplicate) handling in [`TransferDialog.tsx`](../src/components/TransferDialog.tsx)
+- [ ] Add HTML bookmark import
+- [ ] Add OneTab format support
+- [ ] Add export templates (daily, weekly, full)
 
 ### Theme System
-- [ ] Implement system preference detection for dark/light mode
+- [x] Detect the system dark/light preference (`theme: 'system'`)
+- [x] Add multiple themes and custom theme elements/accent in [`themeDefs.ts`](../src/utils/themeDefs.ts)
+- [x] Use CSS custom properties for theming (see [`index.css`](../src/index.css))
 - [ ] Add smooth theme transitions
-- [ ] Create theme-aware color palette
-- [ ] Implement CSS custom properties for theming
-- [ ] Add high contrast mode support
-- [ ] Create theme scheduling (time-based switching)
+- [ ] Add high contrast mode
+- [ ] Add theme scheduling (time-based switching)
 
 ### Custom CSS Injection
-- [ ] Add power user settings section
-- [ ] Implement CSS editor with syntax highlighting
-- [ ] Add live preview for custom CSS
-- [ ] Create safe CSS sandboxing
-- [ ] Implement CSS reset protection
-- [ ] Add community CSS theme sharing (optional)
+- [ ] Add a power user settings section
+- [ ] Add a CSS editor with syntax highlighting
+- [ ] Add a live preview
+- [ ] Add CSS sandboxing and reset protection
+- [ ] Add community theme sharing (optional)
 
 ---
 
-## Version 2.1 - Enterprise/Advanced Features
-**Timeline**: 6+ months  
+## Version 2.1 - Advanced Features
 **Theme**: Professional Workflows
 
-Features for users who manage complex browsing workflows across multiple contexts.
-
 ### Multi-Window Support
-- [ ] Track tabs across all browser windows
-- [ ] Implement window-specific workspaces
-- [ ] Add window grouping in UI
-- [ ] Create cross-window drag and drop
-- [ ] Implement window session management
+- Note: `tabService` accepts `windowId`, and search can target the current window or all windows.
+- [ ] Build a full multi-window UI
+- [ ] Add window-specific workspaces
+- [ ] Add window grouping in the UI
+- [ ] Add cross-window drag and drop
+- [ ] Add window session management
 - [ ] Add window layout templates
 
 ### Workspace Templates
-- [ ] Create predefined workspace layouts
-- [ ] Add template marketplace (optional)
-- [ ] Implement custom template creation
+- [ ] Add predefined workspace layouts
+- [ ] Add custom template creation
 - [ ] Add template sharing via export
-- [ ] Create template activation shortcuts
-- [ ] Implement template-based session restore
+- [ ] Add template activation shortcuts
+- [ ] Add template-based session restore
+- [ ] Add a template marketplace (optional)
 
 ### Automated Organization
-- [ ] Create rule engine for tab organization
-- [ ] Implement domain-based auto-grouping
-- [ ] Add time-based organization (work hours, etc.)
-- [ ] Create ML-based grouping suggestions
-- [ ] Implement auto-cleanup rules (close after X days)
-- [ ] Add rule testing and simulation mode
+- [ ] Add a rule engine for tab organization
+- [ ] Add domain-based auto-grouping
+- [ ] Add time-based organization
+- [ ] Add ML-based grouping suggestions
+- [ ] Add auto-cleanup rules (close after X days)
+- [ ] Add a rule test and simulation mode
 
 ### Analytics Dashboard
-- [ ] Implement tab usage tracking (privacy-respecting)
-- [ ] Create visualizations for tab patterns
-- [ ] Add productivity metrics (focus time, etc.)
-- [ ] Implement usage reports (daily/weekly/monthly)
-- [ ] Create tab lifecycle analytics
+- [ ] Add privacy-respecting tab usage tracking
+- [ ] Add visualizations for tab patterns
+- [ ] Add productivity metrics
+- [ ] Add usage reports (daily/weekly/monthly)
+- [ ] Add tab lifecycle analytics
 - [ ] Add exportable reports
 
 ### Vim-Style Navigation
-- [ ] Implement modal navigation system
+- [ ] Add a modal navigation system
 - [ ] Add `hjkl` navigation keys
-- [ ] Create command palette (`:` commands)
-- [ ] Implement quick jump to tab by number
+- [ ] Add a command palette (`:` commands)
+- [ ] Add quick jump to a tab by number
 - [ ] Add visual mode for multi-select
-- [ ] Create vim configuration options
+- [ ] Add Vim configuration options
 
 ---
 
 ## Technical Debt Backlog
 
 ### High Priority
-- [ ] Remove any remaining `any` types from codebase
+- [x] Enable TypeScript strict mode
+- [ ] Remove the ~300 `as any` casts in test files (source files are clean; see [`remaining-work.md`](./remaining-work.md))
 - [ ] Consolidate duplicate DnD logic between panels
-- [ ] Fix all ESLint warnings and add pre-commit hooks
-- [ ] Add comprehensive test coverage (target: 80%+)
-- [ ] Implement proper TypeScript strict mode compliance
+- [ ] Add an ESLint setup, fix warnings, and add pre-commit hooks
+- [ ] Raise branch coverage to 80%+ (current: ~84% lines, ~76% branches; gaps in [`testing-followups.md`](./testing-followups.md))
+- [ ] Catch and log rejected promises from fire-and-forget async calls (see [`testing-followups.md`](./testing-followups.md))
 
 ### Medium Priority
 - [ ] Refactor large components (>300 lines) into smaller units
-- [ ] Create shared animation configuration
-- [ ] Implement proper loading states for all async operations
-- [ ] Add request/response interceptors for Chrome API
-- [ ] Create automated dependency update workflow
+- [ ] Create a shared animation configuration
+- [ ] Add loading states for all async operations
+- [ ] Add request/response interceptors for browser API calls
+- [ ] Add an automated dependency update workflow
+- [ ] Finish Firefox packaging: replace the placeholder Gecko ID and add an AMO zip step (see [`build-firefox.mjs`](../scripts/build-firefox.mjs))
 
 ### Low Priority
-- [ ] Migrate to latest React 19 features (when stable)
-- [ ] Implement module federation for code splitting
+- [x] Move to React 19 (now on React 19.2)
+- [ ] Code splitting and module federation
 - [ ] Add visual regression testing
-- [ ] Create performance benchmarks CI pipeline
-- [ ] Document all magic numbers and constants
+- [ ] Add performance benchmarks to CI (search benchmarks exist via `npm run bench`)
+- [ ] Document remaining magic numbers and constants
 
 ---
 
@@ -304,11 +273,11 @@ Features for users who manage complex browsing workflows across multiple context
 2. **User Sovereignty**: Your data belongs to you. Privacy and local-first architecture are non-negotiable.
 3. **Powerful Simplicity**: Advanced features don't require advanced knowledge. Progressive disclosure of complexity.
 4. **Context Preservation**: Your browsing context matters. Never lose your place or your thought process.
-5. **Cross-Platform Unity**: Consistent experience across all Chromium browsers and eventually beyond.
+5. **Cross-Platform Unity**: Consistent experience across all Chromium browsers and other browsers.
 
 ### 3-Year Vision
-- **Year 1**: Solidify as the premier tab manager for Opera GX and Chrome power users
-- **Year 2**: Expand to Firefox, Safari, and mobile platforms with synchronized workspaces
+- **Year 1**: Solidify as the premier tab manager for Opera GX and Chrome power users; add Firefox support (build exists; store packaging open)
+- **Year 2**: Expand to Safari and mobile platforms with synchronized workspaces
 - **Year 3**: Introduce AI-powered organization and predictive workspace suggestions
 
 ### Success Metrics
