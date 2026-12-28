@@ -302,7 +302,7 @@ export function getTransferFileName(
   date: Date = new Date()
 ): string {
   const sourceLabel = source === 'both' ? 'all' : source;
-  return `tab-manager-${sourceLabel}-${getLocalDateStamp(date)}${extension}`;
+  return `${sourceLabel}-${getLocalDateStamp(date)}${extension}`;
 }
 
 export type TransferUrlKind = 'web' | 'file' | 'about' | 'browser';

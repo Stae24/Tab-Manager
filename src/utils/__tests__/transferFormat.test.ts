@@ -464,8 +464,8 @@ describe('duplicate detection and list exports', () => {
 
   it('creates dated file names for each source', () => {
     const date = new Date(2026, 11, 27);
-    expect(getTransferFileName('live', '.tabmanager.json', date)).toBe('tab-manager-live-2026-12-27.tabmanager.json');
-    expect(getTransferFileName('vault', '.csv', date)).toBe('tab-manager-vault-2026-12-27.csv');
-    expect(getTransferFileName('both', '.md', date)).toBe('tab-manager-all-2026-12-27.md');
+    expect(getTransferFileName('live', '.tabmanager.json', date)).toBe('live-2026-12-27.tabmanager.json');
+    expect(getTransferFileName('vault', '.csv', date)).toBe('vault-2026-12-27.csv');
+    expect(getTransferFileName('both', '.md', date)).toBe('all-2026-12-27.md');
   });
 });
