@@ -11,14 +11,14 @@
 The immediate focus is on stabilizing the existing codebase, eliminating technical debt, and ensuring robust error handling across all user interactions.
 
 ### Type System Consolidation
-- [ ] Audit and catalog all duplicate type definitions across [`src/types.ts`](src/types.ts) and [`src/types/index.ts`](src/types/index.ts)
-- [ ] Migrate all types from [`src/types.ts`](src/types.ts) to [`src/types/index.ts`](src/types/index.ts) with proper namespacing
-- [ ] Update all imports throughout the codebase to use consolidated types
-- [ ] Delete [`src/types.ts`](src/types.ts) after migration verification
+- [x] Audit and catalog all duplicate type definitions across [`src/types/index.ts`](src/types/index.ts)
+- [x] Migrate all types to [`src/types/index.ts`](src/types/index.ts) with proper namespacing
+- [x] Update all imports throughout the codebase to use consolidated types
+- [x] Delete the old `src/types.ts` after migration verification
 - [ ] Add strict type exports to prevent future duplication
 
 ### Error Boundaries & Resilience
-- [ ] Create [`src/components/ErrorBoundary.tsx`](src/components/ErrorBoundary.tsx) with DnD-specific recovery
+- [x] Create [`src/components/ErrorBoundary.tsx`](src/components/ErrorBoundary.tsx) with DnD-specific recovery
 - [ ] Implement storage error boundary for [`chrome.storage`](src/utils/chromeApi.ts) failures
 - [ ] Add graceful degradation UI for when Chrome API is unavailable
 - [ ] Create user-friendly error reporting component with retry actions
@@ -32,16 +32,16 @@ The immediate focus is on stabilizing the existing codebase, eliminating technic
 - [ ] Profile memory usage with Chrome DevTools and document baseline
 
 ### Background Script Cleanup
-- [ ] Add proper listener cleanup in [`background.ts`](src/background.ts) on extension update
-- [ ] Implement `chrome.runtime.onSuspend` handler
+- [x] Add proper listener cleanup in [`background.ts`](src/background.ts) on extension update
+- [x] Implement `chrome.runtime.onSuspend` handler
 - [ ] Remove orphaned message ports on disconnect
 - [ ] Add listener unsubscription for tab event handlers
 - [ ] Create lifecycle management utilities for background tasks
 
 ### Debug Infrastructure
-- [ ] Create [`src/utils/logger.ts`](src/utils/logger.ts) with DEBUG flag support
-- [ ] Replace all `console.log` with structured logger calls
-- [ ] Add log level filtering (debug, info, warn, error)
+- [x] Create [`src/utils/logger.ts`](src/utils/logger.ts) with DEBUG flag support
+- [x] Replace all `console.log` with structured logger calls
+- [x] Add log level filtering (debug, info, warn, error)
 - [ ] Gate all logging behind `process.env.NODE_ENV` checks
 - [ ] Document debug mode activation in development
 
@@ -330,5 +330,5 @@ This roadmap follows [Semantic Versioning](https://semver.org/). Each version in
 
 ---
 
-*Last Updated: 2026-01-30*  
+*Last Updated: 2026-12-28*  
 *Maintained by: Opera GX Island Manager Team*

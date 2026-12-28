@@ -55,6 +55,19 @@ export const initialize = (): void => {
     }
   }).catch(() => { });
 
+  // Keep hotkeys in sync with settings changes
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== 'sync') return;
+    const newSettings = changes.appearanceSettings?.newValue as AppearanceSettings | undefined;
+    if (!newSettings) return;
+    if (newSettings.sidebarToggleHotkey) {
+      settings.sidebarToggleHotkey = newSettings.sidebarToggleHotkey;
+    }
+    if (newSettings.managerPageHotkey) {
+      settings.managerPageHotkey = newSettings.managerPageHotkey;
+    }
+  });
+
   document.addEventListener('keydown', handleKeyDown);
 };
 

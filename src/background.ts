@@ -2,64 +2,7 @@ import { ISLAND_CREATION_REFRESH_DELAY_MS, REFRESH_UI_DELAY_MS } from './constan
 import { quotaService } from './services/quotaService';
 import { sidebarService, setupSidebarMessageListener } from './services/sidebarService';
 import { mergeAppearanceSettings, defaultAppearanceSettings } from './store/utils';
-import { logger, setDebugMode } from './utils/logger';
-
-async function loadSettings() {
-  let settings = defaultAppearanceSettings;
-  try {
-    const result = await chrome.storage.sync.get(['appearanceSettings']);
-    settings = result.appearanceSettings
-      ? mergeAppearanceSettings(result.appearanceSettings)
-      : defaultAppearanceSettings;
-
-    setDebugMode(settings.debugMode ?? false);
-  } catch (error) {
-    logger.error('Background', 'Failed to load appearance settings:', error);
-  }
-  return settings;
-}
-
-async function openExtensionTab(): Promise<chrome.tabs.Tab | undefined> {
-  const settings = await loadSettings();
-
-  logger.debug('Background', 'Focus existing tab setting:', settings.focusExistingTab);
-
-  if (settings.focusExistingTab) {
-    const extensionUrl = chrome.runtime.getURL('index.html');
-    const tabs = await chrome.tabs.query({ url: extensionUrl });
-
-    if (tabs.length > 0) {
-      const existingTab = tabs[0];
-      if (typeof existingTab.id === 'number') {
-        logger.debug('Background', 'Found existing tab, focusing:', existingTab.id);
-        const updatedTab = await chrome.tabs.update(existingTab.id, { active: true });
-        if (existingTab.windowId !== undefined) {
-          await chrome.windows.update(existingTab.windowId, { focused: true });
-        }
-        return updatedTab ?? existingTab;
-      } else {
-        logger.debug('Background', 'Existing tab has no valid ID, creating new tab');
-      }
-    }
-  }
-
-  const tab = await chrome.tabs.create({ url: chrome.runtime.getURL('index.html') });
-  logger.debug('Background', 'Created tab:', { id: tab.id, url: tab.url, pendingUrl: tab.pendingUrl });
-
-  logger.debug('Background', 'Auto-pin setting:', settings.autoPinTabManager);
-
-  if (settings.autoPinTabManager && tab.id) {
-    try {
-      logger.debug('Background', 'Attempting to pin tab:', tab.id);
-      const updatedTab = await chrome.tabs.update(tab.id, { pinned: true });
-      logger.debug('Background', 'Pin result:', { id: updatedTab?.id, pinned: updatedTab?.pinned });
-    } catch (error) {
-      logger.error('Background', 'Failed to pin tab:', error);
-    }
-  }
-
-  return tab;
-}
+import { logger } from './utils/logger';
 
 chrome.action.onClicked.addListener(async (tab) => {
   try {

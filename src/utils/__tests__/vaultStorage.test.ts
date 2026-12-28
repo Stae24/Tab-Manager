@@ -58,15 +58,20 @@ vi.stubGlobal('chrome', {
   },
 });
 
-import {
+import { vaultService, KEY_ORDER } from '../../services/vaultService';
+import { quotaService } from '../../services/quotaService';
+
+const {
   saveVault,
   loadVault,
-  getVaultQuota,
   toggleSyncMode,
   migrateFromLegacy,
+} = vaultService;
+
+const {
+  getVaultQuota,
   getStorageStats,
-} from '../vaultStorage';
-import { KEY_ORDER } from '../../services/vaultService';
+} = quotaService;
 import { isVaultUrlSaved } from '../vaultConnection';
 import type { VaultItem } from '../../types/index';
 
@@ -425,9 +430,7 @@ describe('vaultStorage - quota fallback', () => {
       },
     } as typeof chrome;
 
-    const { saveVault: testSaveVault } = await import('../vaultStorage');
-
-    const result = await testSaveVault(vault, { syncEnabled: true });
+    const result = await vaultService.saveVault(vault, { syncEnabled: true });
 
     expect(result.success).toBe(true);
     expect(result.fallbackToLocal).toBe(true);
@@ -462,9 +465,7 @@ describe('vaultStorage - quota fallback', () => {
       },
     } as typeof chrome;
     
-    const { saveVault: testSaveVault } = await import('../vaultStorage');
-    
-    const result = await testSaveVault(vault, { syncEnabled: true });
+    const result = await vaultService.saveVault(vault, { syncEnabled: true });
     
     expect(result.success).toBe(true);
     expect(result.fallbackToLocal).toBe(true);

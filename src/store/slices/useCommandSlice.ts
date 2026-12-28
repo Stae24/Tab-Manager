@@ -2,6 +2,8 @@ import { StateCreator } from 'zustand';
 import { Command } from '../commands/types';
 import { StoreState } from '../types';
 
+const UNDO_STACK_LIMIT = 200;
+
 export interface CommandSlice {
   undoStack: Command[];
   redoStack: Command[];
@@ -17,7 +19,7 @@ export const createCommandSlice: StateCreator<StoreState, [], [], CommandSlice> 
   executeCommand: async (command: Command) => {
     await command.execute();
     set((state: StoreState) => ({
-      undoStack: [...state.undoStack, command],
+      undoStack: [...state.undoStack, command].slice(-UNDO_STACK_LIMIT),
       redoStack: [],
     }));
   },
@@ -45,7 +47,7 @@ export const createCommandSlice: StateCreator<StoreState, [], [], CommandSlice> 
     await command.execute();
 
     set((state: StoreState) => ({
-      undoStack: [...state.undoStack, command],
+      undoStack: [...state.undoStack, command].slice(-UNDO_STACK_LIMIT),
       redoStack: state.redoStack.slice(1),
     }));
     

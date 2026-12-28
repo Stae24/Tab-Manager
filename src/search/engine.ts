@@ -1,4 +1,5 @@
 import { Tab, Island, VaultItem, LiveItem } from '../types/index';
+import { tabService } from '../services/tabService';
 import { parseQuery } from './parser';
 import { applyAllFilters, applyTextSearch } from './filters';
 import { executeCommandsSequentially } from './commands';
@@ -21,9 +22,8 @@ export interface SearchOptions {
 }
 
 export async function getAllTabs(scope: 'current' | 'all' = 'current'): Promise<Tab[]> {
-  const queryOpts: chrome.tabs.QueryInfo = scope === 'all' ? {} : { currentWindow: true };
-  const chromeTabs = await chrome.tabs.query(queryOpts);
-  const extensionPrefix = `chrome-extension://${chrome.runtime.id}/`;
+  const chromeTabs = await tabService.getSearchTabs(scope);
+  const extensionPrefix = tabService.getExtensionUrlPrefix();
 
   return chromeTabs
     .filter((t) => t.id !== undefined)
@@ -47,8 +47,7 @@ export async function getAllTabs(scope: 'current' | 'all' = 'current'): Promise<
 export async function getGroups(scope: 'current' | 'all' = 'current'): Promise<Map<number, Island>> {
   const groupMap = new Map<number, Island>();
 
-  const queryOpts: chrome.tabGroups.QueryInfo = scope === 'all' ? {} : { windowId: chrome.windows.WINDOW_ID_CURRENT };
-  const chromeGroups = await chrome.tabGroups.query(queryOpts);
+  const chromeGroups = await tabService.getSearchGroups(scope);
 
   for (const g of chromeGroups) {
     groupMap.set(g.id, {
@@ -101,21 +100,29 @@ export function sortResults(results: SearchResult[], sort: SortType): SearchResu
   return sorted;
 }
 
-export async function search(
-  query: string,
-  options: SearchOptions = {}
-): Promise<{ results: SearchResult[]; parsedQuery: ParsedQuery }> {
+interface SearchInternalResult {
+  results: SearchResult[];
+  parsedQuery: ParsedQuery;
+  tabs: Tab[];
+  context: SearchContext;
+}
+
+async function searchInternal(query: string, options: SearchOptions): Promise<SearchInternalResult> {
   const { scope = 'current', vaultItems = [], localPatterns = [] } = options;
 
   const parsedQuery = parseQuery(query);
 
   // If there's no text terms, bangs, commands, or excluded terms, return empty results
   if (parsedQuery.textTerms.length === 0 && parsedQuery.bangs.length === 0 && parsedQuery.commands.length === 0 && parsedQuery.excludedTextTerms.length === 0) {
-    return { results: [], parsedQuery };
+    return {
+      results: [],
+      parsedQuery,
+      tabs: [],
+      context: buildSearchContext([], vaultItems, new Map(), scope, localPatterns)
+    };
   }
 
   const [tabs, groups] = await Promise.all([getAllTabs(scope), getGroups(scope)]);
-
   const context = buildSearchContext(tabs, vaultItems, groups, scope, localPatterns);
 
   const titleScopeBang = parsedQuery.bangs.find((b) => b.type === 'title');
@@ -145,20 +152,25 @@ export async function search(
 
   const sortedResults = sortResults(results, parsedQuery.sort);
 
-  return { results: sortedResults, parsedQuery };
+  return { results: sortedResults, parsedQuery, tabs, context };
+}
+
+export async function search(
+  query: string,
+  options: SearchOptions = {}
+): Promise<{ results: SearchResult[]; parsedQuery: ParsedQuery }> {
+  const { results, parsedQuery } = await searchInternal(query, options);
+  return { results, parsedQuery };
 }
 
 export async function searchAndExecute(
   query: string,
   options: SearchOptions = {}
 ): Promise<{ results: SearchResult[]; parsedQuery: ParsedQuery; commandResults?: Awaited<ReturnType<typeof executeCommandsSequentially>> }> {
-  const { results, parsedQuery } = await search(query, options);
+  const { results, parsedQuery, tabs, context } = await searchInternal(query, options);
 
   // Execute commands when there are commands and results to operate on
   if (parsedQuery.commands.length > 0 && results.length > 0) {
-    const [tabs, groups] = await Promise.all([getAllTabs(options.scope || 'current'), getGroups(options.scope || 'current')]);
-    const context = buildSearchContext(tabs, options.vaultItems || [], groups, options.scope || 'current', options.localPatterns || []);
-
     const matchedTabs = results.map((r) => r.tab);
     const commandResults = await executeCommandsSequentially(parsedQuery.commands, matchedTabs, context);
 
@@ -168,9 +180,6 @@ export async function searchAndExecute(
   // If there are commands but no results (e.g., command-only query with filters that matched nothing),
   // still try to execute on all tabs when there's only a command with no text/bangs
   if (parsedQuery.commands.length > 0 && results.length === 0) {
-    const [tabs, groups] = await Promise.all([getAllTabs(options.scope || 'current'), getGroups(options.scope || 'current')]);
-    const context = buildSearchContext(tabs, options.vaultItems || [], groups, options.scope || 'current', options.localPatterns || []);
-
     // Execute command on all tabs when there's a command but no text or bangs
     const commandResults = await executeCommandsSequentially(parsedQuery.commands, tabs, context);
 

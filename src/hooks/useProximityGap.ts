@@ -26,6 +26,7 @@ export const useProximityGap = (gapId: string, active: Active | null, isDragging
     if (!active || isDraggingGroup) {
       cachedPositionRef.current = null;
       lastDragIdRef.current = null;
+      lastCalculationRef.current = null;
       setExpanded(false);
       setExpandedHeight(0);
       return;
@@ -34,6 +35,7 @@ export const useProximityGap = (gapId: string, active: Active | null, isDragging
     const activeId = String(active.id);
 
     if (activeId !== lastDragIdRef.current && gapRef.current) {
+      lastCalculationRef.current = null;
       const rect = gapRef.current.getBoundingClientRect();
       cachedPositionRef.current = {
         top: rect.top,
@@ -91,6 +93,7 @@ export const useProximityGap = (gapId: string, active: Active | null, isDragging
 
     if (!pointerPosition) {
       setExpanded(false);
+      setExpandedHeight(0);
       return;
     }
 
@@ -138,12 +141,6 @@ export const useProximityGap = (gapId: string, active: Active | null, isDragging
     } else {
       setExpandedHeight(0);
     }
-
-    // Cleanup function
-    return () => {
-      // Reset cached calculation on unmount or before next effect run
-      // Note: we don't reset expanded state here as it's handled by dependencies
-    };
   }, [active, isDraggingGroup, pointerPosition, panelType, disableProximityGap]);
 
   return { ref, isOver, expanded, expandedHeight };

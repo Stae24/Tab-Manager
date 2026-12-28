@@ -34,6 +34,7 @@ import { isSearchActive } from '../search';
 import { cn } from '../utils/cn';
 import { closeTab, closeTabs, createIsland } from '../utils/chromeApi';
 import { tabService } from '../services/tabService';
+import { messageService } from '../services/messageService';
 import { Island as IslandType, Tab as TabType, UniversalId, LiveItem, VaultItem } from '../types/index';
 import { ErrorBoundary } from './ErrorBoundary';
 import { logger } from '../utils/logger';
@@ -62,17 +63,21 @@ const BOTTOM_ZONES = ['live-bottom', 'vault-bottom'];
 
 function waitForNextRefresh(timeoutMs = 1000): Promise<void> {
   return new Promise((resolve) => {
-    const handler = (message: { type: string }) => {
-      if (message.type === 'REFRESH_TABS') {
-        chrome.runtime.onMessage.removeListener(handler);
-        resolve();
-      }
-    };
-    chrome.runtime.onMessage.addListener(handler);
-    setTimeout(() => {
-      chrome.runtime.onMessage.removeListener(handler);
+    let unsubscribe: (() => void) | null = null;
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      unsubscribe?.();
       resolve();
-    }, timeoutMs);
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    unsubscribe = messageService.onMessage((message) => {
+      if (message.type === 'REFRESH_TABS') {
+        finish();
+      }
+    });
   });
 }
 
@@ -418,7 +423,7 @@ export const Dashboard: React.FC = () => {
         setCreatingTabId(tabId);
 
         try {
-          await chrome.runtime.sendMessage({ type: 'START_ISLAND_CREATION' });
+          await messageService.send({ type: 'START_ISLAND_CREATION' });
           started = true;
         } catch (sendError) {
           logger.error('Dashboard', 'START_ISLAND_CREATION sendMessage failed:', sendError);
@@ -435,7 +440,7 @@ export const Dashboard: React.FC = () => {
         }
 
         if (started) {
-          await chrome.runtime.sendMessage({ type: 'END_ISLAND_CREATION' });
+          await messageService.send({ type: 'END_ISLAND_CREATION' });
         }
 
         await waitForNextRefresh();

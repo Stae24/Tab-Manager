@@ -1,6 +1,7 @@
 import { UniqueIdentifier } from '@dnd-kit/core';
 import { Island, Tab, VaultItem, VaultTab, VaultIsland, AppearanceSettings, LiveItem, HotkeyBinding, AccentMode } from '../types/index';
 import { logger } from '../utils/logger';
+import { storageService } from '../services/storageService';
 import {
   DEBOUNCE_DEFAULT_MS,
   CHROME_32BIT_INT_MAX,
@@ -87,7 +88,7 @@ import {
 
 export const VALID_THEMES = ['dark', 'light', 'system', 'dark-pro', 'ocean', 'forest', 'sunset', 'dracula', 'nord', 'monokai', 'solarized-light', 'solarized-dark', 'midnight', 'cyberpunk', 'coffee'] as const;
 
-export const debounce = <T extends (...args: any[]) => any>(fn: T, ms = DEBOUNCE_DEFAULT_MS) => {
+export const debounce = <T extends (...args: never[]) => unknown>(fn: T, ms = DEBOUNCE_DEFAULT_MS) => {
   let timeoutId: ReturnType<typeof setTimeout>;
   return function (this: unknown, ...args: Parameters<T>) {
     clearTimeout(timeoutId);
@@ -594,9 +595,23 @@ export type SyncState = Partial<{
   settingsPanelWidth: number;
 }>;
 
+let pendingRetryTimer: ReturnType<typeof setTimeout> | null = null;
+let latestSyncPayload: SyncState | null = null;
+
+const clearPendingRetry = () => {
+  if (pendingRetryTimer) {
+    clearTimeout(pendingRetryTimer);
+    pendingRetryTimer = null;
+  }
+};
+
 export const performSync = async (settings: SyncState, retryCount = 0) => {
+  clearPendingRetry();
+  latestSyncPayload = settings;
+
   try {
-    await chrome.storage.sync.set(settings);
+    await storageService.setSync(settings);
+    latestSyncPayload = null;
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
     const isQuotaError = message.includes('QUOTA_EXCEEDED');
@@ -606,7 +621,12 @@ export const performSync = async (settings: SyncState, retryCount = 0) => {
 
     if (retryCount < MAX_SYNC_RETRIES && (isQuotaError || isThrottled)) {
       const delay = INITIAL_SYNC_BACKOFF * Math.pow(2, retryCount);
-      setTimeout(() => performSync(settings, retryCount + 1), delay);
+      pendingRetryTimer = setTimeout(() => {
+        pendingRetryTimer = null;
+        if (latestSyncPayload) {
+          void performSync(latestSyncPayload, retryCount + 1);
+        }
+      }, delay);
     }
   }
 };
@@ -624,10 +644,10 @@ export type LocalSettingsState = Partial<{
 
 export const performLocalSync = async (settings: LocalSettingsState) => {
   try {
-    const current = await chrome.storage.local.get([LOCAL_UI_SETTINGS_KEY]);
+    const current = await storageService.getLocal([LOCAL_UI_SETTINGS_KEY]);
     const existing = (current[LOCAL_UI_SETTINGS_KEY] as LocalSettingsState) || {};
     const merged = { ...existing, ...settings };
-    await chrome.storage.local.set({ [LOCAL_UI_SETTINGS_KEY]: merged });
+    await storageService.setLocal({ [LOCAL_UI_SETTINGS_KEY]: merged });
   } catch (error: unknown) {
     logger.error('LocalSyncSettings', 'Failed to save local settings:', error);
   }

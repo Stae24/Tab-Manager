@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useStore } from '../store/useStore';
 import { REFRESH_TABS_DEBOUNCE_MS } from '../constants';
+import { messageService, RuntimeMessage } from '../services/messageService';
 
 const OPERATION_TIMEOUT_MS = 5000;
 
@@ -21,7 +22,7 @@ export const useTabSync = () => {
   useEffect(() => {
     useStore.getState().syncLiveTabs();
 
-    const listener = (message: { type: string; tabId?: number; groupId?: number }) => {
+    const listener = (message: RuntimeMessage) => {
       if (message.type === 'TAB_MOVED' && message.tabId !== undefined) {
         const { removePendingOperation } = useStore.getState();
         clearOperationTimeout(message.tabId);
@@ -54,7 +55,7 @@ export const useTabSync = () => {
       }
     };
 
-    chrome.runtime.onMessage.addListener(listener);
+    const unsubscribe = messageService.onMessage(listener);
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
@@ -65,7 +66,7 @@ export const useTabSync = () => {
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
-      chrome.runtime.onMessage.removeListener(listener);
+      unsubscribe();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       if (refreshTimeout.current) clearTimeout(refreshTimeout.current);
       operationTimeouts.current.forEach((timeout) => clearTimeout(timeout));

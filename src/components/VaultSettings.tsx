@@ -5,6 +5,7 @@ import { Toggle } from './ui/Toggle';
 import { cn } from '../utils/cn';
 import type { AppearanceSettings, VaultStorageResult, VaultQuotaInfo, QuotaWarningLevel } from '../types';
 import { CHROME_SYNC_QUOTA_BYTES } from '../constants';
+import { logger } from '../utils/logger';
 import type { SettingSection } from './AppearanceSettingsPanel';
 
 export const SETTING_SECTIONS: SettingSection[] = [
@@ -90,8 +91,8 @@ export const VaultSettings: React.FC<VaultSettingsProps> = ({
                             const previousValue = appearanceSettings.vaultSyncEnabled;
                             try {
                                 await setVaultSyncEnabled(checked);
-                            } catch (error) {
-                                console.error('Failed to toggle vault sync:', error);
+                            } catch (error: unknown) {
+                                logger.error('[VaultSettings] Failed to toggle vault sync:', error);
                                 setAppearanceSettings({ vaultSyncEnabled: previousValue });
                             }
                         }}

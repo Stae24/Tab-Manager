@@ -11,6 +11,11 @@ export default defineConfig({
         contentScript: 'src/contentScript.ts'
       },
       output: {
+        manualChunks: (id) => {
+          if (id.includes('node_modules/@dnd-kit')) return 'vendor-dnd';
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'vendor-react';
+          return undefined;
+        },
         entryFileNames: (chunkInfo) => {
           if (chunkInfo.name === 'background') {
             return 'background.js';

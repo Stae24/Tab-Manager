@@ -5,6 +5,7 @@ import { tabService } from '../../services/tabService';
 import { logger } from '../../utils/logger';
 import { parseNumericId, isIsland } from '../utils';
 import { initBrowserCapabilities } from '../../utils/browser';
+import { normalizeConnectionUrl } from '../../utils/urlNormalization';
 import { prepareOptimisticMove } from '../operations/moveItem';
 
 import type { StoreState } from '../types';
@@ -139,7 +140,9 @@ export const createTabSlice: StateCreator<StoreState, [], [], TabSlice> = (set, 
     setIsUpdating(false);
 
     if (!success) {
-      const revertIslands = islands.map((item: LiveItem) => {
+      // Revert against the latest state so concurrent updates are not clobbered
+      const latestIslands = get().islands;
+      const revertIslands = latestIslands.map((item: LiveItem) => {
         if (String(item.id) === idStr && 'tabs' in item) {
           return { ...item, collapsed: !newCollapsedState };
         }
@@ -222,16 +225,11 @@ export const createTabSlice: StateCreator<StoreState, [], [], TabSlice> = (set, 
     try {
       const currentTabs = await tabService.getCurrentWindowTabs();
       const urlMap = new Map<string, chrome.tabs.Tab[]>();
-      currentTabs.forEach(tab => {
+      currentTabs.forEach((tab: chrome.tabs.Tab) => {
         const urlString = tab.url || tab.pendingUrl;
         if (urlString) {
-          try {
-            const url = new URL(urlString);
-            const normalized = `${url.protocol}//${url.host.toLowerCase()}${url.pathname.replace(/\/+$/, '').toLowerCase()}${url.search}`;
-            const existing = urlMap.get(normalized) || [];
-            urlMap.set(normalized, [...existing, tab]);
-          } catch (e) {
-            const normalized = urlString.split('#')[0].trim().replace(/\/+$/, '');
+          const normalized = normalizeConnectionUrl(urlString);
+          if (normalized) {
             const existing = urlMap.get(normalized) || [];
             urlMap.set(normalized, [...existing, tab]);
           }

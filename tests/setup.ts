@@ -30,6 +30,7 @@ const chromeMock = {
   },
   tabs: {
     query: vi.fn(),
+    get: vi.fn().mockResolvedValue({ id: 1 }),
     create: vi.fn().mockResolvedValue({ id: 1 }),
     update: vi.fn().mockResolvedValue({ id: 1, focused: true }),
     move: vi.fn().mockResolvedValue([{ id: 1 }]),
@@ -81,8 +82,11 @@ const chromeMock = {
   },
 };
 
-// @ts-ignore
-global.chrome = chromeMock as any;
+Object.defineProperty(globalThis, 'chrome', {
+  value: chromeMock,
+  writable: true,
+  configurable: true,
+});
 
 // Mock matchMedia for theme detection
 Object.defineProperty(window, 'matchMedia', {

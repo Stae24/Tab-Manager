@@ -850,6 +850,19 @@ function migrateLegacyVaultTab(tab: unknown): VaultTab | null {
 export const vaultService = {
   withVaultWriteLock: <T>(task: () => Promise<T>): Promise<T> => withVaultWriteLock(task),
 
+  /**
+   * Returns true when the vault fits in sync storage with any supported
+   * minification/compression tier. Used as a pre-check before saving.
+   */
+  canFitInSync: async (vault: VaultItem[], availableBytes: number): Promise<boolean> => {
+    try {
+      await tryCompressionTiers(vault, availableBytes);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
   loadVault: async (config: VaultStorageConfig): Promise<VaultLoadResult> => {
     await migrateToLocalKey();
     

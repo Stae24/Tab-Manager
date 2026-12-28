@@ -1,13 +1,24 @@
 import type { HotkeyBinding } from '../types/index';
 
 export const matchesHotkey = (event: KeyboardEvent, binding: HotkeyBinding): boolean => {
-  const codeMatches = event.code === binding.code;
-  const ctrlMatches = (event.ctrlKey || event.metaKey) === (binding.ctrl || binding.meta);
-  const metaMatches = event.metaKey === binding.meta;
-  const altMatches = event.altKey === binding.alt;
-  const shiftMatches = event.shiftKey === binding.shift;
+  if (event.code !== binding.code) return false;
 
-  return codeMatches && ctrlMatches && metaMatches && altMatches && shiftMatches;
+  const wantCtrl = binding.ctrl;
+  const wantMeta = binding.meta;
+
+  let primaryMatches: boolean;
+  if (wantCtrl && wantMeta) {
+    // "Primary modifier": either Ctrl (Linux/Windows) or Cmd (Mac)
+    primaryMatches = event.ctrlKey || event.metaKey;
+  } else if (wantCtrl) {
+    primaryMatches = event.ctrlKey && !event.metaKey;
+  } else if (wantMeta) {
+    primaryMatches = event.metaKey && !event.ctrlKey;
+  } else {
+    primaryMatches = !event.ctrlKey && !event.metaKey;
+  }
+
+  return primaryMatches && event.altKey === binding.alt && event.shiftKey === binding.shift;
 };
 
 export const DEFAULT_SIDEBAR_TOGGLE_HOTKEY: HotkeyBinding = {

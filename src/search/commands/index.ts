@@ -4,7 +4,6 @@ import { parseNumericId } from '../../store/utils';
 import { useStore } from '../../store/useStore';
 import { findItemInList } from '../../store/utils';
 import { tabService } from '../../services/tabService';
-import { ungroupTab } from '../../utils/chromeApi';
 import { logger } from '../../utils/logger';
 
 const deleteCommand: CommandFunction = async (
@@ -24,7 +23,7 @@ const deleteCommand: CommandFunction = async (
   }
 
   try {
-    await chrome.tabs.remove(tabIds);
+    await tabService.closeTabs(tabIds);
     return { success: true, affectedCount: tabIds.length };
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
@@ -84,10 +83,10 @@ const freezeCommand: CommandFunction = async (
   }
 
   logger.debug('[freezeCommand] Discarding tabs:', tabIds);
-  const results = await Promise.allSettled(tabIds.map((id) => chrome.tabs.discard(id)));
+  const results = await Promise.allSettled(tabIds.map((id) => tabService.discardTab(id)));
   
-  const successful = results.filter((r): r is PromiseFulfilledResult<chrome.tabs.Tab> => 
-    r.status === 'fulfilled' && r.value !== null
+  const successful = results.filter((r): r is PromiseFulfilledResult<chrome.tabs.Tab | undefined> => 
+    r.status === 'fulfilled' && r.value != null
   );
   const failed = results.filter((r) => (r.status === 'rejected') || (r.status === 'fulfilled' && !r.value));
 
@@ -155,7 +154,7 @@ const ungroupCommand: CommandFunction = async (
   }
 
   try {
-    await ungroupTab(tabIds);
+    await tabService.ungroupTab(tabIds);
     return { success: true, affectedCount: tabIds.length };
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);

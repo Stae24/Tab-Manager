@@ -51,6 +51,24 @@ describe('hotkeys util', () => {
             const binding = { code: 'Space', ctrl: true, meta: true, alt: false, shift: false };
             expect(matchesHotkey(event, binding)).toBe(true);
         });
+
+        it('matches primary modifier binding on Linux/Windows (Ctrl only)', () => {
+            const event = { code: 'Space', ctrlKey: true, metaKey: false, altKey: false, shiftKey: true } as KeyboardEvent;
+            const binding = { code: 'Space', ctrl: true, meta: true, alt: false, shift: true };
+            expect(matchesHotkey(event, binding)).toBe(true);
+        });
+
+        it('rejects Ctrl press for a meta-only binding', () => {
+            const event = { code: 'KeyS', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false } as KeyboardEvent;
+            const binding = { code: 'KeyS', ctrl: false, meta: true, alt: false, shift: false };
+            expect(matchesHotkey(event, binding)).toBe(false);
+        });
+
+        it('rejects modifier press for a no-modifier binding', () => {
+            const event = { code: 'KeyS', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false } as KeyboardEvent;
+            const binding = { code: 'KeyS', ctrl: false, meta: false, alt: false, shift: false };
+            expect(matchesHotkey(event, binding)).toBe(false);
+        });
     });
 
     describe('formatHotkey', () => {

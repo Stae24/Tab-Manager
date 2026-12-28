@@ -275,5 +275,7 @@ const init = async () => {
   });
 };
 
-init();
+init().catch((error: unknown) => {
+  logger.error('Store', 'Initialization failed:', error);
+});
 export type { StoreState };

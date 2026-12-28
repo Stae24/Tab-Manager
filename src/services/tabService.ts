@@ -29,6 +29,16 @@ const withRetry = async <T>(fn: () => Promise<T>, label: string, maxAttempts = M
 };
 
 export const tabService = {
+  getSearchTabs: async (scope: 'current' | 'all'): Promise<chrome.tabs.Tab[]> => {
+    return chrome.tabs.query(scope === 'all' ? {} : { currentWindow: true });
+  },
+
+  getSearchGroups: async (scope: 'current' | 'all'): Promise<chrome.tabGroups.TabGroup[]> => {
+    return chrome.tabGroups.query(scope === 'all' ? {} : { windowId: chrome.windows.WINDOW_ID_CURRENT });
+  },
+
+  getExtensionUrlPrefix: (): string => `chrome-extension://${chrome.runtime.id}/`,
+
   getLiveTabsAndGroups: async (): Promise<LiveItem[]> => {
     const [chromeTabs, chromeGroups] = await Promise.all([
       chrome.tabs.query({ currentWindow: true }),

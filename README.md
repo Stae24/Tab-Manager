@@ -95,11 +95,14 @@ Tab Manager/
 │   ├── hooks/              # Custom React hooks
 │   ├── types/              # TypeScript types
 │   │   └── index.ts        # Canonical type exports
+│   ├── search/             # Search parser, filters, and commands
 │   ├── background.ts       # Extension service worker
+│   ├── contentScript.ts    # Page hotkey listener
 │   └── __tests__/          # Integration tests
-├── AGENTS.md               # Project knowledge base
-├── COMPONENT_SUMMARY.md    # Component overview
-└── SETTINGS.md             # Settings documentation
+├── docs/                   # Plans and documentation
+│   ├── ROADMAP.md          # Product roadmap
+│   └── SETTINGS.md         # Settings documentation
+└── AGENTS.md               # Project knowledge base
 ```
 
 ## Key Features
@@ -186,7 +189,7 @@ npx vitest
 
 ## Known Issues
 
-See [ROADMAP.md](./ROADMAP.md) and [PRIORITY_RANKINGS.md](./PRIORITY_RANKINGS.md) for technical debt and planned improvements.
+See [docs/ROADMAP.md](./docs/ROADMAP.md) for planned improvements and [docs/audit-sprints.md](./docs/audit-sprints.md) for audit notes.
 
 ## License
 

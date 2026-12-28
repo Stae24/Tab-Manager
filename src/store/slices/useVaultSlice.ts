@@ -58,8 +58,34 @@ async function checkQuotaBeforeVaultChange(
   }
 
   // Tier 3: Try with minification + compression tiers (matches what saveVault does)
-  // Only reach here if standard compression doesn't fit
+  if (typeof vaultService.canFitInSync === 'function') {
+    const fits = await vaultService.canFitInSync(candidateVault, maxBytes);
+    if (fits) {
+      return { allowed: true, shouldSwitchToLocal: false };
+    }
+  }
+
   return { allowed: false, shouldSwitchToLocal: true };
+}
+
+async function calculateInsertionIndex(): Promise<number> {
+  const currentWindowTabs = await tabService.getCurrentWindowTabs();
+  const currentWindowGroups = await tabService.getCurrentWindowGroups();
+
+  if (currentWindowGroups.length > 0) {
+    const groupsWithIndices = currentWindowGroups.map(g => {
+      const groupTabs = currentWindowTabs.filter(t => t.groupId === g.id);
+      const maxIndex = groupTabs.length > 0 ? Math.max(...groupTabs.map(t => t.index)) : -1;
+      return { ...g, maxIndex };
+    }).filter(g => g.maxIndex !== -1);
+
+    if (groupsWithIndices.length > 0) {
+      const lastGroup = groupsWithIndices.reduce((prev, current) => (current.maxIndex > prev.maxIndex) ? current : prev);
+      return lastGroup.maxIndex + 1;
+    }
+  }
+
+  return currentWindowTabs.length;
 }
 
 async function checkQuotaBeforeSave(
@@ -560,24 +586,7 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
       }
       if (!foundTab) return;
 
-      let insertionIndex = 0;
-      const currentWindowTabs = await tabService.getCurrentWindowTabs();
-      const currentWindowGroups = await tabService.getCurrentWindowGroups();
-
-      if (currentWindowGroups.length > 0) {
-        const groupsWithIndices = currentWindowGroups.map(g => {
-          const groupTabs = currentWindowTabs.filter(t => t.groupId === g.id);
-          const maxIndex = groupTabs.length > 0 ? Math.max(...groupTabs.map(t => t.index)) : -1;
-          return { ...g, maxIndex };
-        }).filter(g => g.maxIndex !== -1);
-
-        if (groupsWithIndices.length > 0) {
-          const lastGroup = groupsWithIndices.reduce((prev, current) => (current.maxIndex > prev.maxIndex) ? current : prev);
-          insertionIndex = lastGroup.maxIndex + 1;
-        }
-      } else if (currentWindowTabs.length > 0) {
-        insertionIndex = currentWindowTabs.length;
-      }
+      const insertionIndex = await calculateInsertionIndex();
 
       const nt = await tabService.createTab({ url: foundTab.url, active: false, index: insertionIndex });
       if (nt.id) {
@@ -589,24 +598,7 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
 
     const item = vault[itemIndex];
 
-    let insertionIndex = 0;
-    const currentWindowTabs = await tabService.getCurrentWindowTabs();
-    const currentWindowGroups = await tabService.getCurrentWindowGroups();
-
-    if (currentWindowGroups.length > 0) {
-      const groupsWithIndices = currentWindowGroups.map(g => {
-        const groupTabs = currentWindowTabs.filter(t => t.groupId === g.id);
-        const maxIndex = groupTabs.length > 0 ? Math.max(...groupTabs.map(t => t.index)) : -1;
-        return { ...g, maxIndex };
-      }).filter(g => g.maxIndex !== -1);
-
-      if (groupsWithIndices.length > 0) {
-        const lastGroup = groupsWithIndices.reduce((prev, current) => (current.maxIndex > prev.maxIndex) ? current : prev);
-        insertionIndex = lastGroup.maxIndex + 1;
-      }
-    } else if (currentWindowTabs.length > 0) {
-      insertionIndex = currentWindowTabs.length;
-    }
+    const insertionIndex = await calculateInsertionIndex();
 
     if ('tabs' in item && Array.isArray(item.tabs)) {
       const vaultIsland = item as VaultIsland;

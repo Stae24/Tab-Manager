@@ -164,10 +164,6 @@ export const sidebarService = {
     }
   },
 
-  async broadcastSidebarState(_windowId: number): Promise<void> {
-    // Deprecated for Side Panel: It manages its own state
-  },
-
   isManagerPage(url: string | undefined): boolean {
     if (!url) return false;
     const managerUrl = chrome.runtime.getURL('index.html');
@@ -176,6 +172,7 @@ export const sidebarService = {
 
   async setupWindowListeners(): Promise<void> {
     chrome.windows.onRemoved.addListener(async (windowId) => {
+      sidePanelOpenWindows.delete(windowId);
       const state = await getStickyStateStorage();
       delete state[windowId];
       await setStickyStateStorage(state);
