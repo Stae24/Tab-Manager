@@ -227,4 +227,135 @@ test.describe('Drag and drop', () => {
     const tabTwoAfter = after.find((tab) => tab.id === tabTwo.id);
     expect(tabOneAfter?.index).toBeLessThan(tabTwoAfter?.index ?? -1);
   });
+
+  test('66 applies tabGap to vertical spacing between top-level rows and not inner card gap', async ({ context, serviceWorker, dashboard }) => {
+    await createTabPage(context, 'E2E Gap Tab One');
+    await createTabPage(context, 'E2E Gap Tab Two');
+    await createTabPage(context, 'E2E Gap Group Tab');
+    await waitForTitle(dashboard, 'E2E Gap Tab One');
+    await waitForTitle(dashboard, 'E2E Gap Tab Two');
+    await waitForTitle(dashboard, 'E2E Gap Group Tab');
+
+    const groupTab = await chromeTabByTitle(serviceWorker, 'E2E Gap Group Tab');
+    if (groupTab.id === undefined) throw new Error('Missing group tab id');
+    await groupRealTabs(serviceWorker, [groupTab.id], 'E2E Gap Group');
+    await waitForTitle(dashboard, 'E2E Gap Group');
+
+    const setTabGap = async (value: number) => {
+      await serviceWorker.evaluate(async (gap) => {
+        const current = await chrome.storage.sync.get(['appearanceSettings']);
+        await chrome.storage.sync.set({
+          appearanceSettings: {
+            ...(current.appearanceSettings ?? {}),
+            tabGap: gap,
+          },
+        });
+      }, value);
+      await dashboard.reload();
+      await waitForTitle(dashboard, 'E2E Gap Tab One');
+      await waitForTitle(dashboard, 'E2E Gap Tab Two');
+      await waitForTitle(dashboard, 'E2E Gap Group');
+    };
+
+    const measure = async () => {
+      const card1 = cardForTitle(dashboard, 'E2E Gap Tab One');
+      const card2 = cardForTitle(dashboard, 'E2E Gap Tab Two');
+      const group = groupHeaderForTitle(dashboard, 'E2E Gap Group');
+      const box1 = await card1.boundingBox();
+      const box2 = await card2.boundingBox();
+      const groupBox = await group.boundingBox();
+      if (!box1 || !box2 || !groupBox) throw new Error('Missing row bounding boxes');
+
+      const innerGap = await card1.evaluate((el) => getComputedStyle(el).gap);
+      const tabToTabGap = box2.y - (box1.y + box1.height);
+      const tabToGroupGap = groupBox.y - (box2.y + box2.height);
+      return { innerGap, tabToTabGap, tabToGroupGap };
+    };
+
+    await setTabGap(0);
+    const zero = await measure();
+
+    await setTabGap(20);
+    const twenty = await measure();
+
+    expect(twenty.innerGap).toBe(zero.innerGap);
+    expect(twenty.innerGap).not.toBe('20px');
+    expect(twenty.tabToTabGap - zero.tabToTabGap).toBeGreaterThanOrEqual(18);
+    expect(twenty.tabToGroupGap - zero.tabToGroupGap).toBeGreaterThanOrEqual(18);
+  });
+
+  test('67 does not oscillate when dragging a tab onto a group boundary with custom tabGap', async ({ context, serviceWorker, dashboard }) => {
+    await serviceWorker.evaluate(async () => {
+      const current = await chrome.storage.sync.get(['appearanceSettings']);
+      await chrome.storage.sync.set({
+        appearanceSettings: {
+          ...(current.appearanceSettings ?? {}),
+          tabGap: 20,
+        },
+      });
+    });
+    await dashboard.reload();
+
+    await createTabPage(context, 'E2E Stable Drag');
+    await createTabPage(context, 'E2E Stable Group Tab');
+    await waitForTitle(dashboard, 'E2E Stable Drag');
+    await waitForTitle(dashboard, 'E2E Stable Group Tab');
+
+    const groupTab = await chromeTabByTitle(serviceWorker, 'E2E Stable Group Tab');
+    if (groupTab.id === undefined) throw new Error('Missing group tab id');
+    await groupRealTabs(serviceWorker, [groupTab.id], 'E2E Stable Group');
+    await waitForTitle(dashboard, 'E2E Stable Group');
+
+    const source = cardForTitle(dashboard, 'E2E Stable Drag');
+    const targetHeader = groupHeaderForTitle(dashboard, 'E2E Stable Group');
+    const from = await source.boundingBox();
+    const to = await targetHeader.boundingBox();
+    if (!from || !to) throw new Error('Missing drag bounding boxes');
+
+    const startX = from.x + from.width / 2;
+    const startY = from.y + from.height / 2;
+    const toX = to.x + to.width / 2;
+    const toY = to.y + to.height / 2;
+
+    // Sample how many times the dragged card toggles between being inside vs outside the group DOM container
+    await dashboard.evaluate(() => {
+      const samples: boolean[] = [];
+      (window as unknown as Record<string, unknown>).__dragSamples = samples;
+      (window as unknown as Record<string, unknown>).__stopSampling = false;
+      const sample = () => {
+        if ((window as unknown as Record<string, unknown>).__stopSampling) return;
+        const cardSpan = Array.from(document.querySelectorAll('span')).find(
+          (el) => el.textContent === 'E2E Stable Drag'
+        );
+        const groupHeaderSpan = Array.from(document.querySelectorAll('span[title="Double-click to rename"]')).find(
+          (el) => el.textContent === 'E2E Stable Group'
+        );
+        const groupRoot = groupHeaderSpan?.closest('div[data-index]');
+        const isInsideGroup = Boolean(cardSpan && groupRoot && groupRoot.contains(cardSpan));
+        samples.push(isInsideGroup);
+        requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+
+    await dashboard.mouse.move(startX, startY);
+    await dashboard.mouse.down();
+    await dashboard.mouse.move(startX, startY + 12, { steps: 4 });
+    await dashboard.mouse.move(toX, toY, { steps: 12 });
+    await dashboard.waitForTimeout(350);
+
+    const flips = await dashboard.evaluate(() => {
+      (window as unknown as Record<string, unknown>).__stopSampling = true;
+      const samples = ((window as unknown as Record<string, unknown>).__dragSamples as boolean[]) ?? [];
+      let count = 0;
+      for (let i = 1; i < samples.length; i += 1) {
+        if (samples[i] !== samples[i - 1]) count += 1;
+      }
+      return count;
+    });
+
+    await dashboard.mouse.up();
+    // At most one transition into the group (no ping-ponging back and forth)
+    expect(flips).toBeLessThanOrEqual(1);
+  });
 });
