@@ -92,3 +92,147 @@ describe('IndicatorsTab vault indicators', () => {
     expect(screen.queryByTestId('vault-connection-icon')).not.toBeInTheDocument();
   });
 });
+
+describe('IndicatorsTab other indicator sections', () => {
+  const allSections = new Set([
+    'favicons',
+    'active-tab',
+    'audio-indicators',
+    'frozen-indicators',
+    'vault-indicators',
+    'tab-count',
+  ]);
+
+  const renderAll = (
+    overrides: Partial<AppearanceSettings> = {},
+    setAppearanceSettings = vi.fn(),
+    toggleSection = vi.fn()
+  ) => {
+    render(
+      <IndicatorsTab
+        appearanceSettings={{ ...defaultAppearanceSettings, ...overrides }}
+        setAppearanceSettings={setAppearanceSettings}
+        expandedSections={allSections}
+        toggleSection={toggleSection}
+      />
+    );
+    return { setAppearanceSettings, toggleSection };
+  };
+
+  it('only renders expanded sections and forwards section toggles', () => {
+    const toggleSection = vi.fn();
+    render(
+      <IndicatorsTab
+        appearanceSettings={defaultAppearanceSettings}
+        setAppearanceSettings={vi.fn()}
+        expandedSections={new Set(['tab-count'])}
+        toggleSection={toggleSection}
+      />
+    );
+
+    expect(screen.getByRole('switch', { name: 'Show Tab Count' })).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Show Tab Favicons' })).not.toBeInTheDocument();
+  });
+
+  it('toggles favicons and disables source dropdowns when favicons are off', async () => {
+    const setAppearanceSettings = vi.fn();
+    renderAll({ showFavicons: true }, setAppearanceSettings);
+
+    await userEvent.click(screen.getByRole('switch', { name: 'Show Tab Favicons' }));
+    expect(setAppearanceSettings).toHaveBeenCalledWith({ showFavicons: false });
+  });
+
+  it('disables favicon dropdowns when showFavicons is false', () => {
+    renderAll({ showFavicons: false });
+
+    expect(screen.getByRole('button', { name: 'Primary Source' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Icon Size' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Fallback Source' })).toBeDisabled();
+  });
+
+  it('changes favicon source and clears conflicting fallback', async () => {
+    const setAppearanceSettings = vi.fn();
+    renderAll({ faviconSource: 'google', faviconFallback: 'duckduckgo' }, setAppearanceSettings);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Primary Source' }));
+    await userEvent.click(screen.getByRole('option', { name: 'DuckDuckGo' }));
+
+    expect(setAppearanceSettings).toHaveBeenCalledWith({
+      faviconSource: 'duckduckgo',
+      faviconFallback: 'none',
+    });
+
+    setAppearanceSettings.mockClear();
+    await userEvent.click(screen.getByRole('button', { name: 'Primary Source' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Icon Horse' }));
+    expect(setAppearanceSettings).toHaveBeenCalledWith({ faviconSource: 'icon-horse' });
+  });
+
+  it('excludes the primary source from fallback options', async () => {
+    renderAll({ faviconSource: 'google', faviconFallback: 'none' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Fallback Source' }));
+
+    expect(screen.queryByRole('option', { name: 'Google (32px)' })).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'DuckDuckGo' })).toBeInTheDocument();
+  });
+
+  it('changes favicon size', async () => {
+    const setAppearanceSettings = vi.fn();
+    renderAll({}, setAppearanceSettings);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Icon Size' }));
+    await userEvent.click(screen.getByRole('option', { name: '64px (Large)' }));
+
+    expect(setAppearanceSettings).toHaveBeenCalledWith({ faviconSize: '64' });
+  });
+
+  it('toggles active glow, frozen tabs, and tab count', async () => {
+    const setAppearanceSettings = vi.fn();
+    renderAll({}, setAppearanceSettings);
+
+    await userEvent.click(screen.getByRole('switch', { name: 'Show Active Glow' }));
+    expect(setAppearanceSettings).toHaveBeenLastCalledWith({ showActiveIndicator: false });
+
+    await userEvent.click(screen.getByRole('switch', { name: 'Show Frozen Status' }));
+    expect(setAppearanceSettings).toHaveBeenLastCalledWith({ showFrozenIndicators: false });
+
+    await userEvent.click(screen.getByRole('switch', { name: 'Show Tab Count' }));
+    expect(setAppearanceSettings).toHaveBeenLastCalledWith({ showTabCount: false });
+  });
+
+  it('changes audio indicator display logic', async () => {
+    const setAppearanceSettings = vi.fn();
+    renderAll({}, setAppearanceSettings);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Display Logic' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Only when Muted' }));
+
+    expect(setAppearanceSettings).toHaveBeenCalledWith({ showAudioIndicators: 'muted' });
+  });
+
+  it('toggles the unsave button setting', async () => {
+    const setAppearanceSettings = vi.fn();
+    renderAll({}, setAppearanceSettings);
+
+    await userEvent.click(screen.getByRole('switch', { name: 'Unsave Button for Saved Tabs' }));
+    expect(setAppearanceSettings).toHaveBeenCalledWith({ unsaveSavedTabs: false });
+  });
+
+  it('highlights the targeted control and forwards section toggles', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const toggleSection = vi.fn();
+    render(
+      <IndicatorsTab
+        appearanceSettings={defaultAppearanceSettings}
+        setAppearanceSettings={vi.fn()}
+        expandedSections={allSections}
+        toggleSection={toggleSection}
+        highlightedControl={{ sectionId: 'tab-count', controlId: 'show-tab-count' }}
+      />
+    );
+
+    expect(screen.getByRole('switch', { name: 'Show Tab Count' })).toHaveClass('ring-2');
+    expect(screen.getByRole('switch', { name: 'Show Frozen Status' })).not.toHaveClass('ring-2');
+  });
+});

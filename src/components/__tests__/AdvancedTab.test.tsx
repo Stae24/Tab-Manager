@@ -17,8 +17,8 @@ vi.mock('../ui/CollapsibleSection', () => ({
 }));
 
 vi.mock('../ui/Toggle', () => ({
-  Toggle: ({ checked, onChange, label }: { checked?: boolean; onChange: (value: boolean) => void; label: string }) => (
-    <button aria-label={label} aria-pressed={!!checked} onClick={() => onChange(!checked)}>{label}</button>
+  Toggle: ({ checked, onChange, label, highlighted }: { checked?: boolean; onChange: (value: boolean) => void; label: string; highlighted?: boolean }) => (
+    <button aria-label={label} aria-pressed={!!checked} data-highlighted={highlighted ? 'true' : 'false'} onClick={() => onChange(!checked)}>{label}</button>
   ),
 }));
 
@@ -85,5 +85,50 @@ describe('AdvancedTab', () => {
     renderTab();
     await userEvent.click(screen.getByRole('button', { name: 'Developer' }));
     expect(toggleSection).toHaveBeenCalledWith('developer');
+  });
+
+  it('toggles remaining header and developer settings', async () => {
+    renderTab();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show Title' }));
+    expect(setAppearanceSettings).toHaveBeenCalledWith({
+      showIslandManagerTitle: !defaultAppearanceSettings.showIslandManagerTitle,
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Move Settings Down' }));
+    expect(setAppearanceSettings).toHaveBeenCalledWith({
+      moveSettingsButtonDown: !defaultAppearanceSettings.moveSettingsButtonDown,
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show Debug Overlays' }));
+    expect(setAppearanceSettings).toHaveBeenCalledWith({
+      showDebugOverlays: !defaultAppearanceSettings.showDebugOverlays,
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Disable Proximity Gap' }));
+    expect(setAppearanceSettings).toHaveBeenCalledWith({
+      disableProximityGap: !(defaultAppearanceSettings.disableProximityGap ?? false),
+    });
+  });
+
+  it('changes background overlay opacity', () => {
+    renderTab();
+    fireEvent.change(screen.getByRole('slider', { name: 'Settings Overlay Opacity' }), { target: { value: '25' } });
+    expect(setAppearanceSettings).toHaveBeenCalledWith({ settingsBackgroundOpacity: 25 });
+  });
+
+  it('marks the highlighted control', () => {
+    render(
+      <AdvancedTab
+        appearanceSettings={defaultAppearanceSettings}
+        setAppearanceSettings={setAppearanceSettings}
+        expandedSections={allSections}
+        toggleSection={toggleSection}
+        highlightedControl={{ sectionId: 'developer', controlId: 'debug-overlays-toggle' }}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'Show Debug Overlays' })).toHaveAttribute('data-highlighted', 'true');
+    expect(screen.getByRole('button', { name: 'Enable Debug Logs' })).toHaveAttribute('data-highlighted', 'false');
   });
 });

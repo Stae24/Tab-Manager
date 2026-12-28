@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { handleKeyDown, settings, matchesHotkey, isRestrictedPage } from '../contentScript';
+import { handleKeyDown, settings, matchesHotkey, isRestrictedPage, initialize } from '../contentScript';
 
 describe('contentScript', () => {
     beforeEach(() => {
@@ -84,12 +84,6 @@ describe('contentScript', () => {
     });
 
     describe('isRestrictedPage', () => {
-        let originalLocation: Location;
-
-        beforeEach(() => {
-            originalLocation = window.location;
-        });
-
         afterEach(() => {
             vi.unstubAllGlobals();
         });
@@ -99,9 +93,120 @@ describe('contentScript', () => {
             expect(isRestrictedPage()).toBe(true);
         });
 
+        it('should identify the manager page as restricted', () => {
+            vi.stubGlobal('location', { href: 'chrome-extension://abc123/index.html' });
+            expect(isRestrictedPage()).toBe(true);
+        });
+
+        it('should identify about: pages as restricted', () => {
+            vi.stubGlobal('location', { href: 'about:blank' });
+            expect(isRestrictedPage()).toBe(true);
+        });
+
         it('should not identify https://google.com as restricted', () => {
             vi.stubGlobal('location', { href: 'https://google.com' });
             expect(isRestrictedPage()).toBe(false);
+        });
+    });
+
+    describe('initialize', () => {
+        afterEach(() => {
+            vi.unstubAllGlobals();
+            vi.restoreAllMocks();
+        });
+
+        it('does nothing on restricted pages', () => {
+            vi.stubGlobal('location', { href: 'chrome://settings' });
+            const addDocumentListener = vi.spyOn(document, 'addEventListener');
+
+            initialize();
+
+            expect(chrome.storage.sync.get).not.toHaveBeenCalled();
+            expect(chrome.storage.onChanged.addListener).not.toHaveBeenCalled();
+            expect(addDocumentListener).not.toHaveBeenCalledWith('keydown', expect.any(Function));
+        });
+
+        it('loads hotkeys from storage, listens for changes, and binds keydown', async () => {
+            vi.stubGlobal('location', { href: 'https://example.com' });
+            const storedSidebarHotkey = { code: 'KeyS', ctrl: true, meta: false, alt: false, shift: true };
+            const storedManagerHotkey = { code: 'KeyK', ctrl: true, meta: false, alt: false, shift: true };
+            (chrome.storage.sync.get as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+                appearanceSettings: {
+                    sidebarToggleHotkey: storedSidebarHotkey,
+                    managerPageHotkey: storedManagerHotkey,
+                },
+            });
+            const addDocumentListener = vi.spyOn(document, 'addEventListener');
+
+            initialize();
+
+            expect(chrome.storage.sync.get).toHaveBeenCalledWith(['appearanceSettings']);
+            expect(chrome.storage.onChanged.addListener).toHaveBeenCalledTimes(1);
+            expect(addDocumentListener).toHaveBeenCalledWith('keydown', handleKeyDown);
+            await vi.waitFor(() => {
+                expect(settings.sidebarToggleHotkey).toEqual(storedSidebarHotkey);
+            });
+            expect(settings.managerPageHotkey).toEqual(storedManagerHotkey);
+        });
+
+        it('keeps hotkeys in sync when settings change in sync storage', async () => {
+            vi.stubGlobal('location', { href: 'https://example.com' });
+            (chrome.storage.sync.get as ReturnType<typeof vi.fn>).mockResolvedValueOnce({});
+            initialize();
+            const listener = (chrome.storage.onChanged.addListener as ReturnType<typeof vi.fn>).mock.calls[0][0] as (
+                changes: Record<string, { newValue?: unknown }>,
+                areaName: string
+            ) => void;
+
+            const newSidebar = { code: 'KeyH', ctrl: true, meta: false, alt: true, shift: false };
+            const newManager = { code: 'KeyG', ctrl: true, meta: false, alt: true, shift: false };
+            listener(
+                {
+                    appearanceSettings: {
+                        newValue: { sidebarToggleHotkey: newSidebar, managerPageHotkey: newManager },
+                    },
+                },
+                'sync'
+            );
+            expect(settings.sidebarToggleHotkey).toEqual(newSidebar);
+            expect(settings.managerPageHotkey).toEqual(newManager);
+
+            settings.sidebarToggleHotkey = { code: 'Space', ctrl: true, meta: true, alt: false, shift: true };
+            listener({ appearanceSettings: { newValue: { sidebarToggleHotkey: newSidebar } } }, 'local');
+            listener({ other: { newValue: { sidebarToggleHotkey: newSidebar } } }, 'sync');
+            expect(settings.sidebarToggleHotkey.code).toBe('Space');
+        });
+
+        it('ignores storage read failures', async () => {
+            vi.stubGlobal('location', { href: 'https://example.com' });
+            (chrome.storage.sync.get as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('storage failed'));
+
+            expect(() => initialize()).not.toThrow();
+            await Promise.resolve();
+            expect(settings.sidebarToggleHotkey.code).toBe('Space');
+        });
+    });
+
+    describe('sendMessage failures', () => {
+        afterEach(() => {
+            vi.restoreAllMocks();
+        });
+
+        it('does not surface rejected hotkey messages', async () => {
+            const debugSpy = vi.spyOn(console, 'debug').mockImplementation(() => {});
+            (chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('closed'));
+
+            handleKeyDown(new KeyboardEvent('keydown', {
+                code: 'Space',
+                ctrlKey: true,
+                metaKey: true,
+                shiftKey: true,
+                altKey: false,
+            }));
+
+            await vi.waitFor(() => {
+                expect(debugSpy).toHaveBeenCalled();
+            });
         });
     });
 });

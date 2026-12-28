@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
 import { tabService } from '../../services/tabService';
+import { DIVIDER_POSITION_MAX } from '../../constants';
 
 vi.mock('@dnd-kit/core', () => ({
   DndContext: ({ children, onDragStart, onDragEnd, onDragOver, onDragCancel, sensors, ...props }: any) => {
@@ -64,7 +65,24 @@ vi.mock('@dnd-kit/utilities', () => ({
 }));
 
 vi.mock('../LivePanel', () => ({
-  LivePanel: ({ islands, title }: { islands?: any[]; title?: string }) => <div data-testid="live-panel">Live Panel - {(islands || []).length} items</div>,
+  LivePanel: ({
+    islands,
+    handleTabClick,
+    closeTab,
+    onDeleteIsland,
+  }: {
+    islands?: any[];
+    handleTabClick?: (id: string) => void;
+    closeTab?: (id: string) => void;
+    onDeleteIsland?: (id: string) => void;
+  }) => (
+    <div data-testid="live-panel">
+      Live Panel - {(islands || []).length} items
+      <button data-testid="activate-tab" onClick={() => handleTabClick?.('live-tab-1')}>activate</button>
+      <button data-testid="close-tab" onClick={() => closeTab?.('live-tab-1')}>close</button>
+      <button data-testid="delete-island" onClick={() => onDeleteIsland?.('live-group-1')}>delete island</button>
+    </div>
+  ),
 }));
 
 vi.mock('../VaultPanel', () => ({
@@ -159,6 +177,9 @@ const createMockStore = () => {
     compressionTier: null,
     showCompressionWarning: false,
     dismissCompressionWarning: vi.fn(),
+    parsedQuery: undefined as unknown,
+    searchResults: [] as unknown[],
+    setSearchResults: vi.fn(),
   };
   return store;
 };
@@ -190,6 +211,9 @@ vi.mock('../../services/tabService', () => ({
   tabService: {
     getTab: vi.fn().mockResolvedValue({ id: 1, pinned: false }),
     createIsland: vi.fn().mockResolvedValue(123),
+    activateTab: vi.fn().mockResolvedValue(undefined),
+    closeTab: vi.fn().mockResolvedValue(undefined),
+    closeTabs: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -511,6 +535,86 @@ describe('Dashboard DnD Integration', () => {
 
       // Verify removePendingOperation was called the expected number of times across all paths
       expect(removePendingOperation).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Divider and tab actions', () => {
+    it('drags the divider and clamps the divider position', () => {
+      const { container } = render(<Dashboard />);
+      const divider = container.querySelector('.cursor-ew-resize') as HTMLElement;
+      const dashboardRow = container.querySelector('.overscroll-none') as HTMLElement;
+      expect(divider).toBeInTheDocument();
+      vi.spyOn(dashboardRow, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        top: 0,
+        right: 1000,
+        bottom: 500,
+        width: 1000,
+        height: 500,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      } as DOMRect);
+
+      fireEvent.mouseDown(divider);
+      expect(document.body.style.cursor).toBe('ew-resize');
+      expect(document.body.style.userSelect).toBe('none');
+
+      act(() => {
+        window.dispatchEvent(new MouseEvent('mousemove', { clientX: 250 }));
+      });
+      expect(mockStore.setDividerPosition).toHaveBeenCalledWith(25);
+
+      act(() => {
+        window.dispatchEvent(new MouseEvent('mousemove', { clientX: 5000 }));
+      });
+      expect(mockStore.setDividerPosition).toHaveBeenLastCalledWith(DIVIDER_POSITION_MAX);
+
+      act(() => {
+        window.dispatchEvent(new MouseEvent('mouseup'));
+      });
+      expect(document.body.style.cursor).toBe('');
+      expect(document.body.style.userSelect).toBe('');
+    });
+
+    it('activates a tab when clicked', async () => {
+      render(<Dashboard />);
+
+      fireEvent.click(screen.getByTestId('activate-tab'));
+
+      await waitFor(() => {
+        expect(tabService.activateTab).toHaveBeenCalledWith(1);
+      });
+    });
+
+    it('closes a live tab', async () => {
+      render(<Dashboard />);
+
+      fireEvent.click(screen.getByTestId('close-tab'));
+
+      await waitFor(() => {
+        expect(tabService.closeTab).toHaveBeenCalledWith(1);
+      });
+    });
+
+    it('closes all tabs in a deleted island', async () => {
+      mockStore.islands = [{
+        id: 'live-group-1',
+        title: 'Group',
+        color: 'blue',
+        collapsed: false,
+        tabs: [
+          { id: 'live-tab-1', title: 'One', url: 'https://one.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: 1, windowId: 1 },
+          { id: 'live-tab-2', title: 'Two', url: 'https://two.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: 1, windowId: 1 },
+        ],
+      }];
+      render(<Dashboard />);
+
+      fireEvent.click(screen.getByTestId('delete-island'));
+
+      await waitFor(() => {
+        expect(tabService.closeTabs).toHaveBeenCalledWith([1, 2]);
+      });
     });
   });
 });

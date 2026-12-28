@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
+import { logger } from '../../utils/logger';
 
 import { BehaviorTab, SETTING_SECTIONS } from '../BehaviorTab';
 import { defaultAppearanceSettings } from '../../store/utils';
-import { DEFAULT_SIDEBAR_TOGGLE_HOTKEY } from '../../utils/hotkeys';
+import { DEFAULT_SIDEBAR_TOGGLE_HOTKEY, formatHotkey } from '../../utils/hotkeys';
 
 vi.mock('../ui/CollapsibleSection', () => ({
   CollapsibleSection: ({ id, isExpanded, children }: { id: string; isExpanded: boolean; children: React.ReactNode }) => (
@@ -17,12 +18,6 @@ vi.mock('../ui/CollapsibleSection', () => ({
 vi.mock('../ui/Toggle', () => ({
   Toggle: ({ checked, onChange, label }: { checked?: boolean; onChange: (value: boolean) => void; label: string }) => (
     <button aria-label={label} aria-pressed={!!checked} onClick={() => onChange(!checked)}>{label}</button>
-  ),
-}));
-
-vi.mock('../ui/Slider', () => ({
-  Slider: ({ value, onChange, label }: { value: number; onChange: (value: number) => void; label: string }) => (
-    <input aria-label={label} type="range" value={value} onChange={(event) => onChange(Number(event.target.value))} />
   ),
 }));
 
@@ -116,5 +111,83 @@ describe('BehaviorTab', () => {
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(toggle);
     expect(setAppearanceSettings).toHaveBeenCalledWith({ skipPinnedTabsOnBulkActions: false });
+  });
+
+  it('updates drag and drop sliders', () => {
+    renderTab();
+
+    fireEvent.change(screen.getByRole('slider', { name: 'Dragged Item Opacity' }), { target: { value: '0.8' } });
+    expect(setAppearanceSettings).toHaveBeenCalledWith({ dragOpacity: 0.8 });
+
+    fireEvent.change(screen.getByRole('slider', { name: 'Drop Animation Duration' }), { target: { value: '300' } });
+    expect(setAppearanceSettings).toHaveBeenCalledWith({ dropAnimationDuration: 300 });
+  });
+
+  it('toggles focus existing tab', async () => {
+    renderTab();
+    const toggle = screen.getByRole('button', { name: 'Focus Existing Tab' });
+    await userEvent.click(toggle);
+    expect(setAppearanceSettings).toHaveBeenCalledWith({
+      focusExistingTab: !(defaultAppearanceSettings.focusExistingTab ?? true),
+    });
+  });
+
+  it('copies the shortcuts URL and shows copied feedback', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    renderTab();
+    const button = screen.getByRole('button', { name: /Configure Shortcut/ });
+    await userEvent.click(button);
+
+    expect(writeText).toHaveBeenCalledWith('chrome://extensions/shortcuts');
+    expect(screen.getByText('Copied! Paste in address bar to open shortcuts')).toBeInTheDocument();
+  });
+
+  it('logs a failure when copying the shortcuts URL fails', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('denied'));
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    try {
+      renderTab();
+      await userEvent.click(screen.getByRole('button', { name: /Configure Shortcut/ }));
+
+      expect(errorSpy).toHaveBeenCalledWith('BehaviorTab', 'Failed to copy shortcut URL:', expect.any(Error));
+      expect(screen.queryByText('Copied! Paste in address bar to open shortcuts')).not.toBeInTheDocument();
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('toggles remaining tab action settings', async () => {
+    renderTab();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Keep Active Tab Unfrozen' }));
+    expect(setAppearanceSettings).toHaveBeenCalledWith({ skipActiveTabOnFreeze: false });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm Close Other Tabs' }));
+    expect(setAppearanceSettings).toHaveBeenCalledWith({ confirmCloseOtherTabs: false });
+  });
+
+  it('changes search debounce', () => {
+    renderTab();
+    fireEvent.change(screen.getByRole('slider', { name: 'Search Debounce' }), { target: { value: '500' } });
+    expect(setAppearanceSettings).toHaveBeenCalledWith({ searchDebounce: 500 });
+  });
+
+  it('toggles group sorting options', async () => {
+    renderTab();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Sort Live Groups by Tab Count' }));
+    expect(setAppearanceSettings).toHaveBeenCalledWith({ sortGroupsByCount: !defaultAppearanceSettings.sortGroupsByCount });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Sort Vault Groups by Tab Count' }));
+    expect(setAppearanceSettings).toHaveBeenCalledWith({ sortVaultGroupsByCount: !defaultAppearanceSettings.sortVaultGroupsByCount });
+  });
+
+  it('displays formatted hotkeys', () => {
+    renderTab();
+
+    expect(screen.getByText(formatHotkey(defaultAppearanceSettings.sidebarToggleHotkey))).toBeInTheDocument();
+    expect(screen.getByText(formatHotkey(defaultAppearanceSettings.managerPageHotkey))).toBeInTheDocument();
   });
 });

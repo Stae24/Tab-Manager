@@ -111,4 +111,72 @@ describe('AppearanceTab', () => {
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Corner Style' }), 'full');
     expect(setAppearanceSettings).toHaveBeenCalledWith({ borderRadius: 'full' });
   });
+
+  it('selects custom accent mode and shows the color palette only then', async () => {
+    renderTab();
+
+    expect(screen.queryByRole('button', { name: 'Mock color palette' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByText('Custom Color'));
+    expect(setAppearanceSettings).toHaveBeenCalledWith({
+      themeElements: { ...defaultAppearanceSettings.themeElements, accent: 'custom' },
+    });
+  });
+
+  it('shows the palette when accent mode is custom and updates the accent color', async () => {
+    render(
+      <AppearanceTab
+        appearanceSettings={{ ...defaultAppearanceSettings, themeElements: { ...defaultAppearanceSettings.themeElements, accent: 'custom' } }}
+        setAppearanceSettings={setAppearanceSettings}
+        expandedSections={allSections}
+        toggleSection={toggleSection}
+      />
+    );
+
+    const palette = screen.getByRole('button', { name: 'Mock color palette' });
+    expect(palette).toBeInTheDocument();
+    await userEvent.click(palette);
+    expect(setAppearanceSettings).toHaveBeenCalledWith({
+      accentColor: defaultAppearanceSettings.accentColor,
+      themeElements: { ...defaultAppearanceSettings.themeElements, accent: 'custom' },
+    });
+  });
+
+  it('disables accent styling when None is selected', async () => {
+    renderTab();
+
+    await userEvent.click(screen.getByText('None'));
+    expect(setAppearanceSettings).toHaveBeenCalledWith({
+      themeElements: { ...defaultAppearanceSettings.themeElements, accent: 'none' },
+    });
+  });
+
+  it('toggles the panels and text theme elements', async () => {
+    renderTab();
+
+    await userEvent.click(screen.getByText('Panels & Sidebars'));
+    expect(setAppearanceSettings).toHaveBeenCalledWith({
+      themeElements: {
+        ...defaultAppearanceSettings.themeElements,
+        panels: !defaultAppearanceSettings.themeElements.panels,
+      },
+    });
+
+    await userEvent.click(screen.getByText('Text & Borders'));
+    expect(setAppearanceSettings).toHaveBeenCalledWith({
+      themeElements: {
+        ...defaultAppearanceSettings.themeElements,
+        text: !defaultAppearanceSettings.themeElements.text,
+      },
+    });
+  });
+
+  it('changes icon pack and loading spinner style', async () => {
+    renderTab();
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Icon Style' }), 'minimal');
+    expect(setAppearanceSettings).toHaveBeenCalledWith({ iconPack: 'minimal' });
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Spinner Animation' }), 'ring');
+    expect(setAppearanceSettings).toHaveBeenCalledWith({ loadingSpinnerStyle: 'ring' });
+  });
 });
