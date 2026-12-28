@@ -7,7 +7,7 @@ import { VaultConnectionBorder, VaultConnectionMarker, type VaultConnectionState
 import { useVaultGroupConnectionStatus } from '../hooks/useVaultConnection';
 import { ContextMenu } from './ContextMenu';
 import { ConfirmCloseDialog } from './ConfirmCloseDialog';
-import { getShownLiveTabs, filterTabsForBulkAction, toNumericIds } from '../utils/bulkTabActions';
+import { getShownLiveTabs, filterTabsForBulkAction, revalidateCandidateTabs, toNumericIds } from '../utils/bulkTabActions';
 import { isSearchActive } from '../search';
 import { cn, getIslandBorderColor, getBorderRadiusClass, getBottomBorderRadiusClass } from '../utils/cn';
 import { Island as IslandType, Tab, UniversalId } from '../types/index';
@@ -16,6 +16,7 @@ import { useStore, parseNumericId } from '../store/useStore';
 import { VIRTUAL_ROW_ESTIMATE_SIZE, Z_INDEX_SCALE, GROUP_TAB_PADDING_X_DEFAULT, GROUP_TAB_PADDING_TOP_DEFAULT, GROUP_TAB_PADDING_BOTTOM_DEFAULT, GROUP_TAB_GAP_DEFAULT, GROUP_HEADER_GAP_DEFAULT, GROUP_BORDER_WIDTH_DEFAULT } from '../constants';
 import { getGroupHeaderPadding } from '../utils/spacingHelpers';
 import { logger } from '../utils/logger';
+import { isIsland } from '../store/utils';
 
 interface IslandProps {
   island: IslandType;
@@ -211,7 +212,26 @@ export const Island: React.FC<IslandProps> = React.memo(({
   };
 
   const closeOtherTabsNow = (tabsToClose: Tab[]) => {
-    const ids = toNumericIds(tabsToClose);
+    const state = useStore.getState();
+    const settings = state.appearanceSettings;
+    const currentIslands = state.islands;
+    const freshIsland = currentIslands?.find(
+      (item) => isIsland(item) && String(item.id) === String(island.id)
+    );
+    const currentGroupTabIds = new Set(
+      ((freshIsland && isIsland(freshIsland) ? freshIsland.tabs : island.tabs) ?? []).map((t) => String(t.id))
+    );
+    const isSearchMode = Boolean(state.parsedQuery && isSearchActive(state.parsedQuery));
+    const validTabs = revalidateCandidateTabs({
+      candidateTabs: tabsToClose,
+      currentIslands,
+      isSearchMode,
+      searchResults: state.searchResults,
+      excludeGroupTabIds: currentGroupTabIds,
+      skipPinned: settings.skipPinnedTabsOnBulkActions !== false,
+      skipActive: false,
+    });
+    const ids = toNumericIds(validTabs);
     if (ids.length > 0) closeTabs(ids);
   };
 

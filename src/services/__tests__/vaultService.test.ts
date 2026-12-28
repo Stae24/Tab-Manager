@@ -319,6 +319,49 @@ describe('vaultService - Core Storage', () => {
             const result = await vaultService.unsaveLinkFromVault('   ', { syncEnabled: false });
             expect(result).toMatchObject({ success: false, removed: 0 });
         });
+
+        it('completes fallback to local for saved links', async () => {
+            syncStore['appearanceSettings'] = { vaultSyncEnabled: true };
+            syncStore['vault_meta'] = { chunkKeys: ['vault_chunk_0'] };
+            syncStore['vault_chunk_0'] = 'data';
+            mockStorageSyncSet
+                .mockRejectedValueOnce(new Error('QUOTA_BYTES_EXCEEDED'))
+                .mockImplementation((data: Record<string, unknown>) => {
+                    Object.assign(syncStore, data);
+                    return Promise.resolve();
+                });
+
+            const result = await vaultService.saveLinkToVault('https://example.com/page', 'Example', { syncEnabled: true });
+
+            expect(result).toMatchObject({ success: true, added: true, fallbackToLocal: true });
+            expect(localStore['vault_local']).toHaveLength(1);
+            expect(syncStore['appearanceSettings'].vaultSyncEnabled).toBe(false);
+            expect(syncStore['vault_meta']).toBeUndefined();
+        });
+
+        it('completes fallback to local for unsaved links', async () => {
+            localStore['vault_local'] = [
+                createMockVaultItem({ id: 'vault-remove', url: 'https://example.com/page' }),
+                createMockVaultItem({ id: 'vault-keep', url: 'https://other.com/page' }),
+            ];
+            syncStore['appearanceSettings'] = { vaultSyncEnabled: true };
+            syncStore['vault_meta'] = { chunkKeys: ['vault_chunk_0'] };
+            syncStore['vault_chunk_0'] = 'data';
+            mockStorageSyncSet
+                .mockRejectedValueOnce(new Error('QUOTA_BYTES_EXCEEDED'))
+                .mockImplementation((data: Record<string, unknown>) => {
+                    Object.assign(syncStore, data);
+                    return Promise.resolve();
+                });
+
+            const result = await vaultService.unsaveLinkFromVault('https://example.com/page', { syncEnabled: true });
+
+            expect(result).toMatchObject({ success: true, removed: 1, fallbackToLocal: true });
+            const saved = localStore['vault_local'] as any[];
+            expect(saved.map((item) => item.id)).toEqual(['vault-keep']);
+            expect(syncStore['appearanceSettings'].vaultSyncEnabled).toBe(false);
+            expect(syncStore['vault_meta']).toBeUndefined();
+        });
     });
 
     describe('recoverVaultSync', () => {

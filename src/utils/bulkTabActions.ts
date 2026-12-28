@@ -52,6 +52,32 @@ export function filterTabsForBulkAction(tabs: Tab[], options: BulkTabFilterOptio
   });
 }
 
+export interface RevalidateBulkTabsOptions {
+  candidateTabs: Tab[];
+  currentIslands: LiveItem[] | null | undefined;
+  isSearchMode: boolean;
+  searchResults: ShownTabResult[] | null | undefined;
+  excludeGroupTabIds?: Set<string>;
+  excludeTabId?: UniversalId;
+  skipPinned: boolean;
+  skipActive: boolean;
+  skipDiscarded?: boolean;
+}
+
+export function revalidateCandidateTabs(options: RevalidateBulkTabsOptions): Tab[] {
+  const currentTabs = getShownLiveTabs(options.currentIslands, options.isSearchMode, options.searchResults);
+  const candidateIds = new Set(options.candidateTabs.map((tab) => String(tab.id)));
+  const currentCandidates = currentTabs.filter((tab) => candidateIds.has(String(tab.id)));
+
+  return filterTabsForBulkAction(currentCandidates, {
+    excludeTabId: options.excludeTabId,
+    excludeGroupTabIds: options.excludeGroupTabIds,
+    skipPinned: options.skipPinned,
+    skipActive: options.skipActive,
+    skipDiscarded: options.skipDiscarded ?? false,
+  });
+}
+
 export function toNumericIds(tabs: Tab[]): number[] {
   return tabs
     .map((tab) => parseNumericId(tab.id))

@@ -49,4 +49,42 @@ describe('ConfirmCloseDialog', () => {
 
     expect(onConfirm).toHaveBeenCalled();
   });
+
+  it('has an accessible name linked to the visible question', () => {
+    render(<ConfirmCloseDialog open={true} count={2} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+
+    const dialog = screen.getByRole('dialog', { name: 'Close 2 other tabs?' });
+    expect(dialog).toHaveAttribute('aria-labelledby', 'confirm-close-dialog-title');
+    expect(document.getElementById('confirm-close-dialog-title')).toHaveTextContent('Close 2 other tabs?');
+  });
+
+  it('focuses Cancel on open and restores focus on close', () => {
+    const trigger = document.createElement('button');
+    document.body.appendChild(trigger);
+    trigger.focus();
+
+    const { rerender } = render(
+      <ConfirmCloseDialog open={true} count={2} onConfirm={vi.fn()} onCancel={vi.fn()} />
+    );
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+
+    rerender(<ConfirmCloseDialog open={false} count={2} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    expect(trigger).toHaveFocus();
+    trigger.remove();
+  });
+
+  it('keeps Tab navigation inside the dialog', () => {
+    render(<ConfirmCloseDialog open={true} count={2} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+
+    const checkbox = screen.getByRole('checkbox');
+    const closeButton = screen.getByRole('button', { name: 'Close Tabs' });
+
+    closeButton.focus();
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(checkbox).toHaveFocus();
+
+    checkbox.focus();
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(closeButton).toHaveFocus();
+  });
 });

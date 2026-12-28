@@ -49,18 +49,24 @@ const mockStore = {
   },
   islands: [] as LiveItem[],
   vault: [] as VaultItem[],
+  parsedQuery: undefined as string | undefined,
+  searchResults: undefined as { tab: unknown }[] | undefined,
   setIsRenaming: vi.fn(),
   toggleLiveGroupCollapse: vi.fn(),
   supportsGroupCollapse: true,
 };
 
-vi.mock('../../store/useStore', () => ({
-  useStore: vi.fn((selector?: (state: typeof mockStore) => unknown) => selector ? selector(mockStore) : mockStore),
-  parseNumericId: vi.fn((id: string) => {
-    const match = id.match(/live-(?:tab|group)-(\d+)/);
-    return match ? parseInt(match[1], 10) : null;
-  }),
-}));
+vi.mock('../../store/useStore', () => {
+  const useStore = vi.fn((selector?: (state: typeof mockStore) => unknown) => selector ? selector(mockStore) : mockStore);
+  (useStore as unknown as { getState: () => typeof mockStore }).getState = () => mockStore;
+  return {
+    useStore,
+    parseNumericId: vi.fn((id: string) => {
+      const match = id.match(/live-(?:tab|group)-(\d+)/);
+      return match ? parseInt(match[1], 10) : null;
+    }),
+  };
+});
 
 vi.mock('../../utils/chromeApi', () => ({
   ungroupTab: vi.fn(),
@@ -92,6 +98,7 @@ describe('Island', () => {
   let updateTabGroupCollapse: typeof import('../../utils/chromeApi').updateTabGroupCollapse;
   let discardTabs: typeof import('../../utils/chromeApi').discardTabs;
   let duplicateIsland: typeof import('../../utils/chromeApi').duplicateIsland;
+  let closeTabs: typeof import('../../utils/chromeApi').closeTabs;
 
   const defaultIsland = {
     id: 'live-group-100',
@@ -130,6 +137,7 @@ describe('Island', () => {
     updateTabGroupCollapse = chromeApi.updateTabGroupCollapse;
     discardTabs = chromeApi.discardTabs;
     duplicateIsland = chromeApi.duplicateIsland;
+    closeTabs = chromeApi.closeTabs;
   });
 
   describe('Rendering', () => {
@@ -545,6 +553,31 @@ describe('Island', () => {
 
       expect(screen.queryByText('UNGROUP ALL')).not.toBeInTheDocument();
       expect(screen.queryByText('FREEZE ALL')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Close other tabs confirmation', () => {
+    it('revalidates candidate tabs against current state on confirm', () => {
+      const tab3 = { ...defaultIsland.tabs[0], id: 'live-tab-3', title: 'Tab 3', pinned: false };
+      const tab4 = { ...defaultIsland.tabs[0], id: 'live-tab-4', title: 'Tab 4', pinned: false };
+      const tab5 = { ...defaultIsland.tabs[0], id: 'live-tab-5', title: 'Tab 5', pinned: false };
+      mockStore.islands = [defaultIsland, tab3, tab4, tab5] as LiveItem[];
+
+      render(<Island island={defaultIsland} />);
+      fireEvent.contextMenu(screen.getByText('Test Island'));
+      fireEvent.click(screen.getByRole('button', { name: /CLOSE OTHER TABS/ }));
+
+      // While the dialog is open, tab 3 becomes pinned and tab 4 moves into this group.
+      mockStore.islands = [
+        { ...defaultIsland, tabs: [...defaultIsland.tabs, tab4] },
+        { ...tab3, pinned: true },
+        tab5,
+      ] as LiveItem[];
+
+      fireEvent.click(screen.getByRole('button', { name: 'Close Tabs' }));
+
+      expect(closeTabs).toHaveBeenCalledTimes(1);
+      expect(closeTabs).toHaveBeenCalledWith([5]);
     });
   });
 

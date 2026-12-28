@@ -137,7 +137,7 @@ export interface VaultSlice {
   dismissSyncDisabledWarning: () => void;
   toggleVaultTabHint: (id: UniversalId, hint: 'wasPinned' | 'wasMuted' | 'wasFrozen') => Promise<void>;
 
-  persistVault: (vault: VaultItem[], syncEnabled: boolean, previousVault?: VaultItem[]) => Promise<VaultStorageResult>;
+  persistVault: (vault: VaultItem[], syncEnabled: boolean, previousVault?: VaultItem[], lockHeld?: boolean) => Promise<VaultStorageResult>;
 }
 
 export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (set, get) => ({
@@ -157,7 +157,7 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
 
   dismissSyncDisabledWarning: () => set({ showSyncDisabledWarning: false }),
 
-  persistVault: async (vault: VaultItem[], syncEnabled: boolean, previousVault?: VaultItem[]): Promise<VaultStorageResult> => {
+  persistVault: async (vault: VaultItem[], syncEnabled: boolean, previousVault?: VaultItem[], lockHeld = false): Promise<VaultStorageResult> => {
     const capturedPreviousVault = previousVault ?? get().vault;
     const { effectiveSyncEnabled } = get();
 
@@ -167,7 +167,9 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
       vaultItemCount: vault.length
     });
 
-    const result = await vaultService.saveVault(vault, { syncEnabled: effectiveSyncEnabled });
+    const result = lockHeld
+      ? await vaultService.saveVault(vault, { syncEnabled: effectiveSyncEnabled }, true)
+      : await vaultService.saveVault(vault, { syncEnabled: effectiveSyncEnabled });
 
     if (!result.success) {
       set({ vault: capturedPreviousVault });
@@ -819,34 +821,59 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
   },
 
   unsaveVaultTabsByUrl: async (url) => {
-    const { vault, appearanceSettings, persistVault } = get();
     const target = normalizeVaultUrl(url);
     if (!target) return;
 
-    let changed = false;
-    const newVault: VaultItem[] = [];
-    vault.forEach((item) => {
-      if ('tabs' in item && Array.isArray(item.tabs)) {
-        const filteredTabs = item.tabs.filter((t) => normalizeVaultUrl(t.url) !== target);
-        if (filteredTabs.length !== item.tabs.length) {
-          changed = true;
-          newVault.push({ ...item, tabs: filteredTabs });
-        } else {
-          newVault.push(item);
-        }
-      } else {
-        const vaultTab = item as VaultTab;
-        if (normalizeVaultUrl(vaultTab.url) === target) {
-          changed = true;
-        } else {
-          newVault.push(item);
+    const hasWriteLock = typeof vaultService.withVaultWriteLock === 'function';
+
+    const transaction = async () => {
+      const { vault, appearanceSettings, effectiveSyncEnabled, persistVault } = get();
+      const previousVault = vault;
+
+      let latestVault = vault;
+      if (typeof vaultService.loadVault === 'function') {
+        const loaded = await vaultService.loadVault({ syncEnabled: effectiveSyncEnabled });
+        if (loaded && Array.isArray(loaded.vault)) {
+          latestVault = loaded.vault;
         }
       }
-    });
 
-    if (!changed) return;
-    set({ vault: newVault });
-    await persistVault(newVault, appearanceSettings.vaultSyncEnabled);
+      let changed = false;
+      const newVault: VaultItem[] = [];
+      latestVault.forEach((item) => {
+        if ('tabs' in item && Array.isArray(item.tabs)) {
+          const filteredTabs = item.tabs.filter((t) => normalizeVaultUrl(t.url) !== target);
+          if (filteredTabs.length !== item.tabs.length) {
+            changed = true;
+            newVault.push({ ...item, tabs: filteredTabs });
+          } else {
+            newVault.push(item);
+          }
+        } else {
+          const vaultTab = item as VaultTab;
+          if (normalizeVaultUrl(vaultTab.url) === target) {
+            changed = true;
+          } else {
+            newVault.push(item);
+          }
+        }
+      });
+
+      if (!changed) return;
+      set({ vault: newVault });
+      try {
+        await persistVault(newVault, appearanceSettings.vaultSyncEnabled, previousVault, hasWriteLock);
+      } catch (error) {
+        set({ vault: previousVault });
+        throw error;
+      }
+    };
+
+    if (hasWriteLock) {
+      await vaultService.withVaultWriteLock(transaction);
+    } else {
+      await transaction();
+    }
   },
 
   toggleVaultTabHint: async (id, hint) => {

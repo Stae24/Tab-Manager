@@ -17,7 +17,7 @@ Both sliders use range **0–32 px**, step **1 px**, and default **8 px**.
   - Currently, `LivePanel.tsx` and `VaultPanel.tsx` apply `sidebarPanelPadding` (default `4px`) or `managerPanelPadding` (default `8px`) as `paddingLeft`/`paddingRight` on the scroll container, but neither setting is exposed in the UI.
   - Adding a separate stacking margin/padding would create confusing double-padding.
   - Instead, introduce a single `panelListPaddingX` setting used by both `LivePanel` and `VaultPanel` in both sidebar and manager contexts.
-  - Keep `sidebarPanelPadding` and `managerPanelPadding` on `AppearanceSettings` marked `@deprecated` (matching the existing deprecation pattern used for `panelHeaderPaddingX` and `panelHeaderPaddingY` in [src/types/index.ts](file:///home/stae/Projects/Tab%20Manager/src/types/index.ts)) so existing stored settings remain valid and won't break `isAppearanceSettings()`.
+  - Keep `sidebarPanelPadding` and `managerPanelPadding` on `AppearanceSettings` marked `@deprecated` (matching the existing deprecation pattern used for `panelHeaderPaddingX` and `panelHeaderPaddingY` in [src/types/index.ts](../src/types/index.ts)) so existing stored settings remain valid and won't break `isAppearanceSettings()`.
   - Note: Defaulting `panelListPaddingX` to `8px` matches the current manager page (`MANAGER_PANEL_PADDING_DEFAULT = 8`). On the sidebar it changes the default from `4px` to `8px`; users can adjust it down to `4px` (or `0px`) with the new slider.
 - **Only horizontal padding changes for grouped tabs:**
   - `Island.tsx` currently uses `p-2` (`8px` on all 4 sides) on the tabs container (both normal expanded view and drag overlay).
@@ -30,7 +30,7 @@ Both sliders use range **0–32 px**, step **1 px**, and default **8 px**.
 
 ## Files to Modify
 
-### 1. [src/constants.ts](file:///home/stae/Projects/Tab%20Manager/src/constants.ts)
+### 1. [src/constants.ts](../src/constants.ts)
 
 Under the `// Panel List Spacing` section, add:
 
@@ -46,7 +46,7 @@ export const GROUP_TAB_PADDING_X_DEFAULT = 8;
 export const GROUP_TAB_PADDING_X_STEP = 1;
 ```
 
-### 2. [src/types/index.ts](file:///home/stae/Projects/Tab%20Manager/src/types/index.ts)
+### 2. [src/types/index.ts](../src/types/index.ts)
 
 - Mark `sidebarPanelPadding` and `managerPanelPadding` with `@deprecated` JSDoc comments pointing to `panelListPaddingX` (following the style of `panelHeaderPaddingX` / `panelHeaderPaddingY` in the same file).
 - Under `// Panel List Spacing`, add:
@@ -56,7 +56,7 @@ export const GROUP_TAB_PADDING_X_STEP = 1;
   groupTabPaddingX?: number;
 ```
 
-### 3. [src/store/utils.ts](file:///home/stae/Projects/Tab%20Manager/src/store/utils.ts)
+### 3. [src/store/utils.ts](../src/store/utils.ts)
 
 - Import `PANEL_LIST_PADDING_X_DEFAULT` and `GROUP_TAB_PADDING_X_DEFAULT` from `../constants`.
 - In `isAppearanceSettings()`, leave the existing checks for `sidebarPanelPadding` and `managerPanelPadding` intact, and add optional-number guards:
@@ -73,7 +73,7 @@ export const GROUP_TAB_PADDING_X_STEP = 1;
   groupTabPaddingX: GROUP_TAB_PADDING_X_DEFAULT,
 ```
 
-### 4. [src/components/Island.tsx](file:///home/stae/Projects/Tab%20Manager/src/components/Island.tsx)
+### 4. [src/components/Island.tsx](../src/components/Island.tsx)
 
 - Import `GROUP_TAB_PADDING_X_DEFAULT` from `../constants`.
 - Derive:
@@ -86,7 +86,7 @@ const groupTabPaddingX = appearanceSettings.groupTabPaddingX ?? GROUP_TAB_PADDIN
   1. Normal expanded container (around line 393): change `p-2` to `py-2` and add `paddingLeft: groupTabPaddingX, paddingRight: groupTabPaddingX` to its `style` prop (keeping `borderColor` and `borderBottomColor`).
   2. Drag overlay container (around line 419): change `p-2` to `py-2` and add `paddingLeft: groupTabPaddingX, paddingRight: groupTabPaddingX` to its `style` prop (keeping `borderColor`).
 
-### 5. [src/components/LivePanel.tsx](file:///home/stae/Projects/Tab%20Manager/src/components/LivePanel.tsx)
+### 5. [src/components/LivePanel.tsx](../src/components/LivePanel.tsx)
 
 - Import `PANEL_LIST_PADDING_X_DEFAULT` from `../constants`.
 - Select from store:
@@ -105,7 +105,7 @@ paddingRight: panelListPaddingX ?? PANEL_LIST_PADDING_X_DEFAULT,
 - Remove the `sidebarPanelPadding` / `managerPanelPadding` selectors and `horizontalPadding` variable.
 - Check if `isSidebar` / `detectSidebarContext` is used anywhere else in `LivePanel.tsx`; if not, remove that unused state, `useEffect`, and import, plus any now-unused `SIDEBAR_PANEL_PADDING_DEFAULT` / `MANAGER_PANEL_PADDING_DEFAULT` imports.
 
-### 6. [src/components/VaultPanel.tsx](file:///home/stae/Projects/Tab%20Manager/src/components/VaultPanel.tsx)
+### 6. [src/components/VaultPanel.tsx](../src/components/VaultPanel.tsx)
 
 - Apply the exact same change as `LivePanel.tsx`:
   - Import `PANEL_LIST_PADDING_X_DEFAULT` from `../constants`.
@@ -113,7 +113,7 @@ paddingRight: panelListPaddingX ?? PANEL_LIST_PADDING_X_DEFAULT,
   - Set `paddingLeft` and `paddingRight` on the scroll container using `panelListPaddingX ?? PANEL_LIST_PADDING_X_DEFAULT`.
   - Remove `sidebarPanelPadding` / `managerPanelPadding` selectors, `horizontalPadding`, and any now-unused `isSidebar` / `detectSidebarContext` / default-constant imports.
 
-### 7. [src/components/LayoutTab.tsx](file:///home/stae/Projects/Tab%20Manager/src/components/LayoutTab.tsx)
+### 7. [src/components/LayoutTab.tsx](../src/components/LayoutTab.tsx)
 
 - Import all 8 new constants (`PANEL_LIST_PADDING_X_*`, `GROUP_TAB_PADDING_X_*`) from `../constants`.
 - In `SETTING_SECTIONS`, under the `panel-spacing` section's `controls` array (right after `panel-list-padding-bottom`), add:
@@ -177,7 +177,7 @@ Check and update or add focused unit tests covering:
 
 ## Verification
 
-Following [AGENTS.md](file:///home/stae/Projects/Tab%20Manager/AGENTS.md):
+Following [AGENTS.md](../AGENTS.md):
 
 1. Run `npm run test:fail-only` — fix any failing tests until there is no output.
 2. Run `npm run build` — verify TypeScript and Vite production build succeed with zero errors.

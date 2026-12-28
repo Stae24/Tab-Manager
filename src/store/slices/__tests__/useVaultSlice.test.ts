@@ -8,6 +8,7 @@ vi.mock('../../../services/vaultService', () => ({
     toggleSyncMode: vi.fn(),
     disableVaultSync: vi.fn(),
     estimateBytesInUse: vi.fn().mockReturnValue(100),
+    withVaultWriteLock: vi.fn((task: () => Promise<unknown>) => task()),
   }
 }));
 
@@ -882,6 +883,41 @@ describe('useVaultSlice', () => {
       await store.getState().removeFromVault('vault-tab-1');
 
       expect(vaultService.saveVault).toHaveBeenCalled();
+    });
+  });
+
+  describe('unsaveVaultTabsByUrl', () => {
+    it('applies the removal to the latest vault loaded inside the write lock', async () => {
+      const stale = createMockVaultItem({ id: 'vault-stale', url: 'https://stale.com' });
+      const latest = [
+        createMockVaultTab({ id: 'vault-remove', url: 'https://example.com/page' }),
+        createMockVaultTab({ id: 'vault-keep', url: 'https://other.com/page' }),
+      ];
+      store = createTestStore({ vault: [stale] });
+      vi.mocked(vaultService.loadVault).mockResolvedValue({ vault: latest, timestamp: 0 });
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota());
+      vi.mocked(vaultService.saveVault).mockResolvedValue({ success: true });
+
+      await store.getState().unsaveVaultTabsByUrl('https://www.example.com/page?utm_source=x');
+
+      expect(vaultService.withVaultWriteLock).toHaveBeenCalled();
+      expect(store.getState().vault.map((item) => item.id)).toEqual(['vault-keep']);
+      expect(vaultService.saveVault).toHaveBeenCalledWith(
+        [latest[1]],
+        { syncEnabled: true },
+        true
+      );
+    });
+
+    it('restores the previous vault when persistence rejects', async () => {
+      const original = createMockVaultTab({ id: 'vault-original', url: 'https://example.com/page' });
+      store = createTestStore({ vault: [original] });
+      vi.mocked(vaultService.loadVault).mockResolvedValue({ vault: [original], timestamp: 0 });
+      vi.mocked(vaultService.saveVault).mockRejectedValue(new Error('write failed'));
+
+      await expect(store.getState().unsaveVaultTabsByUrl('https://example.com/page')).rejects.toThrow('write failed');
+
+      expect(store.getState().vault).toEqual([original]);
     });
   });
 

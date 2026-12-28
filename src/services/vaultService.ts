@@ -25,6 +25,7 @@ import {
 } from '../constants';
 import { VAULT_META_KEY, VAULT_CHUNK_PREFIX, VAULT_DIFF_KEY, VAULT_LOCAL_KEY, LEGACY_VAULT_KEY, LEGACY_VAULT_BACKUP_KEY, getVaultChunkKeys } from './storageKeys';
 import { logger } from '../utils/logger';
+import { defaultAppearanceSettings, mergeAppearanceSettings } from '../store/utils';
 import { denormalizeStorageUrl, normalizeUrlForStorage } from '../utils/urlNormalization';
 import { normalizeVaultUrl } from '../utils/vaultConnection';
 
@@ -593,6 +594,32 @@ async function withVaultWriteLock<T>(task: () => Promise<T>): Promise<T> {
   }
 }
 
+async function completeFallbackToLocal(
+  result: VaultStorageResult,
+  vault: VaultItem[]
+): Promise<VaultStorageResult> {
+  if (!result.success || !result.fallbackToLocal) return result;
+
+  try {
+    const stored = await chrome.storage.sync.get(['appearanceSettings']);
+    const current = stored.appearanceSettings
+      ? mergeAppearanceSettings(stored.appearanceSettings)
+      : defaultAppearanceSettings;
+    await chrome.storage.sync.set({
+      appearanceSettings: { ...current, vaultSyncEnabled: false }
+    });
+  } catch (error) {
+    logger.error('VaultService', 'Failed to save settings after fallback to local:', error);
+  }
+
+  const disableResult = await vaultService.disableVaultSync(vault);
+  if (!disableResult.success) {
+    return { ...result, success: false, error: disableResult.error || 'SYNC_FAILED' };
+  }
+
+  return result;
+}
+
 function generateVaultLinkId(): string {
   const uuid = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
@@ -821,6 +848,8 @@ function migrateLegacyVaultTab(tab: unknown): VaultTab | null {
 }
 
 export const vaultService = {
+  withVaultWriteLock: <T>(task: () => Promise<T>): Promise<T> => withVaultWriteLock(task),
+
   loadVault: async (config: VaultStorageConfig): Promise<VaultLoadResult> => {
     await migrateToLocalKey();
     
@@ -1203,7 +1232,9 @@ export const vaultService = {
         originalId: -1
       };
 
-      const result = await vaultService.saveVault([...vault, vaultTab], config, true);
+      const newVault = [...vault, vaultTab];
+      const saved = await vaultService.saveVault(newVault, config, true);
+      const result = await completeFallbackToLocal(saved, newVault);
       return { ...result, added: result.success };
     });
   },
@@ -1230,7 +1261,8 @@ export const vaultService = {
         return { success: true, removed: 0 };
       }
 
-      const result = await vaultService.saveVault(newVault, config, true);
+      const saved = await vaultService.saveVault(newVault, config, true);
+      const result = await completeFallbackToLocal(saved, newVault);
       return { ...result, removed: result.success ? removed : 0 };
     });
   },
