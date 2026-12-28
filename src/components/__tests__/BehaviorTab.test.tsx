@@ -93,6 +93,58 @@ describe('BehaviorTab', () => {
     });
   });
 
+  it('records a new sidebar toggle hotkey and keeps the primary modifier cross-platform', async () => {
+    renderTab();
+    const recorder = screen.getByRole('button', { name: 'Change sidebar toggle hotkey' });
+    await userEvent.click(recorder);
+    expect(recorder).toHaveTextContent('Press new hotkey...');
+
+    fireEvent.keyDown(recorder, { code: 'KeyK', ctrlKey: true, shiftKey: true });
+
+    expect(setAppearanceSettings).toHaveBeenCalledWith({
+      sidebarToggleHotkey: { code: 'KeyK', ctrl: true, meta: true, alt: false, shift: true },
+    });
+    expect(recorder).not.toHaveTextContent('Press new hotkey...');
+  });
+
+  it('records a new manager page hotkey', async () => {
+    renderTab();
+    const recorder = screen.getByRole('button', { name: 'Change manager page hotkey' });
+    await userEvent.click(recorder);
+
+    fireEvent.keyDown(recorder, { code: 'KeyJ', altKey: true });
+
+    expect(setAppearanceSettings).toHaveBeenCalledWith({
+      managerPageHotkey: { code: 'KeyJ', ctrl: false, meta: false, alt: true, shift: false },
+    });
+  });
+
+  it('rejects a hotkey without a modifier or that duplicates the other action', async () => {
+    renderTab();
+    const recorder = screen.getByRole('button', { name: 'Change sidebar toggle hotkey' });
+    await userEvent.click(recorder);
+
+    fireEvent.keyDown(recorder, { code: 'KeyK' });
+    expect(screen.getByRole('alert')).toHaveTextContent('Use at least one modifier key');
+
+    fireEvent.keyDown(recorder, { code: 'KeyM', ctrlKey: true, metaKey: true, shiftKey: true });
+    expect(screen.getByRole('alert')).toHaveTextContent('already used by the other action');
+    expect(setAppearanceSettings).not.toHaveBeenCalled();
+  });
+
+  it('cancels hotkey recording with Escape and resets the manager page hotkey', async () => {
+    renderTab();
+    const recorder = screen.getByRole('button', { name: 'Change manager page hotkey' });
+    await userEvent.click(recorder);
+    fireEvent.keyDown(recorder, { key: 'Escape', code: 'Escape' });
+    expect(setAppearanceSettings).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Reset manager page hotkey' }));
+    expect(setAppearanceSettings).toHaveBeenCalledWith({
+      managerPageHotkey: defaultAppearanceSettings.managerPageHotkey,
+    });
+  });
+
   it('changes the toolbar click action', async () => {
     renderTab();
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Toolbar Click Action' }), 'open-manager-page');

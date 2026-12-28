@@ -321,6 +321,7 @@ export const LivePanel: React.FC<LivePanelProps> = ({
   return (
     <div
       ref={setNodeRef}
+      id="live-dropzone"
       className={cn(
         "flex flex-col h-full overflow-hidden transition-colors duration-200 border-r border-gx-gray",
         isOver && "bg-gx-accent/5"

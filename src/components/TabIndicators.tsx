@@ -30,14 +30,32 @@ export const TabIndicators: React.FC<TabIndicatorsProps> = ({ tab, settings, vau
   return (
     <>
       {showFrozen && (
-        <Snowflake size={indicatorIconSize} className="text-blue-400 relative z-10" style={{ marginRight: indicatorMargin }} />
+        <Snowflake
+          size={indicatorIconSize}
+          role="img"
+          aria-label="Frozen tab"
+          className="text-blue-400 relative z-10"
+          style={{ marginRight: indicatorMargin }}
+        />
       )}
       {settings.showAudioIndicators !== 'off' && (
         <>
           {liveTab?.muted && (settings.showAudioIndicators === 'muted' || settings.showAudioIndicators === 'both') ? (
-            <VolumeX size={indicatorIconSize} className="text-orange-400 relative z-10" style={{ marginRight: indicatorMargin }} />
+            <VolumeX
+              size={indicatorIconSize}
+              role="img"
+              aria-label="Muted tab"
+              className="text-orange-400 relative z-10"
+              style={{ marginRight: indicatorMargin }}
+            />
                       ) : liveTab?.audible && (settings.showAudioIndicators === 'playing' || settings.showAudioIndicators === 'both') ? (
-              <Speaker size={indicatorIconSize} className="text-green-400 relative z-10 animate-pulse" style={{ marginRight: indicatorMargin }} />
+              <Speaker
+                size={indicatorIconSize}
+                role="img"
+                aria-label="Playing audio"
+                className="text-green-400 relative z-10 animate-pulse"
+                style={{ marginRight: indicatorMargin }}
+              />
           ) : null}
         </>
       )}

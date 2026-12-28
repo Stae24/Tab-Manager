@@ -17,7 +17,7 @@ import {
     SEARCH_DEBOUNCE_STEP,
     SEARCH_DEBOUNCE_MS
 } from '../constants';
-import { formatHotkey, DEFAULT_SIDEBAR_TOGGLE_HOTKEY } from '../utils/hotkeys';
+import { formatHotkey, DEFAULT_SIDEBAR_TOGGLE_HOTKEY, DEFAULT_MANAGER_PAGE_HOTKEY, normalizeHotkeyFromEvent, isValidHotkey, hotkeysEqual } from '../utils/hotkeys';
 import { logger } from '../utils/logger';
 import type { AppearanceSettings, ToolbarClickAction, TabElementOrder } from '../types';
 import type { SettingSection } from './AppearanceSettingsPanel';
@@ -103,23 +103,66 @@ interface BehaviorTabProps {
     toggleSection: (id: string) => void;
 }
 
-export const BehaviorTab: React.FC<BehaviorTabProps> = ({
-    appearanceSettings,
-    setAppearanceSettings,
-    expandedSections,
-    toggleSection,
-}) => {
-    const [shortcutCopied, setShortcutCopied] = useState(false);
-    const shortcutTimeoutRef = useRef<number | undefined>(undefined);
+type HotkeyField = 'sidebarToggleHotkey' | 'managerPageHotkey';
+const MODIFIER_KEY_CODES = new Set([
+  'ControlLeft', 'ControlRight', 'MetaLeft', 'MetaRight',
+  'AltLeft', 'AltRight', 'ShiftLeft', 'ShiftRight',
+]);
 
-    useEffect(() => {
-        return () => {
-            if (shortcutTimeoutRef.current) {
-                clearTimeout(shortcutTimeoutRef.current);
-                shortcutTimeoutRef.current = undefined;
-            }
-        };
-    }, []);
+export const BehaviorTab: React.FC<BehaviorTabProps> = ({
+  appearanceSettings,
+  setAppearanceSettings,
+  expandedSections,
+  toggleSection,
+}) => {
+  const [shortcutCopied, setShortcutCopied] = useState(false);
+  const [recordingHotkey, setRecordingHotkey] = useState<HotkeyField | null>(null);
+  const [hotkeyError, setHotkeyError] = useState<string | null>(null);
+  const shortcutTimeoutRef = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    return () => {
+      if (shortcutTimeoutRef.current) {
+        clearTimeout(shortcutTimeoutRef.current);
+        shortcutTimeoutRef.current = undefined;
+      }
+    };
+  }, []);
+
+  const handleHotkeyKeyDown = (field: HotkeyField, event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (recordingHotkey !== field) return;
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (event.key === 'Escape') {
+      setRecordingHotkey(null);
+      setHotkeyError(null);
+      return;
+    }
+
+    if (event.code === '' || MODIFIER_KEY_CODES.has(event.code)) return;
+
+    const binding = normalizeHotkeyFromEvent(event.nativeEvent);
+    if (!isValidHotkey(binding)) {
+      setHotkeyError('Use at least one modifier key (Ctrl, Alt, Shift, or Cmd).');
+      return;
+    }
+
+    const otherField: HotkeyField = field === 'sidebarToggleHotkey' ? 'managerPageHotkey' : 'sidebarToggleHotkey';
+    if (hotkeysEqual(binding, appearanceSettings[otherField])) {
+      setHotkeyError('This hotkey is already used by the other action.');
+      return;
+    }
+
+    setHotkeyError(null);
+    setRecordingHotkey(null);
+    setAppearanceSettings({ [field]: binding });
+  };
+
+  const startRecordingHotkey = (field: HotkeyField) => {
+    setHotkeyError(null);
+    setRecordingHotkey((current) => (current === field ? null : field));
+  };
 
     return (
         <>
@@ -310,11 +353,22 @@ export const BehaviorTab: React.FC<BehaviorTabProps> = ({
                     <div className="space-y-2">
                         <span className="text-[10px] text-gray-500 font-bold tracking-widest uppercase block">Sidebar Toggle Hotkey</span>
                         <div className="flex items-center gap-2">
-                            <div className="flex-1 px-3 py-2.5 bg-gx-gray border border-white/5 rounded-lg">
+                            <button
+                                type="button"
+                                onClick={() => startRecordingHotkey('sidebarToggleHotkey')}
+                                onKeyDown={(event) => handleHotkeyKeyDown('sidebarToggleHotkey', event)}
+                                onBlur={() => {
+                                    if (recordingHotkey === 'sidebarToggleHotkey') setRecordingHotkey(null);
+                                }}
+                                aria-label="Change sidebar toggle hotkey"
+                                className="flex-1 px-3 py-2.5 bg-gx-gray border border-white/5 rounded-lg text-left hover:border-gx-accent/30 transition-colors"
+                            >
                                 <span className="text-xs text-gray-200 font-mono">
-                                    {formatHotkey(appearanceSettings.sidebarToggleHotkey)}
+                                    {recordingHotkey === 'sidebarToggleHotkey'
+                                        ? 'Press new hotkey...'
+                                        : formatHotkey(appearanceSettings.sidebarToggleHotkey)}
                                 </span>
-                            </div>
+                            </button>
                             <button
                                 onClick={() => setAppearanceSettings({ sidebarToggleHotkey: DEFAULT_SIDEBAR_TOGGLE_HOTKEY })}
                                 className="px-3 py-2 text-[10px] text-gray-500 hover:text-gx-red transition-colors"
@@ -328,13 +382,35 @@ export const BehaviorTab: React.FC<BehaviorTabProps> = ({
                     <div className="space-y-2">
                         <span className="text-[10px] text-gray-500 font-bold tracking-widest uppercase block">Manager Page Hotkey</span>
                         <div className="flex items-center gap-2">
-                            <div className="flex-1 px-3 py-2.5 bg-gx-gray border border-white/5 rounded-lg">
+                            <button
+                                type="button"
+                                onClick={() => startRecordingHotkey('managerPageHotkey')}
+                                onKeyDown={(event) => handleHotkeyKeyDown('managerPageHotkey', event)}
+                                onBlur={() => {
+                                    if (recordingHotkey === 'managerPageHotkey') setRecordingHotkey(null);
+                                }}
+                                aria-label="Change manager page hotkey"
+                                className="flex-1 px-3 py-2.5 bg-gx-gray border border-white/5 rounded-lg text-left hover:border-gx-accent/30 transition-colors"
+                            >
                                 <span className="text-xs text-gray-200 font-mono">
-                                    {formatHotkey(appearanceSettings.managerPageHotkey)}
+                                    {recordingHotkey === 'managerPageHotkey'
+                                        ? 'Press new hotkey...'
+                                        : formatHotkey(appearanceSettings.managerPageHotkey)}
                                 </span>
-                            </div>
+                            </button>
+                            <button
+                                onClick={() => setAppearanceSettings({ managerPageHotkey: DEFAULT_MANAGER_PAGE_HOTKEY })}
+                                className="px-3 py-2 text-[10px] text-gray-500 hover:text-gx-red transition-colors"
+                                aria-label="Reset manager page hotkey"
+                            >
+                                Reset
+                            </button>
                         </div>
                     </div>
+
+                    {hotkeyError && (
+                        <p role="alert" className="text-[10px] text-gx-red">{hotkeyError}</p>
+                    )}
                 </div>
             </CollapsibleSection>
         </>

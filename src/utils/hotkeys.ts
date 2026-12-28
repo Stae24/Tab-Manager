@@ -25,13 +25,21 @@ export const DEFAULT_SIDEBAR_TOGGLE_HOTKEY: HotkeyBinding = {
   code: 'Space', ctrl: true, meta: true, alt: false, shift: true
 };
 
-export const normalizeHotkeyFromEvent = (event: KeyboardEvent): HotkeyBinding => ({
-  code: event.code,
-  ctrl: event.ctrlKey || event.metaKey,
-  meta: event.metaKey,
-  alt: event.altKey,
-  shift: event.shiftKey,
-});
+export const DEFAULT_MANAGER_PAGE_HOTKEY: HotkeyBinding = {
+  code: 'KeyM', ctrl: true, meta: true, alt: false, shift: true
+};
+
+export const normalizeHotkeyFromEvent = (event: KeyboardEvent): HotkeyBinding => {
+  const primaryModifier = event.ctrlKey || event.metaKey;
+  return {
+    code: event.code,
+    // A recorded primary modifier works as Ctrl on Windows/Linux and Cmd on Mac.
+    ctrl: primaryModifier,
+    meta: primaryModifier,
+    alt: event.altKey,
+    shift: event.shiftKey,
+  };
+};
 
 export const formatHotkey = (binding: HotkeyBinding): string => {
   const ua = typeof navigator !== 'undefined' ? navigator : null;

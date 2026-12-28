@@ -1,62 +1,35 @@
 # Browser Checks
 
-These checks need a real browser with the built extension loaded. Unit tests cannot show these behaviors. The project rules forbid `npm run dev`, so run them manually after `npm run build`.
+**Status:** 2026-12-28. Manual-only checklist. Automated checks run in real Chromium from `e2e/`; the last full run on Linux (CachyOS) passed all 78 scenarios.
 
-## Setup
+Run the automated suite first:
 
-1. Run `npm run build`.
-2. Load `dist/` as an unpacked extension in a Chromium browser.
-3. Pin the extension and open the manager page from the toolbar icon.
+```bash
+npm run build
+xvfb-run -a npm run test:e2e
+```
 
-## Hotkeys
+Automated coverage now includes shell, live tabs, search, vault, transfer, settings resilience (`01`–`50`), hotkeys and manager page (`51`–`53`), settings/layout/accessibility (`54`–`58`), drag and drop (`59`–`65`), vault sync/quota/frozen/transfer round trip (`70`–`80`), and external refresh/window state (`81`–`82`).
 
-- [ ] Change the sidebar toggle hotkey in Settings. Press the new keys on a normal page. The hotkey works without a page reload.
-- [ ] Press the hotkey on Linux and Windows (Ctrl) and on Mac (Cmd). Both work.
-- [ ] Change the manager page hotkey. It opens the manager page.
-- [ ] Press a hotkey while typing in a text field. It must not fire there.
+## Remaining manual checks
 
-## Side panel and tabs
+### Native browser UI
 
-- [ ] Open and close the side panel from the toolbar button on a normal tab.
-- [ ] Open the manager page from the toolbar button. Check the existing-tab focus and auto-pin settings.
-- [ ] Close a browser window. Its side panel state is cleared.
-- [ ] Close tabs, groups, and windows from outside the extension. The manager page refreshes.
+- [ ] Load `dist/` as an unpacked extension, pin it, and click the toolbar icon on a normal tab. The native side panel opens and closes. With the toolbar action set to open the manager page, it opens or focuses the manager page and respects existing-tab focus and auto-pin.
+- [ ] Open the side panel, close it with Chrome's own UI, then click the toolbar icon again. It must reopen. **Gap:** the in-memory open-window set in `sidebarService` can become stale when the side panel is closed from browser UI.
+- [ ] Right-click a link on a normal page and use the native Save link to Vault / Unsave link items. Each item appears only when its setting is on. **Gap:** Playwright cannot drive native link context menus.
+- [ ] Reload the extension in `chrome://extensions`. No startup errors show in the service worker console, and the manager page still works.
 
-## Drag and drop
+### Platform and browser
 
-- [ ] Drag a tab inside one group, between groups, and to the end of the live list. The drop indicator matches the dragged item height in all four tab densities.
-- [ ] Drag a group to a new position.
-- [ ] Drag a tab to the vault and back. Restored tabs land after the last group.
-- [ ] Drag a tab to the create-island dropzone. The new island appears and the page refreshes.
-- [ ] Drag a tab while a group is collapsing or another drag ends late. The state stays consistent.
-- [ ] Cancel a drag with Escape. All items return to their start positions.
+- [ ] macOS (Cmd) and Windows (Ctrl): record and press both the sidebar hotkey and the manager page hotkey. Tests `51`–`53` ran on Linux and simulated the primary modifier.
+- [ ] Firefox 139+: run `npm run build:firefox`, load that build, and check the sidebar action toggle/panel, hotkeys, and context menu. This was not run on this machine.
+- [ ] Signed-in Chrome sync account: save settings and vault data in one signed-in profile/device, then check that a second one receives it and that quota messages match. E2E uses local `chrome.storage.sync` without an account. **Gap:** cross-device sync propagation is not verified.
 
-## Vault and sync
+### Visual and interaction review
 
-- [ ] Save a small vault with sync on. Sync completes without a quota error.
-- [ ] Fill the vault near the sync quota. The warning banner shows the correct percentage and level.
-- [ ] Save a vault that fits with compression. It stays in sync and does not switch to local.
-- [ ] Save a vault that is too large for sync. It falls back to local storage and shows the dialog.
-- [ ] Toggle vault sync off and on in Settings. The change persists after a reload.
-- [ ] Open Settings and use Import and Export for the transfer file.
-- [ ] Turn on Keep Frozen State in Vault. Freeze a tab, save it to the vault, and restore it. The tab is frozen and keeps its URL, not `about:blank`.
-- [ ] With Keep Frozen State in Vault and Show Frozen Status on, a frozen vault tab shows the snowflake. Turn either setting off and the vault snowflake disappears.
-- [ ] Turn off Keep Frozen State in Vault while vault tabs have frozen state. The confirmation shows. Cancel keeps the setting. Confirm removes the frozen marks.
-- [ ] With Keep Frozen State in Vault off, the vault context menu does not show FREEZE/UNFREEZE. A newly saved frozen tab has no vault snowflake.
-- [ ] Export frozen tabs to a `.tabmanager.json` file and import them into a window. The frozen tabs keep their URLs.
-- [ ] Trigger repeated sync failures. Retries happen once per delay and use the latest settings.
-
-## Settings and UI
-
-- [ ] Check the Appearance, Behavior, Layout, and Advanced settings tabs. Each control saves and applies right away.
-- [ ] Resize the divider and reload. The divider position is kept.
-- [ ] Change hotkeys, tab density, UI scale, and indicator style. The layout updates correctly.
-- [ ] Reload the extension. No startup errors show in the service worker console.
-
-## Accessibility and layout
-
-- [ ] Move through the manager page with only the keyboard. Every control can be reached and activated.
-- [ ] Check focus order and visible focus rings in dialogs and menus.
-- [ ] Check screen reader labels on icon-only buttons and indicators.
-- [ ] Check the layout at a narrow side panel width and at full page width.
-- [ ] Check both dark and light themes.
+- [ ] Drag a tab inside a group, between groups, and to the end of the live list in all four tab densities (`minified`, `compact`, `normal`, `spacious`). The drop indicator matches the dragged item height. Functional drops are automated; visual sizing is not.
+- [ ] Collapse a group during a drag, or let another drag end late. The state stays consistent. **Gap:** deterministic drag/cancel paths are automated; this timing race is not.
+- [ ] Use the manager page with only the keyboard. Every control is reachable and activatable, with visible focus rings and sensible order in settings, context menus, and dialogs. Accessible names and one dialog focus trap are automated; visual focus review is manual.
+- [ ] At a real side panel width and at full page width, in all four densities, check that controls are not clipped and no horizontal scroll appears. Check dark, light, system, and color themes for readable contrast. Tests `58` check the `1280`/`420` viewport, horizontal overflow, and theme classes; they do not check real side panel width or visual polish.
+- [ ] Screen reader spot check on header buttons, cards, the frozen indicator, and quota banners. Accessible names are checked in test `57`; announcements are not.

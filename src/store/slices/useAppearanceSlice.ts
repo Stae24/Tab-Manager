@@ -94,9 +94,8 @@ export const createAppearanceSlice: StateCreator<AppearanceSlice, [], [], Appear
   },
 
   toggleTheme: () => {
-    const { appearanceSettings, setAppearanceSettings } = get();
-    const isDark = !['light', 'solarized-light'].includes(appearanceSettings.theme);
-    const newTheme: ThemeMode = isDark ? 'light' : 'dark';
+    const { isDarkMode, setAppearanceSettings } = get();
+    const newTheme: ThemeMode = isDarkMode ? 'light' : 'dark';
     setAppearanceSettings({ theme: newTheme });
   },
 });

@@ -81,6 +81,39 @@ describe('contentScript', () => {
             expect(preventDefaultSpy).not.toHaveBeenCalled();
             expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
         });
+
+        it.each(['INPUT', 'TEXTAREA', 'SELECT'])('does not fire while typing in a %s', (tagName) => {
+            const input = document.createElement(tagName);
+            document.body.appendChild(input);
+            const event = new KeyboardEvent('keydown', {
+                code: 'KeyM',
+                ctrlKey: true,
+                shiftKey: true,
+                altKey: false,
+                bubbles: true,
+            });
+            input.dispatchEvent(event);
+
+            expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+            input.remove();
+        });
+
+        it('does not fire while typing in a contenteditable element', () => {
+            const editor = document.createElement('div');
+            editor.contentEditable = 'true';
+            document.body.appendChild(editor);
+            const event = new KeyboardEvent('keydown', {
+                code: 'Space',
+                ctrlKey: true,
+                shiftKey: true,
+                altKey: false,
+                bubbles: true,
+            });
+            editor.dispatchEvent(event);
+
+            expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+            editor.remove();
+        });
     });
 
     describe('isRestrictedPage', () => {

@@ -182,6 +182,7 @@ export const VirtualizedLiveList: React.FC<VirtualizedLiveListProps> = ({
                 {/* Actual dnd-kit dropzone - inner element */}
                 <div
                     ref={setBottomRefWithTracking}
+                    id="live-bottom"
                     className={cn(
                         "w-full h-full transition-colors",
                         showDebugOverlays && [

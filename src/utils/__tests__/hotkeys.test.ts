@@ -15,7 +15,7 @@ describe('hotkeys util', () => {
             expect(normalizeHotkeyFromEvent(event)).toEqual({
                 code: 'KeyA',
                 ctrl: true,
-                meta: false,
+                meta: true,
                 alt: false,
                 shift: false
             });
@@ -29,6 +29,17 @@ describe('hotkeys util', () => {
                 meta: true,
                 alt: false,
                 shift: false
+            });
+        });
+
+        it('should keep the primary modifier cross-platform when no primary key is pressed', () => {
+            const event = { code: 'KeyK', ctrlKey: false, metaKey: false, altKey: true, shiftKey: true } as KeyboardEvent;
+            expect(normalizeHotkeyFromEvent(event)).toEqual({
+                code: 'KeyK',
+                ctrl: false,
+                meta: false,
+                alt: true,
+                shift: true
             });
         });
     });

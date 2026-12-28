@@ -69,6 +69,8 @@ export const Sidebar: React.FC = () => {
               e.stopPropagation();
               setShowAppearancePanel(!showAppearancePanel);
             }}
+            aria-label={showAppearancePanel ? 'Close settings' : 'Open settings'}
+            title="Settings"
             className={cn(
               "p-2 rounded-lg transition-all border",
               showAppearancePanel
@@ -114,6 +116,8 @@ export const Sidebar: React.FC = () => {
               e.stopPropagation();
               setShowAppearancePanel(!showAppearancePanel);
             }}
+            aria-label={showAppearancePanel ? 'Close settings' : 'Open settings'}
+            title="Settings"
             className={cn(
               "w-9 h-9 flex items-center justify-center rounded-lg transition-all border",
               showAppearancePanel

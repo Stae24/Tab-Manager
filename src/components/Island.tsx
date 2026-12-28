@@ -306,6 +306,8 @@ export const Island: React.FC<IslandProps> = React.memo(({
       >
         <button
           onClick={handleToggleCollapse}
+          aria-label={island.collapsed ? 'Expand group' : 'Collapse group'}
+          title={island.collapsed ? 'Expand group' : 'Collapse group'}
           className={cn(
             supportsGroupCollapse !== false && "hover:bg-gx-hover",
             "rounded pointer-events-auto relative z-10",

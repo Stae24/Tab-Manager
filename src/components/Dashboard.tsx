@@ -122,6 +122,8 @@ export const Dashboard: React.FC = () => {
   const compressionTier = useStore(state => state.compressionTier);
   const showCompressionWarning = useStore(state => state.showCompressionWarning);
   const dismissCompressionWarning = useStore(state => state.dismissCompressionWarning);
+  const showSyncDisabledWarning = useStore(state => state.showSyncDisabledWarning);
+  const dismissSyncDisabledWarning = useStore(state => state.dismissSyncDisabledWarning);
 
   useEffect(() => {
     logger.debug('Dashboard', 'Sync state:', {
@@ -484,27 +486,52 @@ export const Dashboard: React.FC = () => {
         let targetItem: LiveItem | null = null;
         let targetIslandId: UniversalId | null = null;
         let isMovingGroup = false;
+        const isLiveEndTarget = overIdStr === 'live-bottom' || overIdStr === 'live-panel-dropzone';
+        const dragData = event.active.data?.current as DragData | undefined;
 
-        // Find the drop target (overId) position, not the source position
-        for (const item of finalIslands) {
-          if (String(item.id) === String(overId)) {
-            targetItem = item;
-            isMovingGroup = 'tabs' in item;
-            break;
+        if (isLiveEndTarget) {
+          let totalTabs = 0;
+          for (const item of finalIslands) {
+            totalTabs += 'tabs' in item && item.tabs ? item.tabs.length : 1;
           }
 
-          if ('tabs' in item && item.tabs) {
-            const nestedIndex = item.tabs.findIndex((t: TabType) => String(t.id) === String(overId));
-            if (nestedIndex !== -1) {
-              targetItem = item.tabs[nestedIndex];
-              targetIslandId = item.id;
-              isMovingGroup = false;
-              browserIndex += nestedIndex;
+          if (dragData?.type === 'island') {
+            const activeIsland = finalIslands.find((item) =>
+              String(item.id) === activeIdStr && 'tabs' in item
+            );
+            if (!activeIsland || !('tabs' in activeIsland)) {
+              cleanupPendingOperation();
+              return;
+            }
+            targetItem = activeIsland;
+            isMovingGroup = true;
+            browserIndex = Math.max(0, totalTabs - (activeIsland.tabs.length || 0));
+          } else if (dragData?.type === 'tab') {
+            targetItem = dragData.tab;
+            browserIndex = Math.max(0, totalTabs - 1);
+          }
+        } else {
+          // Find the drop target (overId) position, not the source position
+          for (const item of finalIslands) {
+            if (String(item.id) === String(overId)) {
+              targetItem = item;
+              isMovingGroup = 'tabs' in item;
               break;
             }
-            browserIndex += item.tabs.length;
-          } else {
-            browserIndex += 1;
+
+            if ('tabs' in item && item.tabs) {
+              const nestedIndex = item.tabs.findIndex((t: TabType) => String(t.id) === String(overId));
+              if (nestedIndex !== -1) {
+                targetItem = item.tabs[nestedIndex];
+                targetIslandId = item.id;
+                isMovingGroup = false;
+                browserIndex += nestedIndex;
+                break;
+              }
+              browserIndex += item.tabs.length;
+            } else {
+              browserIndex += 1;
+            }
           }
         }
 
@@ -628,6 +655,7 @@ export const Dashboard: React.FC = () => {
               {showVault && (
                 <>
                   <div
+                    id="panel-divider"
                     onMouseDown={showAppearancePanel ? undefined : handleMouseDown}
                     className={cn(
                       "w-1 bg-gx-gray/30 hover:bg-gx-accent cursor-ew-resize transition-[background-color,opacity] flex items-center justify-center z-50 flex-shrink-0 relative",
@@ -659,6 +687,8 @@ export const Dashboard: React.FC = () => {
                     compressionTier={compressionTier}
                     showCompressionWarning={showCompressionWarning}
                     onDismissCompressionWarning={dismissCompressionWarning}
+                    showSyncDisabledWarning={showSyncDisabledWarning}
+                    onDismissSyncDisabledWarning={dismissSyncDisabledWarning}
                     showDebugOverlays={appearanceSettings.showDebugOverlays}
                   />
                 </>

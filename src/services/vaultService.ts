@@ -40,7 +40,18 @@ const PER_ITEM_SAFETY_BUFFER_BYTES = 16;
  */
 function getStorageItemBytes(key: string, value: unknown): number {
   const keyBytes = new TextEncoder().encode(key).length;
-  const valueBytes = new TextEncoder().encode(JSON.stringify(value)).length;
+  const serialized = JSON.stringify(value) ?? '';
+  let valueBytes = new TextEncoder().encode(serialized).length;
+  // Chrome's sync quota measurement HTML-escapes '<', '>', '&' and escapes
+  // U+2028/U+2029. JSON.stringify leaves those characters raw.
+  for (let i = 0; i < serialized.length; i += 1) {
+    const code = serialized.charCodeAt(i);
+    if (code === 0x3c || code === 0x3e || code === 0x26) {
+      valueBytes += 5;
+    } else if (code === 0x2028 || code === 0x2029) {
+      valueBytes += 3;
+    }
+  }
   return keyBytes + valueBytes;
 }
 

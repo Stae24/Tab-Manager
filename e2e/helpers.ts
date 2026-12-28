@@ -1,5 +1,7 @@
-import { expect, type BrowserContext, type Page, type Worker } from '@playwright/test';
+import { expect, type BrowserContext, type Locator, type Page, type Worker } from '@playwright/test';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
+import LZString from 'lz-string';
 
 export type SeedVaultTab = {
   id: string;
@@ -67,6 +69,44 @@ export async function readSyncSettings(sw: Worker): Promise<Record<string, unkno
   return (result.appearanceSettings ?? {}) as Record<string, unknown>;
 }
 
+export async function readSyncStorage<T>(sw: Worker, key: string): Promise<T | undefined> {
+  const result = await sw.evaluate(async (storageKey) => chrome.storage.sync.get([storageKey]), key);
+  return result[key] as T | undefined;
+}
+
+export async function readSessionStorage<T>(sw: Worker, key: string): Promise<T | undefined> {
+  const result = await sw.evaluate(async (storageKey) => chrome.storage.session.get([storageKey]), key);
+  return result[key] as T | undefined;
+}
+
+export async function openSettings(dashboard: Page): Promise<void> {
+  await dashboard.getByRole('button', { name: 'Open settings' }).click();
+  await expect(dashboard.getByPlaceholder('Search settings...')).toBeVisible();
+}
+
+export async function closeSettings(dashboard: Page): Promise<void> {
+  await dashboard
+    .locator('div.fixed.right-0.top-0')
+    .getByRole('button', { name: 'Close settings', exact: true })
+    .click();
+}
+
+export async function selectSettingsTab(dashboard: Page, tabName: string): Promise<void> {
+  await dashboard.getByRole('button', { name: tabName, exact: true }).click();
+}
+
+export async function expandSettingsSection(dashboard: Page, sectionTitle: string): Promise<void> {
+  const section = dashboard.getByRole('button', { name: sectionTitle, exact: true });
+  if ((await section.getAttribute('aria-expanded')) !== 'true') {
+    await section.click();
+  }
+  await expect(section).toHaveAttribute('aria-expanded', 'true');
+}
+
+export async function clickSettingsSwitch(dashboard: Page, label: string): Promise<void> {
+  await dashboard.getByRole('switch', { name: label, exact: true }).click();
+}
+
 const E2E_PAGE_URL_PREFIX = 'https://e2e-tab.test/';
 let pageSequence = 0;
 
@@ -121,8 +161,27 @@ export function cardForTitle(dashboard: Page, title: string) {
     .locator('xpath=ancestor::div[contains(@class,"group")][1]');
 }
 
+export function cardForTitleInPanel(dashboard: Page, panelSelector: string, title: string) {
+  return dashboard
+    .locator(panelSelector)
+    .getByText(title, { exact: true })
+    .first()
+    .locator('xpath=ancestor::div[contains(@class,"group")][1]');
+}
+
 export async function hoverCardAction(dashboard: Page, title: string, actionTitle: string): Promise<void> {
   const card = cardForTitle(dashboard, title);
+  await card.hover();
+  await card.getByTitle(actionTitle).click();
+}
+
+export async function hoverCardActionInPanel(
+  dashboard: Page,
+  panelSelector: string,
+  title: string,
+  actionTitle: string
+): Promise<void> {
+  const card = cardForTitleInPanel(dashboard, panelSelector, title);
   await card.hover();
   await card.getByTitle(actionTitle).click();
 }
@@ -151,13 +210,21 @@ export async function readDownload(downloadPath: string): Promise<string> {
   return fs.readFile(downloadPath, 'utf8');
 }
 
-export async function getDownloadText(dashboard: Page, trigger: () => Promise<void>): Promise<{ filename: string; content: string }> {
+export async function getDownload(
+  dashboard: Page,
+  trigger: () => Promise<void>
+): Promise<{ filename: string; content: string; path: string | null }> {
   const downloadPromise = dashboard.waitForEvent('download');
   await trigger();
   const download = await downloadPromise;
   const filename = download.suggestedFilename();
   const filePath = await download.path();
   const content = filePath ? await readDownload(filePath) : '';
+  return { filename, content, path: filePath };
+}
+
+export async function getDownloadText(dashboard: Page, trigger: () => Promise<void>): Promise<{ filename: string; content: string }> {
+  const { filename, content } = await getDownload(dashboard, trigger);
   return { filename, content };
 }
 
@@ -176,4 +243,223 @@ export function buildTransferDocument(items: {
 
 export async function waitForTitle(dashboard: Page, title: string, timeout = 10_000): Promise<void> {
   await expect(dashboard.getByText(title).first()).toBeVisible({ timeout });
+}
+
+export async function groupRealTabs(
+  sw: Worker,
+  tabIds: number[],
+  groupTitle: string,
+  color: chrome.tabGroups.Color = 'blue'
+): Promise<number> {
+  const groupId = await sw.evaluate(async (ids) => chrome.tabs.group({ tabIds: ids as [number, ...number[]] }), tabIds);
+  await sw.evaluate(async ({ groupId: id, title, groupColor }) => {
+    await chrome.tabGroups.update(id, { title, color: groupColor });
+  }, { groupId, title: groupTitle, groupColor: color });
+  return groupId;
+}
+
+export async function dragTo(
+  page: Page,
+  source: Locator,
+  target: Locator | { x: number; y: number },
+  options: { cancel?: boolean } = {}
+): Promise<void> {
+  const from = await source.boundingBox();
+  if (!from) throw new Error('Drag source is not visible');
+
+  let toX: number;
+  let toY: number;
+  if ('boundingBox' in target) {
+    const box = await target.boundingBox();
+    if (!box) throw new Error('Drag target is not visible');
+    toX = box.x + box.width / 2;
+    toY = box.y + box.height / 2;
+  } else {
+    toX = target.x;
+    toY = target.y;
+  }
+
+  const startX = from.x + from.width / 2;
+  const startY = from.y + from.height / 2;
+  const dx = toX - startX;
+  const dy = toY - startY;
+  const distance = Math.hypot(dx, dy) || 1;
+  const nudgeX = (dx / distance) * 12;
+  const nudgeY = (dy / distance) * 12;
+
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX + nudgeX, startY + nudgeY, { steps: 5 });
+  await page.mouse.move(toX, toY, { steps: 18 });
+  if (options.cancel) {
+    await page.keyboard.press('Escape');
+  }
+  await page.mouse.up();
+}
+
+const SYNC_ITEM_MAX_BYTES = 8192;
+const SYNC_ITEM_BUFFER_BYTES = 16;
+
+const getStorageBytes = (key: string, value: unknown): number => {
+  const serialized = JSON.stringify(value) ?? '';
+  let valueBytes = Buffer.byteLength(serialized, 'utf8');
+  for (let i = 0; i < serialized.length; i += 1) {
+    const code = serialized.charCodeAt(i);
+    if (code === 0x3c || code === 0x3e || code === 0x26) {
+      valueBytes += 5;
+    } else if (code === 0x2028 || code === 0x2029) {
+      valueBytes += 3;
+    }
+  }
+  return Buffer.byteLength(key, 'utf8') + valueBytes;
+};
+
+function createSyncVaultChunks(compressed: string): { chunks: string[]; keys: string[] } {
+  const chunks: string[] = [];
+  const keys: string[] = [];
+  let offset = 0;
+  let chunkIndex = 0;
+
+  while (offset < compressed.length) {
+    const key = `vault_chunk_${chunkIndex}`;
+    const maxBytes = SYNC_ITEM_MAX_BYTES - SYNC_ITEM_BUFFER_BYTES;
+    let low = offset;
+    let high = compressed.length;
+    let bestEnd = offset;
+
+    while (low <= high) {
+      const mid = Math.floor((low + high) / 2);
+      const chunk = compressed.slice(offset, mid);
+      if (getStorageBytes(key, chunk) <= maxBytes) {
+        bestEnd = mid;
+        low = mid + 1;
+      } else {
+        high = mid - 1;
+      }
+    }
+
+    if (bestEnd === offset) bestEnd = offset + 1;
+    chunks.push(compressed.slice(offset, bestEnd));
+    keys.push(key);
+    offset = bestEnd;
+    chunkIndex += 1;
+  }
+
+  return { chunks, keys };
+}
+
+export type SyncVaultPayload = {
+  meta: Record<string, unknown>;
+  data: Record<string, unknown>;
+  bytes: number;
+};
+
+export function buildSyncVaultPayload(items: Array<SeedVaultTab | SeedVaultGroup>): SyncVaultPayload {
+  const raw = JSON.stringify(items);
+  const compressed = LZString.compressToUTF16(raw);
+  const checksum = createHash('sha256').update(raw, 'utf8').digest('hex');
+  const { chunks, keys } = createSyncVaultChunks(compressed);
+  const meta = {
+    version: 3,
+    chunkCount: chunks.length,
+    chunkKeys: keys,
+    checksum,
+    timestamp: Date.now(),
+    compressed: true,
+    compressionTier: 'full',
+    minified: false,
+    domainDedup: false,
+  };
+  const data: Record<string, unknown> = { vault_meta: meta };
+  chunks.forEach((chunk, index) => {
+    data[keys[index]] = chunk;
+  });
+  const bytes = Object.entries(data).reduce((sum, [key, value]) => sum + getStorageBytes(key, value), 0);
+  return { meta, data, bytes };
+}
+
+export function makeRandomVaultTabs(count: number, randomPathLength = 64): SeedVaultTab[] {
+  const tabs: SeedVaultTab[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const random = createHash('sha256').update(`quota-${i}`).digest('base64url').slice(0, randomPathLength);
+    tabs.push(makeVaultTab(
+      `vault-quota-${i}`,
+      `Quota Tab ${i} ${random.slice(0, 12)}`,
+      `https://quota-${i}.test/${random}`,
+      { savedAt: i + 1, originalId: i + 1 }
+    ));
+  }
+  return tabs;
+}
+
+export function buildSyncVaultForTargetBytes(targetBytes: number, randomPathLength = 64): SyncVaultPayload {
+  const pool = makeRandomVaultTabs(1200, randomPathLength);
+  let low = 1;
+  let high = pool.length;
+  let best: SyncVaultPayload | null = null;
+
+  while (low <= high) {
+    const mid = Math.floor((low + high) / 2);
+    const payload = buildSyncVaultPayload(pool.slice(0, mid));
+    if (payload.bytes <= targetBytes) {
+      best = payload;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+
+  if (!best) throw new Error(`Could not build a sync vault under ${targetBytes} bytes`);
+  return best;
+}
+
+export async function seedSyncVault(
+  sw: Worker,
+  payloadOrItems: SyncVaultPayload | Array<SeedVaultTab | SeedVaultGroup>,
+  settings: Record<string, unknown> = {}
+): Promise<SyncVaultPayload> {
+  const payload = Array.isArray(payloadOrItems) ? buildSyncVaultPayload(payloadOrItems) : payloadOrItems;
+  await sw.evaluate(async ({ data, settingsPatch }) => {
+    const all = await chrome.storage.sync.get(null);
+    const oldKeys = Object.keys(all).filter((key) => key === 'vault_meta' || key.startsWith('vault_chunk_') || key === 'vault_diff');
+    if (oldKeys.length > 0) await chrome.storage.sync.remove(oldKeys);
+    const current = await chrome.storage.sync.get(['appearanceSettings']);
+    const existing = current.appearanceSettings && typeof current.appearanceSettings === 'object'
+      ? current.appearanceSettings as Record<string, unknown>
+      : {};
+    await chrome.storage.sync.set({
+      appearanceSettings: { ...existing, vaultSyncEnabled: true, ...settingsPatch },
+      ...data,
+    });
+  }, { data: payload.data, settingsPatch: settings });
+  return payload;
+}
+
+export async function getSyncVaultStats(sw: Worker): Promise<{
+  vaultBytes: number;
+  available: number;
+  percent: number;
+  syncEnabled: boolean;
+  meta: Record<string, unknown> | undefined;
+}> {
+  return sw.evaluate(async () => {
+    const metaResult = await chrome.storage.sync.get(['vault_meta']);
+    const meta = metaResult.vault_meta as { chunkKeys?: string[] } | undefined;
+    const chunkKeys = Array.isArray(meta?.chunkKeys) ? meta.chunkKeys : [];
+    const vaultBytes = chunkKeys.length > 0
+      ? await chrome.storage.sync.getBytesInUse(['vault_meta', ...chunkKeys])
+      : 0;
+    const settingsBytes = await chrome.storage.sync.getBytesInUse(['appearanceSettings', 'dividerPosition', 'showVault', 'vaultSyncEnabled', 'settingsPanelWidth']);
+    const available = 102400 - settingsBytes;
+    const percent = available > 0 ? Math.round((vaultBytes / available) * 100) : 100;
+    const settings = await chrome.storage.sync.get(['appearanceSettings']);
+    const appearance = settings.appearanceSettings as Record<string, unknown> | undefined;
+    return {
+      vaultBytes,
+      available,
+      percent,
+      syncEnabled: appearance?.vaultSyncEnabled !== false,
+      meta: meta as Record<string, unknown> | undefined,
+    };
+  });
 }

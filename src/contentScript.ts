@@ -15,7 +15,15 @@ export const settings: SidebarSettings = {
   managerPageHotkey: { code: 'KeyM', ctrl: true, meta: true, alt: false, shift: true }
 };
 
+const isEditableTarget = (target: EventTarget | null): boolean => {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT';
+};
+
 export const handleKeyDown = (event: KeyboardEvent): void => {
+  if (event.isComposing || isEditableTarget(event.target)) return;
+
   if (matchesHotkey(event, settings.sidebarToggleHotkey)) {
     event.preventDefault();
     chrome.runtime.sendMessage({

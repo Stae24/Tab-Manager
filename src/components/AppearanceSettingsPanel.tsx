@@ -351,6 +351,8 @@ export const AppearanceSettingsPanel: React.FC<AppearanceSettingsPanelProps> = (
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery('')}
+                aria-label="Clear settings search"
+                title="Clear search"
                 className="absolute right-3 top-1/2 -translate-y-1/2 p-1 hover:bg-gx-red/20 rounded transition-all"
               >
                 <X size={12} className="text-gx-muted hover:text-gx-red" />
@@ -360,6 +362,8 @@ export const AppearanceSettingsPanel: React.FC<AppearanceSettingsPanelProps> = (
 
           <button
             onClick={handleClose}
+            aria-label="Close settings"
+            title="Close settings"
             className="p-2 rounded-lg hover:bg-gx-red/20 text-gx-muted hover:text-gx-red transition-all flex-shrink-0"
           >
             <X size={18} />
