@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { Active } from '@dnd-kit/core';
 import { renderHook, act } from '@testing-library/react';
 import { useProximityGap } from '../useProximityGap';
 
@@ -56,7 +57,7 @@ describe('useProximityGap', () => {
   });
 
   it('sets expanded to false when isDraggingGroup is true', () => {
-    const active = { id: 'test-active' } as any;
+    const active = { id: 'test-active' } as unknown as Active;
     
     const { result } = renderHook(() => 
       useProximityGap('test-gap', active, true)
@@ -101,11 +102,11 @@ describe('useProximityGap', () => {
   });
 
   it('sets expanded to false when active becomes null after being set', () => {
-    const active = { id: 'test-active' } as any;
+    const active: Active | null = { id: 'test-active' } as unknown as Active;
     
     const { result, rerender } = renderHook(
-      ({ active }) => useProximityGap('test-gap', active, false),
-      { initialProps: { active } }
+      ({ active }: { active: Active | null }) => useProximityGap('test-gap', active, false),
+      { initialProps: { active: active as Active | null } }
     );
 
     rerender({ active: null });
@@ -114,7 +115,7 @@ describe('useProximityGap', () => {
   });
 
   it('reads pointer position from context instead of adding listeners', () => {
-    const active = { id: 'test-active' } as any;
+    const active = { id: 'test-active' } as unknown as Active;
     const addEventListenerSpy = vi.spyOn(document, 'addEventListener');
 
     const { result } = renderHook(
@@ -133,13 +134,13 @@ describe('useProximityGap', () => {
   });
 
   it('handles rapid active changes without memory leaks', () => {
-    const active1 = { id: 'test-active-1' } as any;
-    const active2 = { id: 'test-active-2' } as any;
+    const active1: Active | null = { id: 'test-active-1' } as unknown as Active;
+    const active2: Active | null = { id: 'test-active-2' } as unknown as Active;
     const removeEventListenerSpy = vi.spyOn(document, 'removeEventListener');
 
     const { rerender } = renderHook(
-      ({ active }) => useProximityGap('test-gap', active, false),
-      { initialProps: { active: active1 } }
+      ({ active }: { active: Active | null }) => useProximityGap('test-gap', active, false),
+      { initialProps: { active: active1 as Active | null } }
     );
 
     rerender({ active: active2 });
@@ -161,7 +162,7 @@ describe('useProximityGap', () => {
           }
         }
       }
-    } as any;
+    } as unknown as Active;
     
     const { result, rerender } = renderHook(
       ({ active }) => useProximityGap('test-gap', active, false),
@@ -207,7 +208,7 @@ describe('useProximityGap', () => {
           }
         }
       }
-    } as any;
+    } as unknown as Active;
     
     const { result, rerender } = renderHook(
       ({ active }) => useProximityGap('test-gap', active, false),
@@ -244,7 +245,7 @@ describe('useProximityGap', () => {
   });
 
   it('does not expand when pointer is outside horizontal bounds', () => {
-    const active = { id: 'test-active' } as any;
+    const active = { id: 'test-active' } as unknown as Active;
     
     const { result, rerender } = renderHook(
       ({ active }) => useProximityGap('test-gap', active, false),
@@ -278,7 +279,7 @@ describe('useProximityGap', () => {
   });
 
   it('does not expand when pointer is too far below gap', () => {
-    const active = { id: 'test-active' } as any;
+    const active = { id: 'test-active' } as unknown as Active;
     
     const { result, rerender } = renderHook(
       ({ active }) => useProximityGap('test-gap', active, false),
@@ -315,7 +316,7 @@ describe('useProximityGap', () => {
   });
 
   it('does not expand when pointerPosition is null', () => {
-    const active = { id: 'test-active' } as any;
+    const active = { id: 'test-active' } as unknown as Active;
     pointerState.pointerPosition = null;
     
     const { result, rerender } = renderHook(
@@ -359,7 +360,7 @@ describe('useProximityGap', () => {
           }
         }
       }
-    } as any;
+    } as unknown as Active;
     
     const { result, rerender } = renderHook(
       ({ active }) => useProximityGap('test-gap', active, false),

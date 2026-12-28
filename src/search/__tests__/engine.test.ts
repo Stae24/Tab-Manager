@@ -45,19 +45,23 @@ const createMockContext = (overrides: Partial<SearchContext> = {}): SearchContex
   ...overrides,
 });
 
+
+type MockFn = ReturnType<typeof vi.fn>;
+const asMock = <T>(fn: T): MockFn => fn as unknown as MockFn;
+
 describe('getAllTabs', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   it('returns empty array when no tabs', async () => {
-    (chrome.tabs.query as any).mockResolvedValue([]);
+    asMock(chrome.tabs.query).mockResolvedValue([]);
     const tabs = await getAllTabs('current');
     expect(tabs).toEqual([]);
   });
 
   it('filters tabs with undefined IDs', async () => {
-    (chrome.tabs.query as any).mockResolvedValue([
+    asMock(chrome.tabs.query).mockResolvedValue([
       { id: 1, title: 'Tab 1', url: 'https://example.com' },
       { id: undefined, title: 'No ID' },
       { id: 2, title: 'Tab 2', url: 'https://example2.com' },
@@ -68,7 +72,7 @@ describe('getAllTabs', () => {
 
   it('filters extension pages', async () => {
     const extensionId = chrome.runtime.id;
-    (chrome.tabs.query as any).mockResolvedValue([
+    asMock(chrome.tabs.query).mockResolvedValue([
       { id: 1, title: 'Tab 1', url: 'https://example.com' },
       { id: 2, title: 'Extension', url: `chrome-extension://${extensionId}/popup.html` },
     ]);
@@ -78,19 +82,19 @@ describe('getAllTabs', () => {
   });
 
   it('respects current scope (currentWindow: true)', async () => {
-    (chrome.tabs.query as any).mockResolvedValue([]);
+    asMock(chrome.tabs.query).mockResolvedValue([]);
     await getAllTabs('current');
     expect(chrome.tabs.query).toHaveBeenCalledWith({ currentWindow: true });
   });
 
   it('respects all scope (no window filter)', async () => {
-    (chrome.tabs.query as any).mockResolvedValue([]);
+    asMock(chrome.tabs.query).mockResolvedValue([]);
     await getAllTabs('all');
     expect(chrome.tabs.query).toHaveBeenCalledWith({});
   });
 
   it('maps Chrome tabs to internal Tab format', async () => {
-    (chrome.tabs.query as any).mockResolvedValue([
+    asMock(chrome.tabs.query).mockResolvedValue([
       {
         id: 123,
         title: 'Test Title',
@@ -124,7 +128,7 @@ describe('getAllTabs', () => {
   });
 
   it('handles tabs without title', async () => {
-    (chrome.tabs.query as any).mockResolvedValue([
+    asMock(chrome.tabs.query).mockResolvedValue([
       { id: 1, title: undefined, url: 'https://example.com' },
     ]);
     const tabs = await getAllTabs('current');
@@ -132,7 +136,7 @@ describe('getAllTabs', () => {
   });
 
   it('handles tabs without url', async () => {
-    (chrome.tabs.query as any).mockResolvedValue([
+    asMock(chrome.tabs.query).mockResolvedValue([
       { id: 1, title: 'Tab', url: undefined },
     ]);
     const tabs = await getAllTabs('current');
@@ -146,25 +150,25 @@ describe('getGroups', () => {
   });
 
   it('returns empty map when no groups', async () => {
-    (chrome.tabGroups.query as any).mockResolvedValue([]);
+    asMock(chrome.tabGroups.query).mockResolvedValue([]);
     const groups = await getGroups('current');
     expect(groups.size).toBe(0);
   });
 
   it('respects current scope', async () => {
-    (chrome.tabGroups.query as any).mockResolvedValue([]);
+    asMock(chrome.tabGroups.query).mockResolvedValue([]);
     await getGroups('current');
     expect(chrome.tabGroups.query).toHaveBeenCalledWith({ windowId: chrome.windows.WINDOW_ID_CURRENT });
   });
 
   it('respects all scope', async () => {
-    (chrome.tabGroups.query as any).mockResolvedValue([]);
+    asMock(chrome.tabGroups.query).mockResolvedValue([]);
     await getGroups('all');
     expect(chrome.tabGroups.query).toHaveBeenCalledWith({});
   });
 
   it('maps Chrome groups to Island format', async () => {
-    (chrome.tabGroups.query as any).mockResolvedValue([
+    asMock(chrome.tabGroups.query).mockResolvedValue([
       {
         id: 123,
         title: 'Work',
@@ -185,7 +189,7 @@ describe('getGroups', () => {
   });
 
   it('handles groups without title', async () => {
-    (chrome.tabGroups.query as any).mockResolvedValue([
+    asMock(chrome.tabGroups.query).mockResolvedValue([
       { id: 123, title: '', color: 'grey', collapsed: false, windowId: 1 },
     ]);
     const groups = await getGroups('current');
@@ -281,7 +285,7 @@ describe('sortResults', () => {
 
   it('handles null/undefined titles', () => {
     const results = [
-      createResult({ tab: createMockTab({ title: undefined as any }) }),
+      createResult({ tab: createMockTab({ title: undefined as unknown as string }) }),
       createResult({ tab: createMockTab({ title: 'Apple' }) }),
     ];
     const sorted = sortResults(results, 'title');
@@ -317,30 +321,30 @@ describe('search', () => {
   });
 
   it('returns empty when no textTerms or bangs', async () => {
-    (chrome.tabs.query as any).mockResolvedValue([{ id: 1, title: 'Tab', url: 'https://example.com' }]);
+    asMock(chrome.tabs.query).mockResolvedValue([{ id: 1, title: 'Tab', url: 'https://example.com' }]);
     const { results } = await search('   ');
     expect(results).toEqual([]);
   });
 
   it('applies text search (OR logic for comma terms)', async () => {
-    (chrome.tabs.query as any).mockResolvedValue([
+    asMock(chrome.tabs.query).mockResolvedValue([
       { id: 1, title: 'YouTube Video', url: 'https://youtube.com' },
       { id: 2, title: 'Spotify Music', url: 'https://spotify.com' },
       { id: 3, title: 'Google Search', url: 'https://google.com' },
     ]);
-    (chrome.tabGroups.query as any).mockResolvedValue([]);
+    asMock(chrome.tabGroups.query).mockResolvedValue([]);
     
     const { results } = await search('youtube, spotify');
     expect(results).toHaveLength(2);
   });
 
   it('applies filters (AND logic)', async () => {
-    (chrome.tabs.query as any).mockResolvedValue([
+    asMock(chrome.tabs.query).mockResolvedValue([
       { id: 1, title: 'YouTube', url: 'https://youtube.com', audible: true, discarded: false },
       { id: 2, title: 'YouTube', url: 'https://youtube.com', audible: false, discarded: true },
       { id: 3, title: 'YouTube', url: 'https://youtube.com', audible: true, discarded: true },
     ]);
-    (chrome.tabGroups.query as any).mockResolvedValue([]);
+    asMock(chrome.tabGroups.query).mockResolvedValue([]);
     
     const { results } = await search('youtube !audio !frozen');
     expect(results).toHaveLength(1);
@@ -348,8 +352,8 @@ describe('search', () => {
   });
 
   it('handles scope parameter', async () => {
-    (chrome.tabs.query as any).mockResolvedValue([]);
-    (chrome.tabGroups.query as any).mockResolvedValue([]);
+    asMock(chrome.tabs.query).mockResolvedValue([]);
+    asMock(chrome.tabGroups.query).mockResolvedValue([]);
     
     await search('test', { scope: 'all' });
     expect(chrome.tabs.query).toHaveBeenCalledWith({});
@@ -362,8 +366,8 @@ describe('searchAndExecute', () => {
   });
 
   it('returns results without executing if no commands', async () => {
-    (chrome.tabs.query as any).mockResolvedValue([{ id: 1, title: 'Tab', url: 'https://example.com' }]);
-    (chrome.tabGroups.query as any).mockResolvedValue([]);
+    asMock(chrome.tabs.query).mockResolvedValue([{ id: 1, title: 'Tab', url: 'https://example.com' }]);
+    asMock(chrome.tabGroups.query).mockResolvedValue([]);
     
     const result = await searchAndExecute('test');
     expect(result.results).toBeDefined();
@@ -371,11 +375,11 @@ describe('searchAndExecute', () => {
   });
 
   it('executes commands on results', async () => {
-    (chrome.tabs.query as any).mockResolvedValue([
+    asMock(chrome.tabs.query).mockResolvedValue([
       { id: 1, title: 'Test Tab', url: 'https://example.com' },
     ]);
-    (chrome.tabGroups.query as any).mockResolvedValue([]);
-    (chrome.tabs.remove as any).mockResolvedValue(undefined);
+    asMock(chrome.tabGroups.query).mockResolvedValue([]);
+    asMock(chrome.tabs.remove).mockResolvedValue(undefined);
     
     const result = await searchAndExecute('test /delete');
     expect(result.commandResults).toBeDefined();
@@ -383,11 +387,11 @@ describe('searchAndExecute', () => {
   });
 
   it('returns command results', async () => {
-    (chrome.tabs.query as any).mockResolvedValue([
+    asMock(chrome.tabs.query).mockResolvedValue([
       { id: 1, title: 'Test Tab', url: 'https://example.com' },
     ]);
-    (chrome.tabGroups.query as any).mockResolvedValue([]);
-    (chrome.tabs.remove as any).mockResolvedValue(undefined);
+    asMock(chrome.tabGroups.query).mockResolvedValue([]);
+    asMock(chrome.tabs.remove).mockResolvedValue(undefined);
     
     const result = await searchAndExecute('test /delete');
     expect(result.commandResults?.[0]?.success).toBe(true);

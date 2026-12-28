@@ -73,7 +73,7 @@ const {
   getStorageStats,
 } = quotaService;
 import { isVaultUrlSaved } from '../vaultConnection';
-import type { VaultItem } from '../../types/index';
+import type { VaultItem, VaultTab, VaultMeta } from '../../types/index';
 
 const clearMockStorage = () => {
   Object.keys(mockSyncStorage).forEach(k => delete mockSyncStorage[k]);
@@ -103,14 +103,14 @@ beforeEach(() => {
   clearMockStorage();
 });
 
-const createMockVaultItem = (id: number, title: string): VaultItem => ({
+const createMockVaultItem = (id: number, title: string): VaultTab => ({
   id: `vault-tab-${id}-${Date.now()}`,
   title,
   url: `https://example${id}.com`,
   favicon: '',
   savedAt: Date.now(),
   originalId: id,
-} as VaultItem);
+});
 
 describe('vaultStorage - saveVault', () => {
   it('saves to local storage when sync is disabled', async () => {
@@ -130,7 +130,7 @@ describe('vaultStorage - saveVault', () => {
     expect(result.success).toBe(true);
     expect(mockSyncStorage[VAULT_META_KEY]).toBeDefined();
     
-    const meta = mockSyncStorage[VAULT_META_KEY] as any;
+    const meta = mockSyncStorage[VAULT_META_KEY] as VaultMeta;
     expect(meta.version).toBe(3);
     expect(meta.chunkCount).toBeGreaterThan(0);
     expect(meta.checksum).toBeDefined();
@@ -296,7 +296,7 @@ describe('vaultStorage - compression', () => {
     
     await saveVault(largeVault, { syncEnabled: true });
     
-    const meta = mockSyncStorage[VAULT_META_KEY] as any;
+    const meta = mockSyncStorage[VAULT_META_KEY] as VaultMeta;
     let compressedSize = 0;
     for (let i = 0; i < meta.chunkCount; i++) {
       compressedSize += (mockSyncStorage[`${VAULT_CHUNK_PREFIX}${i}`] as string).length * 2;
@@ -310,20 +310,20 @@ describe('vaultStorage - compression', () => {
       createMockVaultItem(1, 'Special chars: 日本語 émojis 🎉'),
       createMockVaultItem(2, 'Long URL with params'),
     ];
-    (vault[1] as any).url = 'https://example.com/path?query=value&foo=bar#anchor';
+    vault[1].url = 'https://example.com/path?query=value&foo=bar#anchor';
     
     await saveVault(vault, { syncEnabled: true });
     const { vault: loaded } = await loadVault({ syncEnabled: true });
     
     expect(loaded[0].title).toBe('Special chars: 日本語 émojis 🎉');
-    expect((loaded[1] as any).url).toBe('https://example.com/path?query=value&foo=bar#anchor');
+    expect(loaded[1]).toMatchObject({ url: 'https://example.com/path?query=value&foo=bar#anchor' });
   });
 
   it('writes a normalized payload substantially smaller than raw vault JSON', async () => {
     const largeVault: VaultItem[] = [];
     for (let i = 0; i < 20; i++) {
       const item = createMockVaultItem(i, `Tab ${i}`);
-      (item as any).url = `https://www.example.com/page/${i}?utm_source=newsletter&utm_medium=email&utm_campaign=launch&id=${i}`;
+      item.url = `https://www.example.com/page/${i}?utm_source=newsletter&utm_medium=email&utm_campaign=launch&id=${i}`;
       largeVault.push(item);
     }
 
@@ -349,7 +349,7 @@ describe('vaultStorage - chunking', () => {
     
     await saveVault(vault, { syncEnabled: true });
     
-    const meta = mockSyncStorage[VAULT_META_KEY] as any;
+    const meta = mockSyncStorage[VAULT_META_KEY] as VaultMeta;
     expect(meta.chunkCount).toBeGreaterThanOrEqual(1);
     
     for (let i = 0; i < meta.chunkCount; i++) {
@@ -479,7 +479,7 @@ describe('vaultStorage - minification', () => {
     
     await saveVault(vault, { syncEnabled: true });
     
-    const meta = mockSyncStorage[VAULT_META_KEY] as any;
+    const meta = mockSyncStorage[VAULT_META_KEY] as VaultMeta;
     expect(meta.minified).toBe(true);
   });
   
@@ -515,7 +515,7 @@ describe('vaultStorage - compression tiers', () => {
     
     await saveVault(vault, { syncEnabled: true });
     
-    const meta = mockSyncStorage[VAULT_META_KEY] as any;
+    const meta = mockSyncStorage[VAULT_META_KEY] as VaultMeta;
     expect(meta.compressionTier).toBeDefined();
   });
 });
@@ -710,7 +710,7 @@ describe('vaultStorage - domain deduplication', () => {
     
     await saveVault(vault, { syncEnabled: true });
     
-    const meta = mockSyncStorage[VAULT_META_KEY] as any;
+    const meta = mockSyncStorage[VAULT_META_KEY] as VaultMeta;
     expect(meta.domainDedup).toBe(true);
   });
 
@@ -739,7 +739,7 @@ describe('vaultStorage - domain deduplication', () => {
 
     await saveVault(vault, { syncEnabled: true });
 
-    const meta = mockSyncStorage[VAULT_META_KEY] as any;
+    const meta = mockSyncStorage[VAULT_META_KEY] as VaultMeta;
     expect(meta.domainDedup).toBe(true);
 
     const payload = getStoredPayload();
@@ -760,7 +760,7 @@ describe('vaultStorage - domain deduplication', () => {
     
     await saveVault(vault, { syncEnabled: true });
     
-    const meta = mockSyncStorage[VAULT_META_KEY] as any;
+    const meta = mockSyncStorage[VAULT_META_KEY] as VaultMeta;
     expect(meta.domainDedup).toBeFalsy();
   });
 

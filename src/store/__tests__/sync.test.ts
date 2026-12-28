@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useStore } from '../useStore';
 import { performSync, defaultAppearanceSettings } from '../utils';
+import type { AppearanceSettings } from '../../types';
 
 describe('Sync Storage Robustness', () => {
   beforeEach(() => {
@@ -29,7 +30,7 @@ describe('Sync Storage Robustness', () => {
         faviconSize: '32',
         sortGroupsByCount: true,
         sortVaultGroupsByCount: true,
-      } as any
+      } as unknown as AppearanceSettings
     });
   });
 

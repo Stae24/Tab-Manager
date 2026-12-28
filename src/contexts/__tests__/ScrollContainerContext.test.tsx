@@ -5,14 +5,14 @@ import { useScrollContainer, ScrollContainerProvider } from '../ScrollContainerC
 
 describe('ScrollContainerContext', () => {
   it('should provide container ref', () => {
-    const containerRef = createRef<HTMLElement>();
+    const containerRef = createRef<HTMLDivElement>();
     const TestComponent = () => {
       const { containerRef: contextRef } = useScrollContainer();
-      return <div ref={contextRef as any} data-testid="container">Test</div>;
+      return <div ref={contextRef as unknown as React.Ref<HTMLDivElement>} data-testid="container">Test</div>;
     };
 
     render(
-      <ScrollContainerProvider containerRef={containerRef as any}>
+      <ScrollContainerProvider containerRef={containerRef}>
         <TestComponent />
       </ScrollContainerProvider>
     );
@@ -32,23 +32,23 @@ describe('ScrollContainerContext', () => {
   });
 
   it('should maintain ref across re-renders', () => {
-    const containerRef = createRef<HTMLElement>();
+    const containerRef = createRef<HTMLDivElement>();
     const refValues: Array<React.RefObject<HTMLElement | null>> = [];
     
     const TestComponent = () => {
       const { containerRef: contextRef } = useScrollContainer();
       refValues.push(contextRef as React.RefObject<HTMLElement | null>);
-      return <div ref={contextRef as any}>Test</div>;
+      return <div ref={contextRef as unknown as React.Ref<HTMLDivElement>}>Test</div>;
     };
 
     const { rerender } = render(
-      <ScrollContainerProvider containerRef={containerRef as any}>
+      <ScrollContainerProvider containerRef={containerRef}>
         <TestComponent />
       </ScrollContainerProvider>
     );
 
     rerender(
-      <ScrollContainerProvider containerRef={containerRef as any}>
+      <ScrollContainerProvider containerRef={containerRef}>
         <TestComponent />
       </ScrollContainerProvider>
     );
@@ -57,15 +57,15 @@ describe('ScrollContainerContext', () => {
   });
 
   it('should provide same ref to multiple children', () => {
-    const containerRef = createRef<HTMLElement>();
+    const containerRef = createRef<HTMLDivElement>();
     
     const ChildComponent = () => {
       const { containerRef: contextRef } = useScrollContainer();
-      return <div data-testid="child" ref={contextRef as any}>Child</div>;
+      return <div data-testid="child" ref={contextRef as unknown as React.Ref<HTMLDivElement>}>Child</div>;
     };
 
     render(
-      <ScrollContainerProvider containerRef={containerRef as any}>
+      <ScrollContainerProvider containerRef={containerRef}>
         <ChildComponent />
         <ChildComponent />
       </ScrollContainerProvider>

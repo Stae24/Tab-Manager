@@ -11,7 +11,7 @@ describe('Type Guards', () => {
 
     it('should return false for missing fields', () => {
       const invalid = { ...defaultAppearanceSettings };
-      delete (invalid as any).theme;
+      Reflect.deleteProperty(invalid, 'theme');
       expect(isAppearanceSettings(invalid)).toBe(false);
     });
 
@@ -186,12 +186,12 @@ describe('Type Guards', () => {
 
     it('should return false if any item is invalid', () => {
       const invalidVaultTab = { ...validVaultTab };
-      delete (invalidVaultTab as any).savedAt;
+      Reflect.deleteProperty(invalidVaultTab, 'savedAt');
       expect(isVaultItems([validVaultTab, invalidVaultTab])).toBe(false);
     });
 
     it('should return false if any nested tab is invalid', () => {
-      const invalidIsland = { ...validVaultIsland, tabs: [{ ...validVaultTab, url: 123 } as any] };
+      const invalidIsland = { ...validVaultIsland, tabs: [{ ...validVaultTab, url: 123 } as unknown as VaultTab] };
       expect(isVaultItems([invalidIsland])).toBe(false);
     });
   });

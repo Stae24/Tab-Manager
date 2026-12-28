@@ -79,6 +79,9 @@ Object.defineProperty(globalThis, 'chrome', {
   configurable: true,
 });
 
+
+const asMock = <T>(fn: T): MockFn => fn as unknown as MockFn;
+
 describe('Background Script Listener Management', () => {
 
   it('should register a named message listener and remove it on suspend', async () => {
@@ -90,7 +93,7 @@ describe('Background Script Listener Management', () => {
     expect(registeredListener.name).toBe('messageListener');
 
     expect(chrome.runtime.onSuspend.addListener).toHaveBeenCalled();
-    const suspendCallback = (chrome.runtime.onSuspend.addListener as any).mock.calls[0][0];
+    const suspendCallback = asMock(chrome.runtime.onSuspend.addListener).mock.calls[0][0];
     expect(typeof suspendCallback).toBe('function');
 
     suspendCallback();
@@ -102,17 +105,17 @@ describe('Background Script Listener Management', () => {
     const { messageListener } = await import('../background');
     const sendResponse = vi.fn();
 
-    messageListener({ type: 'START_ISLAND_CREATION' }, {} as any, sendResponse);
+    messageListener({ type: 'START_ISLAND_CREATION' }, {} as unknown as chrome.runtime.MessageSender, sendResponse);
     expect(sendResponse).toHaveBeenCalledWith({ success: true });
   });
 
   it('messageListener should handle FREEZE_TAB', async () => {
     const { messageListener } = await import('../background');
     const sendResponse = vi.fn();
-    (chrome.tabs.get as any).mockResolvedValue({ id: 1 });
-    (chrome.tabs.discard as any).mockResolvedValue({ id: 1 });
+    asMock(chrome.tabs.get).mockResolvedValue({ id: 1 });
+    asMock(chrome.tabs.discard).mockResolvedValue({ id: 1 });
 
-    const result = messageListener({ type: 'FREEZE_TAB', tabId: 1 }, {} as any, sendResponse);
+    const result = messageListener({ type: 'FREEZE_TAB', tabId: 1 }, {} as unknown as chrome.runtime.MessageSender, sendResponse);
 
     expect(result).toBe(true);
 
@@ -421,8 +424,8 @@ describe('background - Message Handlers Extended', () => {
     it('resets islandCreationInProgress flag', async () => {
       const sendResponse = vi.fn();
 
-      messageListener({ type: 'START_ISLAND_CREATION' }, {} as any, vi.fn());
-      messageListener({ type: 'END_ISLAND_CREATION' }, {} as any, sendResponse);
+      messageListener({ type: 'START_ISLAND_CREATION' }, {} as unknown as chrome.runtime.MessageSender, vi.fn());
+      messageListener({ type: 'END_ISLAND_CREATION' }, {} as unknown as chrome.runtime.MessageSender, sendResponse);
 
       expect(sendResponse).toHaveBeenCalledWith({ success: true });
     });
@@ -431,8 +434,8 @@ describe('background - Message Handlers Extended', () => {
   describe('FREEZE_TAB error handling', () => {
     it('handles discard failure', async () => {
       const sendResponse = vi.fn();
-      (chrome.tabs.get as any).mockResolvedValue({ id: 1 });
-      (chrome.tabs.discard as any).mockRejectedValue(new Error('Cannot discard'));
+      asMock(chrome.tabs.get).mockResolvedValue({ id: 1 });
+      asMock(chrome.tabs.discard).mockRejectedValue(new Error('Cannot discard'));
 
       messageListener(
         { type: 'FREEZE_TAB', tabId: 1 },
@@ -446,8 +449,8 @@ describe('background - Message Handlers Extended', () => {
 
     it('handles already discarded tab', async () => {
       const sendResponse = vi.fn();
-      (chrome.tabs.get as any).mockResolvedValue({ id: 1 });
-      (chrome.tabs.discard as any).mockResolvedValue(null);
+      asMock(chrome.tabs.get).mockResolvedValue({ id: 1 });
+      asMock(chrome.tabs.discard).mockResolvedValue(null);
 
       messageListener(
         { type: 'FREEZE_TAB', tabId: 1 },
@@ -474,7 +477,7 @@ describe('background - Message Handlers Extended', () => {
 
     it('handles tab not found', async () => {
       const sendResponse = vi.fn();
-      (chrome.tabs.get as any).mockRejectedValue(new Error('Tab not found'));
+      asMock(chrome.tabs.get).mockRejectedValue(new Error('Tab not found'));
 
       messageListener(
         { type: 'FREEZE_TAB', tabId: 999 },
@@ -520,21 +523,21 @@ describe('background - Action Handler', () => {
     vi.clearAllMocks();
     vi.resetModules();
 
-    (chrome.storage.sync.get as any) = vi.fn().mockResolvedValue({
+    (chrome.storage.sync as unknown as Record<string, unknown>).get = vi.fn().mockResolvedValue({
       appearanceSettings: {
         toolbarClickAction: 'open-manager-page',
         autoPinTabManager: false
       }
     });
-    (chrome.tabs.create as any) = vi.fn().mockResolvedValue({ id: 1, url: 'index.html', pinned: false, windowId: 1 });
-    (chrome.tabs.update as any) = vi.fn().mockResolvedValue({ id: 1, pinned: true });
-    (chrome.tabs.query as any) = vi.fn().mockResolvedValue([]);
-    (chrome.windows.update as any) = vi.fn().mockResolvedValue({ focused: true });
-    (chrome.storage.session.get as any) = vi.fn().mockResolvedValue({});
-    (chrome.storage.session.set as any) = vi.fn().mockResolvedValue(undefined);
-    (chrome.contextMenus.create as any) = vi.fn();
-    (chrome.contextMenus.removeAll as any) = vi.fn();
-    (chrome.contextMenus.update as any) = vi.fn();
+    (chrome.tabs as unknown as Record<string, unknown>).create = vi.fn().mockResolvedValue({ id: 1, url: 'index.html', pinned: false, windowId: 1 });
+    (chrome.tabs as unknown as Record<string, unknown>).update = vi.fn().mockResolvedValue({ id: 1, pinned: true });
+    (chrome.tabs as unknown as Record<string, unknown>).query = vi.fn().mockResolvedValue([]);
+    (chrome.windows as unknown as Record<string, unknown>).update = vi.fn().mockResolvedValue({ focused: true });
+    (chrome.storage.session as unknown as Record<string, unknown>).get = vi.fn().mockResolvedValue({});
+    (chrome.storage.session as unknown as Record<string, unknown>).set = vi.fn().mockResolvedValue(undefined);
+    (chrome.contextMenus as unknown as Record<string, unknown>).create = vi.fn();
+    (chrome.contextMenus as unknown as Record<string, unknown>).removeAll = vi.fn();
+    (chrome.contextMenus as unknown as Record<string, unknown>).update = vi.fn();
 
     await import('../background');
 
@@ -557,16 +560,16 @@ describe('background - Action Handler', () => {
       vi.clearAllMocks();
       vi.resetModules();
 
-      (chrome.storage.sync.get as any) = vi.fn().mockResolvedValue({
+      (chrome.storage.sync as unknown as Record<string, unknown>).get = vi.fn().mockResolvedValue({
         appearanceSettings: { toolbarClickAction: 'toggle-sidebar' }
       });
-      (chrome.tabs.query as any) = vi.fn().mockResolvedValue([{ id: 1, windowId: 1, url: 'https://example.com' }]);
-      (chrome.tabs.create as any) = vi.fn().mockResolvedValue({ id: 1, url: 'index.html', pinned: false, windowId: 1 });
-      (chrome.storage.session.get as any) = vi.fn().mockResolvedValue({});
-      (chrome.storage.session.set as any) = vi.fn().mockResolvedValue(undefined);
-      (chrome.contextMenus.create as any) = vi.fn();
-      (chrome.contextMenus.removeAll as any) = vi.fn();
-      (chrome.contextMenus.update as any) = vi.fn();
+      (chrome.tabs as unknown as Record<string, unknown>).query = vi.fn().mockResolvedValue([{ id: 1, windowId: 1, url: 'https://example.com' }]);
+      (chrome.tabs as unknown as Record<string, unknown>).create = vi.fn().mockResolvedValue({ id: 1, url: 'index.html', pinned: false, windowId: 1 });
+      (chrome.storage.session as unknown as Record<string, unknown>).get = vi.fn().mockResolvedValue({});
+      (chrome.storage.session as unknown as Record<string, unknown>).set = vi.fn().mockResolvedValue(undefined);
+      (chrome.contextMenus as unknown as Record<string, unknown>).create = vi.fn();
+      (chrome.contextMenus as unknown as Record<string, unknown>).removeAll = vi.fn();
+      (chrome.contextMenus as unknown as Record<string, unknown>).update = vi.fn();
 
       await import('../background');
 
@@ -581,11 +584,11 @@ describe('background - Action Handler', () => {
       vi.clearAllMocks();
       vi.resetModules();
 
-      (chrome.storage.sync.get as any) = vi.fn().mockResolvedValue({
+      (chrome.storage.sync as unknown as Record<string, unknown>).get = vi.fn().mockResolvedValue({
         appearanceSettings: { toolbarClickAction: 'open-manager-page', focusExistingTab: false }
       });
-      (chrome.tabs.create as any) = vi.fn().mockResolvedValue({ id: 1, url: 'index.html', pinned: false, windowId: 1 });
-      (chrome.tabs.query as any) = vi.fn().mockResolvedValue([]);
+      (chrome.tabs as unknown as Record<string, unknown>).create = vi.fn().mockResolvedValue({ id: 1, url: 'index.html', pinned: false, windowId: 1 });
+      (chrome.tabs as unknown as Record<string, unknown>).query = vi.fn().mockResolvedValue([]);
 
       await import('../background');
 
@@ -633,7 +636,7 @@ describe('background - notifyUI Function', () => {
       await import('../background');
 
       const { messageListener } = await import('../background');
-      messageListener({ type: 'START_ISLAND_CREATION' }, {} as any, vi.fn());
+      messageListener({ type: 'START_ISLAND_CREATION' }, {} as unknown as chrome.runtime.MessageSender, vi.fn());
 
       const tabCreatedHandler = (chrome.tabs.onCreated.addListener as unknown as MockFn).mock.calls[0]?.[0];
       tabCreatedHandler({ id: 1 });
@@ -644,7 +647,7 @@ describe('background - notifyUI Function', () => {
 
       expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
 
-      messageListener({ type: 'END_ISLAND_CREATION' }, {} as any, vi.fn());
+      messageListener({ type: 'END_ISLAND_CREATION' }, {} as unknown as chrome.runtime.MessageSender, vi.fn());
 
       vi.advanceTimersByTime(REFRESH_UI_DELAY_MS);
 
@@ -775,10 +778,10 @@ describe('background - command and context menu wiring', () => {
   it('merges and saves SIDEBAR_SETTINGS_UPDATE messages', async () => {
     const { messageListener } = await setupBackground();
     const sendResponse = vi.fn();
-    (chrome.storage.sync.get as any).mockResolvedValue({
+    asMock(chrome.storage.sync.get).mockResolvedValue({
       appearanceSettings: { toolbarClickAction: 'toggle-sidebar', contextMenuSaveLink: true },
     });
-    (chrome.storage.sync.set as any).mockResolvedValue(undefined);
+    asMock(chrome.storage.sync.set).mockResolvedValue(undefined);
 
     const result = messageListener(
       { type: 'SIDEBAR_SETTINGS_UPDATE', settings: { toolbarClickAction: 'open-manager-page' } },
@@ -799,7 +802,7 @@ describe('background - command and context menu wiring', () => {
   it('reports failures for SIDEBAR_SETTINGS_UPDATE', async () => {
     const { messageListener } = await setupBackground();
     const sendResponse = vi.fn();
-    (chrome.storage.sync.get as any).mockRejectedValue(new Error('storage failed'));
+    asMock(chrome.storage.sync.get).mockRejectedValue(new Error('storage failed'));
 
     messageListener(
       { type: 'SIDEBAR_SETTINGS_UPDATE', settings: { toolbarClickAction: 'open-manager-page' } },

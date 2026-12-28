@@ -26,7 +26,7 @@ describe('browser utilities', () => {
 
   afterEach(() => {
     vi.clearAllMocks();
-    delete (navigator as any).brave;
+    Reflect.deleteProperty(navigator, 'brave');
   });
 
   describe('detectBrowser', () => {
@@ -38,7 +38,7 @@ describe('browser utilities', () => {
     };
 
     afterEach(() => {
-      delete (navigator as any).brave;
+      Reflect.deleteProperty(navigator, 'brave');
     });
 
     it('should detect Brave via API', async () => {
@@ -116,22 +116,22 @@ describe('browser utilities', () => {
 
     it('should return opera when only sidebarAction is available', () => {
       resetSidebarApiCache();
-      global.chrome = { ...(originalChrome as any), sidePanel: undefined, sidebarAction: {} } as any;
+      global.chrome = { ...originalChrome, sidePanel: undefined, sidebarAction: {} } as unknown as typeof chrome;
       expect(detectSidebarApi()).toBe('opera');
     });
 
     it('should return none when neither API is available', () => {
       resetSidebarApiCache();
-      global.chrome = { ...(originalChrome as any), sidePanel: undefined, sidebarAction: undefined } as any;
+      global.chrome = { ...originalChrome, sidePanel: undefined, sidebarAction: undefined } as unknown as typeof chrome;
       expect(detectSidebarApi()).toBe('none');
     });
 
     it('should cache the detected value', () => {
       resetSidebarApiCache();
-      global.chrome = { ...(originalChrome as any), sidePanel: undefined, sidebarAction: {} } as any;
+      global.chrome = { ...originalChrome, sidePanel: undefined, sidebarAction: {} } as unknown as typeof chrome;
       expect(detectSidebarApi()).toBe('opera');
       // Changing the global chrome must NOT change the cached result
-      global.chrome = { ...(originalChrome as any) } as any;
+      global.chrome = { ...originalChrome } as unknown as typeof chrome;
       expect(detectSidebarApi()).toBe('opera');
     });
   });

@@ -22,17 +22,21 @@ import { sidebarService } from '../sidebarService';
 
 type ChangeListener = (changes: Record<string, { newValue?: unknown }>, areaName: string) => void;
 
+
+type MockFn = ReturnType<typeof vi.fn>;
+const asMock = <T>(fn: T): MockFn => fn as unknown as MockFn;
+
 describe('sidebarService storage listener', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (chrome.storage.sync.get as any).mockResolvedValue({
+    asMock(chrome.storage.sync.get).mockResolvedValue({
       appearanceSettings: { toolbarClickAction: 'open-manager-page' },
     });
-    (chrome.storage.session.get as any).mockResolvedValue({});
-    (chrome.storage.session.set as any).mockResolvedValue(undefined);
-    (chrome.contextMenus.create as any).mockResolvedValue(undefined);
-    (chrome.contextMenus.removeAll as any).mockResolvedValue(undefined);
-    (chrome.contextMenus.update as any).mockResolvedValue(undefined);
+    asMock(chrome.storage.session.get).mockResolvedValue({});
+    asMock(chrome.storage.session.set).mockResolvedValue(undefined);
+    asMock(chrome.contextMenus.create).mockResolvedValue(undefined);
+    asMock(chrome.contextMenus.removeAll).mockResolvedValue(undefined);
+    asMock(chrome.contextMenus.update).mockResolvedValue(undefined);
     Object.defineProperty(chrome.windows, 'onRemoved', {
       configurable: true,
       value: { addListener: vi.fn(), removeListener: vi.fn() },

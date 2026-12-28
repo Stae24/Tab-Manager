@@ -27,7 +27,7 @@ import { vaultService } from '../../services/vaultService';
 import { tabService } from '../../services/tabService';
 import { quotaService } from '../../services/quotaService';
 import { settingsService } from '../../services/settingsService';
-import type { Tab, Island } from '../../types/index';
+import type { Tab, Island, AppearanceSettings, VaultItem } from '../../types/index';
 
 // Use var to allow hoisting and access within vi.mock factory
 var capturedWatcher: any;
@@ -130,7 +130,7 @@ describe('Race Conditions & Concurrency', () => {
         vaultSyncEnabled: true,
         sortGroupsByCount: false,
         sortVaultGroupsByCount: false,
-      } as any,
+      } as unknown as AppearanceSettings,
     });
 
     if (!capturedWatcher) {
@@ -149,9 +149,9 @@ describe('Race Conditions & Concurrency', () => {
 
   describe('moveItemOptimistically', () => {
     it('only processes the latest move request within a single animation frame', async () => {
-      const tabA: Tab = { id: 'live-tab-1', title: 'A' } as any;
-      const tabB: Tab = { id: 'live-tab-2', title: 'B' } as any;
-      const tabC: Tab = { id: 'live-tab-3', title: 'C' } as any;
+      const tabA: Tab = { id: 'live-tab-1', title: 'A' } as unknown as Tab;
+      const tabB: Tab = { id: 'live-tab-2', title: 'B' } as unknown as Tab;
+      const tabC: Tab = { id: 'live-tab-3', title: 'C' } as unknown as Tab;
       
       useStore.setState({ islands: [tabA, tabB, tabC] });
 
@@ -210,7 +210,7 @@ describe('Race Conditions & Concurrency', () => {
       useStore.setState({ 
         isUpdating: true, 
         lastVaultTimestamp: 100,
-        appearanceSettings: { vaultSyncEnabled: true } as any
+        appearanceSettings: { vaultSyncEnabled: true } as unknown as AppearanceSettings
       });
 
       await capturedWatcher({
@@ -225,14 +225,14 @@ describe('Race Conditions & Concurrency', () => {
     it('reloads vault when incoming timestamp is newer and NOT updating', async () => {
       expect(capturedWatcher).toBeDefined();
 
-      const reloadedVault = [{ id: 'vault-new', title: 'New' }] as any;
+      const reloadedVault: VaultItem[] = [{ id: 'vault-new', title: 'New', url: 'https://example.com', favicon: '', savedAt: 1, originalId: 1 }];
       vi.mocked(vaultService.loadVault).mockResolvedValue({ vault: reloadedVault, timestamp: 200 });
       vi.mocked(quotaService.getVaultQuota).mockResolvedValue({ used: 0, total: 100000, percentage: 0, available: 90000, warningLevel: 'none', orphanedChunks: 0 });
 
       useStore.setState({ 
         isUpdating: false, 
         lastVaultTimestamp: 100,
-        appearanceSettings: { vaultSyncEnabled: true } as any
+        appearanceSettings: { vaultSyncEnabled: true } as unknown as AppearanceSettings
       });
 
       await capturedWatcher({
@@ -252,8 +252,8 @@ describe('Race Conditions & Concurrency', () => {
       const { quotaService } = await import('../../services/quotaService');
       vi.spyOn(quotaService, 'getVaultQuota').mockResolvedValue({ used: 0, total: 100000, percentage: 0, available: 90000, warningLevel: 'none', orphanedChunks: 0 });
       
-      const tab1: Tab = { id: 'live-tab-1', title: 'T1' } as any;
-      const tab2: Tab = { id: 'live-tab-2', title: 'T2' } as any;
+      const tab1: Tab = { id: 'live-tab-1', title: 'T1' } as unknown as Tab;
+      const tab2: Tab = { id: 'live-tab-2', title: 'T2' } as unknown as Tab;
       
       useStore.setState({ islands: [tab1, tab2] });
 

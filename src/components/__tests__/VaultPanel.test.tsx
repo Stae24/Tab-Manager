@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
+import type { VaultItem, VaultQuotaInfo } from '../../types';
 
 let mockVirtualItems: any[] = [];
 
@@ -162,7 +163,7 @@ describe('VaultPanel Component', () => {
     render(
       <VaultPanel
         {...defaultProps}
-        vaultQuota={{ warningLevel: 'warning', percentage: 0.5 } as any}
+        vaultQuota={{ warningLevel: 'warning', percentage: 0.5 } as unknown as VaultQuotaInfo}
       />
     );
 
@@ -178,7 +179,7 @@ describe('VaultPanel Component', () => {
     render(
       <VaultPanel
         {...defaultProps}
-        vaultQuota={{ warningLevel: 'critical', percentage: 0.9 } as any}
+        vaultQuota={{ warningLevel: 'critical', percentage: 0.9 } as unknown as VaultQuotaInfo}
       />
     );
 
@@ -231,7 +232,7 @@ describe('VaultPanel Component', () => {
     const vault = [
       { id: 'vault-group-1', title: 'Group', color: 'blue', collapsed: false, tabs: [{ id: 'vault-tab-1', title: 'Tab', url: 'https://example.com' }] },
       { id: 'vault-tab-2', title: 'Test Tab', url: 'https://example.com', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false },
-    ] as any[];
+    ] as unknown as VaultItem[];
 
     vi.resetModules();
     const module = await import('../VaultPanel');
@@ -246,7 +247,7 @@ describe('VaultPanel Component', () => {
   it('passes isVault=true to Island components', async () => {
     mockVirtualItems = [{ key: 'vault-group-1', index: 0, start: 0 }];
 
-    const vault = [{ id: 'vault-group-1', title: 'Group', color: 'blue', collapsed: false, tabs: [{ id: 'vault-tab-1', title: 'Tab', url: 'https://example.com' }] }] as any[];
+    const vault = [{ id: 'vault-group-1', title: 'Group', color: 'blue', collapsed: false, tabs: [{ id: 'vault-tab-1', title: 'Tab', url: 'https://example.com' }] }] as unknown as VaultItem[];
 
     vi.resetModules();
     const module = await import('../VaultPanel');
@@ -261,7 +262,7 @@ describe('VaultPanel Component', () => {
   it('passes isVault=true to TabCard components', async () => {
     mockVirtualItems = [{ key: 'vault-tab-1', index: 0, start: 0 }];
 
-    const vault = [{ id: 'vault-tab-1', title: 'Test Tab', url: 'https://example.com', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false }] as any[];
+    const vault = [{ id: 'vault-tab-1', title: 'Test Tab', url: 'https://example.com', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false }] as unknown as VaultItem[];
 
     vi.resetModules();
     const module = await import('../VaultPanel');
@@ -350,7 +351,7 @@ describe('VaultPanel Component', () => {
 
       const vault = [
         { id: 'vault-group-1', title: 'Group', color: 'blue', collapsed: false, tabs: [{ id: 'vault-tab-1', title: 'Tab', url: 'https://example.com' }] },
-      ] as any[];
+      ] as unknown as VaultItem[];
 
       render(<VaultPanel {...defaultProps} vault={vault} onToggleCollapse={toggleVaultGroupCollapse} />);
 
@@ -376,7 +377,7 @@ describe('VaultPanel Component', () => {
       const restoreFromVault = vi.fn().mockResolvedValue(undefined);
       mockVirtualItems = [{ key: 'vault-tab-1', index: 0, start: 0 }];
 
-      const vault = [{ id: 'vault-tab-1', title: 'Test Tab', url: 'https://example.com', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false }] as any[];
+      const vault = [{ id: 'vault-tab-1', title: 'Test Tab', url: 'https://example.com', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false }] as unknown as VaultItem[];
 
       render(<VaultPanel {...defaultProps} vault={vault} restoreFromVault={restoreFromVault} />);
 
@@ -499,7 +500,7 @@ describe('VaultPanel Component', () => {
         color: 'blue',
         collapsed: false,
         tabs: [{ id: 'vault-tab-1', title: 'Tab', url: 'https://example.com' }],
-      }] as any[];
+      }] as unknown as VaultItem[];
       const restoreFromVault = vi.fn().mockResolvedValue(undefined);
       const removeFromVault = vi.fn().mockResolvedValue(undefined);
       const onRenameGroup = vi.fn();
@@ -544,7 +545,7 @@ describe('VaultPanel Component', () => {
         favicon: '',
         savedAt: 1,
         originalId: 1,
-      }] as any[];
+      }] as unknown as VaultItem[];
       const restoreFromVault = vi.fn().mockResolvedValue(undefined);
       const removeFromVault = vi.fn().mockResolvedValue(undefined);
 

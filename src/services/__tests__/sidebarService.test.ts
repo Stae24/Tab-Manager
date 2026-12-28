@@ -39,34 +39,45 @@ vi.mock('../../store/utils', () => mockSettingsUtils);
 
 import { defaultAppearanceSettings } from '../../store/utils';
 
+
+type MockFn = ReturnType<typeof vi.fn>;
+const asMock = <T>(fn: T): MockFn => fn as unknown as MockFn;
+
+type TestChrome = {
+    sidePanel?: { open: MockFn; setOptions: MockFn };
+    sidebarAction?: Record<string, unknown>;
+    tabs: { query: MockFn; create: MockFn };
+};
+const testChrome = () => global.chrome as unknown as TestChrome;
+
 describe('sidebarService', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         sidebarService.clearSidePanelOpenWindows();
         // Default mocks for chrome API
-        (chrome.tabs.query as any).mockResolvedValue([]);
-        (chrome.tabs.create as any).mockResolvedValue({ id: 99 });
-        (chrome.tabs.update as any).mockResolvedValue({});
-        (chrome.windows.update as any).mockResolvedValue({});
-        (chrome.storage.sync.get as any).mockResolvedValue({});
-        (chrome.storage.session.get as any).mockResolvedValue({});
-        (chrome.storage.session.set as any).mockResolvedValue(undefined);
-        (chrome.sidePanel.open as any).mockResolvedValue(undefined);
-        (chrome.sidePanel.setOptions as any).mockResolvedValue(undefined);
-        (chrome.contextMenus.create as any).mockResolvedValue(undefined);
-        (chrome.contextMenus.removeAll as any).mockResolvedValue(undefined);
-        (chrome.contextMenus.update as any).mockResolvedValue(undefined);
+        asMock(chrome.tabs.query).mockResolvedValue([]);
+        asMock(chrome.tabs.create).mockResolvedValue({ id: 99 });
+        asMock(chrome.tabs.update).mockResolvedValue({});
+        asMock(chrome.windows.update).mockResolvedValue({});
+        asMock(chrome.storage.sync.get).mockResolvedValue({});
+        asMock(chrome.storage.session.get).mockResolvedValue({});
+        asMock(chrome.storage.session.set).mockResolvedValue(undefined);
+        asMock(chrome.sidePanel.open).mockResolvedValue(undefined);
+        asMock(chrome.sidePanel.setOptions).mockResolvedValue(undefined);
+        asMock(chrome.contextMenus.create).mockResolvedValue(undefined);
+        asMock(chrome.contextMenus.removeAll).mockResolvedValue(undefined);
+        asMock(chrome.contextMenus.update).mockResolvedValue(undefined);
     });
 
     describe('loadSettings', () => {
         it('should return default settings if storage is empty', async () => {
-            (chrome.storage.sync.get as any).mockResolvedValue({});
+            asMock(chrome.storage.sync.get).mockResolvedValue({});
             const settings = await sidebarService.loadSettings();
             expect(settings.toolbarClickAction).toBe('toggle-sidebar');
         });
 
         it('should merge saved settings with defaults', async () => {
-            (chrome.storage.sync.get as any).mockResolvedValue({
+            asMock(chrome.storage.sync.get).mockResolvedValue({
                 appearanceSettings: { theme: 'dark' }
             });
             const settings = await sidebarService.loadSettings();
@@ -77,13 +88,13 @@ describe('sidebarService', () => {
 
     describe('sticky state management', () => {
         it('should get window sticky state', async () => {
-            (chrome.storage.session.get as any).mockResolvedValue({ sidebarStickyState: { 10: true } });
+            asMock(chrome.storage.session.get).mockResolvedValue({ sidebarStickyState: { 10: true } });
             const state = await sidebarService.getWindowStickyState(10);
             expect(state).toBe(true);
         });
 
         it('should set window sticky state', async () => {
-            (chrome.storage.session.get as any).mockResolvedValue({ sidebarStickyState: { 5: false } });
+            asMock(chrome.storage.session.get).mockResolvedValue({ sidebarStickyState: { 5: false } });
             await sidebarService.setWindowStickyState(10, true);
             expect(chrome.storage.session.set).toHaveBeenCalledWith({
                 sidebarStickyState: { 5: false, 10: true }
@@ -91,7 +102,7 @@ describe('sidebarService', () => {
         });
 
         it('should toggle window sticky state', async () => {
-            (chrome.storage.session.get as any).mockResolvedValue({ sidebarStickyState: { 10: false } });
+            asMock(chrome.storage.session.get).mockResolvedValue({ sidebarStickyState: { 10: false } });
             const newState = await sidebarService.toggleWindowStickyState(10);
             expect(newState).toBe(true);
             expect(chrome.storage.session.set).toHaveBeenCalledWith({
@@ -102,10 +113,10 @@ describe('sidebarService', () => {
 
     describe('handleToolbarClick', () => {
         it('should open sidePanel when action is toggle-sidebar', async () => {
-            (chrome.storage.sync.get as any).mockResolvedValue({
+            asMock(chrome.storage.sync.get).mockResolvedValue({
                 appearanceSettings: { toolbarClickAction: 'toggle-sidebar' }
             });
-            (chrome.tabs.query as any).mockResolvedValue([{ id: 1, windowId: 10, url: 'https://example.com' }]);
+            asMock(chrome.tabs.query).mockResolvedValue([{ id: 1, windowId: 10, url: 'https://example.com' }]);
 
             await sidebarService.initialize();
             await sidebarService.handleToolbarClick(10);
@@ -114,10 +125,10 @@ describe('sidebarService', () => {
         });
 
         it('should open manager page when action is open-manager-page', async () => {
-            (chrome.storage.sync.get as any).mockResolvedValue({
+            asMock(chrome.storage.sync.get).mockResolvedValue({
                 appearanceSettings: { toolbarClickAction: 'open-manager-page', focusExistingTab: false }
             });
-            (chrome.tabs.query as any).mockImplementation((query: any) => {
+            asMock(chrome.tabs.query).mockImplementation((query: any) => {
                 if (query.active) return Promise.resolve([{ id: 1, windowId: 10, url: 'https://example.com' }]);
                 return Promise.resolve([]);
             });
@@ -135,7 +146,7 @@ describe('sidebarService', () => {
 
     describe('openManagerPage', () => {
         it('should create a new tab if no manager page exists', async () => {
-            (chrome.tabs.query as any).mockResolvedValue([]);
+            asMock(chrome.tabs.query).mockResolvedValue([]);
             await sidebarService.openManagerPage();
             expect(chrome.tabs.create).toHaveBeenCalledWith({
                 url: expect.stringContaining('index.html')
@@ -143,10 +154,10 @@ describe('sidebarService', () => {
         });
 
         it('should focus existing tab if settings allow', async () => {
-            (chrome.storage.sync.get as any).mockResolvedValue({
+            asMock(chrome.storage.sync.get).mockResolvedValue({
                 appearanceSettings: { focusExistingTab: true }
             });
-            (chrome.tabs.query as any).mockResolvedValue([{ id: 101, windowId: 2, url: 'index.html' }]);
+            asMock(chrome.tabs.query).mockResolvedValue([{ id: 101, windowId: 2, url: 'index.html' }]);
 
             await sidebarService.openManagerPage();
 
@@ -155,10 +166,10 @@ describe('sidebarService', () => {
         });
 
         it('should pin existing tab when autoPinTabManager is true and tab is not pinned', async () => {
-            (chrome.storage.sync.get as any).mockResolvedValue({
+            asMock(chrome.storage.sync.get).mockResolvedValue({
                 appearanceSettings: { focusExistingTab: true, autoPinTabManager: true }
             });
-            (chrome.tabs.query as any).mockResolvedValue([{ id: 101, windowId: 2, url: 'index.html', pinned: false }]);
+            asMock(chrome.tabs.query).mockResolvedValue([{ id: 101, windowId: 2, url: 'index.html', pinned: false }]);
 
             await sidebarService.openManagerPage();
 
@@ -167,10 +178,10 @@ describe('sidebarService', () => {
         });
 
         it('should not pin existing tab when autoPinTabManager is true but tab is already pinned', async () => {
-            (chrome.storage.sync.get as any).mockResolvedValue({
+            asMock(chrome.storage.sync.get).mockResolvedValue({
                 appearanceSettings: { focusExistingTab: true, autoPinTabManager: true }
             });
-            (chrome.tabs.query as any).mockResolvedValue([{ id: 101, windowId: 2, url: 'index.html', pinned: true }]);
+            asMock(chrome.tabs.query).mockResolvedValue([{ id: 101, windowId: 2, url: 'index.html', pinned: true }]);
 
             await sidebarService.openManagerPage();
 
@@ -187,38 +198,38 @@ describe('sidebarService', () => {
         });
 
         it('should handle context menu click: toggle-sidebar', async () => {
-            await sidebarService.handleContextMenuClick({ menuItemId: 'toggle-sidebar' }, { windowId: 10 } as any);
+            await sidebarService.handleContextMenuClick({ menuItemId: 'toggle-sidebar' }, { windowId: 10 } as unknown as chrome.tabs.Tab);
             expect(chrome.sidePanel.open).toHaveBeenCalledWith({ windowId: 10 });
         });
 
         it('should handle context menu click: updateToolbarClickAction', async () => {
-            await sidebarService.handleContextMenuClick({ menuItemId: 'toolbar-click-toggle-sidebar' }, { windowId: 10 } as any);
+            await sidebarService.handleContextMenuClick({ menuItemId: 'toolbar-click-toggle-sidebar' }, { windowId: 10 } as unknown as chrome.tabs.Tab);
             expect(chrome.storage.sync.set).toHaveBeenCalledWith(expect.objectContaining({
                 appearanceSettings: expect.objectContaining({ toolbarClickAction: 'toggle-sidebar' })
             }));
         });
 
         it('should handle context menu click: open-manager-page and pin tab when autoPinTabManager is true', async () => {
-            (chrome.storage.sync.get as any).mockResolvedValue({
+            asMock(chrome.storage.sync.get).mockResolvedValue({
                 appearanceSettings: { autoPinTabManager: true, focusExistingTab: false }
             });
-            (chrome.tabs.query as any).mockResolvedValue([]);
-            (chrome.tabs.create as any).mockResolvedValue({ id: 123, url: 'index.html', pinned: false });
+            asMock(chrome.tabs.query).mockResolvedValue([]);
+            asMock(chrome.tabs.create).mockResolvedValue({ id: 123, url: 'index.html', pinned: false });
 
-            await sidebarService.handleContextMenuClick({ menuItemId: 'open-manager-page' }, { windowId: 10 } as any);
+            await sidebarService.handleContextMenuClick({ menuItemId: 'open-manager-page' }, { windowId: 10 } as unknown as chrome.tabs.Tab);
 
             expect(chrome.tabs.create).toHaveBeenCalledWith({ url: expect.stringContaining('index.html') });
             expect(chrome.tabs.update).toHaveBeenCalledWith(123, { pinned: true });
         });
 
         it('should handle context menu click: open-manager-page without pinning when autoPinTabManager is false', async () => {
-            (chrome.storage.sync.get as any).mockResolvedValue({
+            asMock(chrome.storage.sync.get).mockResolvedValue({
                 appearanceSettings: { autoPinTabManager: false, focusExistingTab: false }
             });
-            (chrome.tabs.query as any).mockResolvedValue([]);
-            (chrome.tabs.create as any).mockResolvedValue({ id: 123, url: 'index.html', pinned: false });
+            asMock(chrome.tabs.query).mockResolvedValue([]);
+            asMock(chrome.tabs.create).mockResolvedValue({ id: 123, url: 'index.html', pinned: false });
 
-            await sidebarService.handleContextMenuClick({ menuItemId: 'open-manager-page' }, { windowId: 10 } as any);
+            await sidebarService.handleContextMenuClick({ menuItemId: 'open-manager-page' }, { windowId: 10 } as unknown as chrome.tabs.Tab);
 
             expect(chrome.tabs.create).toHaveBeenCalledWith({ url: expect.stringContaining('index.html') });
             expect(chrome.tabs.update).not.toHaveBeenCalled();
@@ -240,7 +251,7 @@ describe('sidebarService', () => {
         });
 
         it('should hide both link context menu items when their settings are off', async () => {
-            (chrome.storage.sync.get as any).mockResolvedValue({
+            asMock(chrome.storage.sync.get).mockResolvedValue({
                 appearanceSettings: { contextMenuSaveLink: false, contextMenuUnsaveLink: false }
             });
 
@@ -251,7 +262,7 @@ describe('sidebarService', () => {
         });
 
         it('should enable each link context menu item separately', async () => {
-            (chrome.storage.sync.get as any).mockResolvedValue({
+            asMock(chrome.storage.sync.get).mockResolvedValue({
                 appearanceSettings: { contextMenuSaveLink: false, contextMenuUnsaveLink: true }
             });
 
@@ -262,7 +273,7 @@ describe('sidebarService', () => {
         });
 
         it('should save the clicked link to the vault', async () => {
-            (chrome.storage.sync.get as any).mockResolvedValue({ appearanceSettings: { vaultSyncEnabled: false } });
+            asMock(chrome.storage.sync.get).mockResolvedValue({ appearanceSettings: { vaultSyncEnabled: false } });
             const saveSpy = vi.spyOn(vaultService, 'saveLinkToVault').mockResolvedValue({ success: true, added: true });
 
             await sidebarService.handleContextMenuClick(
@@ -275,7 +286,7 @@ describe('sidebarService', () => {
         });
 
         it('should unsave the clicked link from the vault', async () => {
-            (chrome.storage.sync.get as any).mockResolvedValue({ appearanceSettings: { vaultSyncEnabled: true } });
+            asMock(chrome.storage.sync.get).mockResolvedValue({ appearanceSettings: { vaultSyncEnabled: true } });
             const unsaveSpy = vi.spyOn(vaultService, 'unsaveLinkFromVault').mockResolvedValue({ success: true, removed: 1 });
 
             await sidebarService.handleContextMenuClick(
@@ -303,7 +314,7 @@ describe('sidebarService', () => {
 
             const handled = setupSidebarMessageListener(
                 { type: 'SIDEBAR_TOGGLE_WINDOW', windowId: 10 },
-                {} as any,
+                {} as unknown as chrome.runtime.MessageSender,
                 sendResponse
             );
 
@@ -314,11 +325,11 @@ describe('sidebarService', () => {
 
         it('should handle SIDEBAR_GET_STICKY_STATE', async () => {
             const sendResponse = vi.fn();
-            (chrome.storage.session.get as any).mockResolvedValue({ sidebarStickyState: { 10: true } });
+            asMock(chrome.storage.session.get).mockResolvedValue({ sidebarStickyState: { 10: true } });
 
             const handled = setupSidebarMessageListener(
                 { type: 'SIDEBAR_GET_STICKY_STATE', windowId: 10 },
-                {} as any,
+                {} as unknown as chrome.runtime.MessageSender,
                 sendResponse
             );
 
@@ -332,7 +343,7 @@ describe('sidebarService', () => {
         it('removes sticky state when a window is removed', async () => {
             await sidebarService.setupWindowListeners();
             const listener = (chrome.windows.onRemoved.addListener as ReturnType<typeof vi.fn>).mock.calls[0][0] as (windowId: number) => Promise<void>;
-            (chrome.storage.session.get as any).mockResolvedValue({ sidebarStickyState: { 0: true, 10: true } });
+            asMock(chrome.storage.session.get).mockResolvedValue({ sidebarStickyState: { 0: true, 10: true } });
 
             await listener(10);
 
@@ -340,7 +351,7 @@ describe('sidebarService', () => {
         });
 
         it('initializes listeners and caches toolbar settings', async () => {
-            (chrome.storage.sync.get as any).mockResolvedValue({
+            asMock(chrome.storage.sync.get).mockResolvedValue({
                 appearanceSettings: { toolbarClickAction: 'open-manager-page' }
             });
 
@@ -358,7 +369,7 @@ describe('sidebarService', () => {
 
             const handled = setupSidebarMessageListener(
                 { type: 'SIDEBAR_SET_WINDOW_OPEN', windowId: 4 },
-                {} as any,
+                {} as unknown as chrome.runtime.MessageSender,
                 sendResponse
             );
 
@@ -372,7 +383,7 @@ describe('sidebarService', () => {
 
             const handled = setupSidebarMessageListener(
                 { type: 'SIDEBAR_SET_WINDOW_OPEN', windowId: 4 },
-                {} as any,
+                {} as unknown as chrome.runtime.MessageSender,
                 sendResponse
             );
 
@@ -387,11 +398,11 @@ describe('sidebarService', () => {
 
         it('handles SIDEBAR_SYNC_REQUEST', async () => {
             const sendResponse = vi.fn();
-            (chrome.storage.session.get as any).mockResolvedValue({ sidebarStickyState: { 5: true } });
+            asMock(chrome.storage.session.get).mockResolvedValue({ sidebarStickyState: { 5: true } });
 
             const handled = setupSidebarMessageListener(
                 { type: 'SIDEBAR_SYNC_REQUEST', windowId: 5 },
-                {} as any,
+                {} as unknown as chrome.runtime.MessageSender,
                 sendResponse
             );
 
@@ -405,7 +416,7 @@ describe('sidebarService', () => {
 
             setupSidebarMessageListener(
                 { type: 'SIDEBAR_SYNC_REQUEST', windowId: 5 },
-                {} as any,
+                {} as unknown as chrome.runtime.MessageSender,
                 sendResponse
             );
 
@@ -421,13 +432,13 @@ describe('sidebarService', () => {
             const sendResponse = vi.fn();
             const openSpy = vi.spyOn(sidebarService, 'openManagerPage').mockResolvedValue(undefined);
 
-            const handled = setupSidebarMessageListener({ type: 'OPEN_MANAGER_PAGE' }, {} as any, sendResponse);
+            const handled = setupSidebarMessageListener({ type: 'OPEN_MANAGER_PAGE' }, {} as unknown as chrome.runtime.MessageSender, sendResponse);
             expect(handled).toBe(true);
             await vi.waitFor(() => expect(sendResponse).toHaveBeenCalledWith({ success: true }));
 
             sendResponse.mockClear();
             openSpy.mockRejectedValue(new Error('failed'));
-            setupSidebarMessageListener({ type: 'OPEN_MANAGER_PAGE' }, {} as any, sendResponse);
+            setupSidebarMessageListener({ type: 'OPEN_MANAGER_PAGE' }, {} as unknown as chrome.runtime.MessageSender, sendResponse);
             await vi.waitFor(() => expect(sendResponse).toHaveBeenCalledWith({
                 success: false,
                 error: 'Failed to open manager page',
@@ -441,9 +452,9 @@ describe('sidebarService', () => {
                 configurable: true,
                 value: vi.fn().mockResolvedValue({ id: 22 }),
             });
-            (chrome.storage.session.get as any).mockResolvedValue({ sidebarStickyState: { 22: true } });
+            asMock(chrome.storage.session.get).mockResolvedValue({ sidebarStickyState: { 22: true } });
 
-            const handled = setupSidebarMessageListener({ type: 'SIDEBAR_GET_STICKY_STATE' }, {} as any, sendResponse);
+            const handled = setupSidebarMessageListener({ type: 'SIDEBAR_GET_STICKY_STATE' }, {} as unknown as chrome.runtime.MessageSender, sendResponse);
 
             expect(handled).toBe(true);
             await vi.waitFor(() => expect(sendResponse).toHaveBeenCalledWith({ success: true, isSticky: true }));
@@ -455,9 +466,9 @@ describe('sidebarService', () => {
                 configurable: true,
                 value: vi.fn().mockResolvedValue({}),
             });
-            (chrome.storage.session.get as any).mockResolvedValue({ sidebarStickyState: { '-2': true } });
+            asMock(chrome.storage.session.get).mockResolvedValue({ sidebarStickyState: { '-2': true } });
 
-            setupSidebarMessageListener({ type: 'SIDEBAR_GET_STICKY_STATE' }, {} as any, sendResponse);
+            setupSidebarMessageListener({ type: 'SIDEBAR_GET_STICKY_STATE' }, {} as unknown as chrome.runtime.MessageSender, sendResponse);
 
             await vi.waitFor(() => expect(sendResponse).toHaveBeenCalledWith({ success: true, isSticky: true }));
         });
@@ -465,10 +476,10 @@ describe('sidebarService', () => {
         it('ignores message types without an id and unknown messages', () => {
             const sendResponse = vi.fn();
 
-            expect(setupSidebarMessageListener({ type: 'SIDEBAR_TOGGLE_WINDOW' }, {} as any, sendResponse)).toBe(false);
-            expect(setupSidebarMessageListener({ type: 'SIDEBAR_SET_WINDOW_OPEN' }, {} as any, sendResponse)).toBe(false);
-            expect(setupSidebarMessageListener({ type: 'SIDEBAR_SYNC_REQUEST' }, {} as any, sendResponse)).toBe(false);
-            expect(setupSidebarMessageListener({ type: 'SOMETHING_ELSE' }, {} as any, sendResponse)).toBe(false);
+            expect(setupSidebarMessageListener({ type: 'SIDEBAR_TOGGLE_WINDOW' }, {} as unknown as chrome.runtime.MessageSender, sendResponse)).toBe(false);
+            expect(setupSidebarMessageListener({ type: 'SIDEBAR_SET_WINDOW_OPEN' }, {} as unknown as chrome.runtime.MessageSender, sendResponse)).toBe(false);
+            expect(setupSidebarMessageListener({ type: 'SIDEBAR_SYNC_REQUEST' }, {} as unknown as chrome.runtime.MessageSender, sendResponse)).toBe(false);
+            expect(setupSidebarMessageListener({ type: 'SOMETHING_ELSE' }, {} as unknown as chrome.runtime.MessageSender, sendResponse)).toBe(false);
             expect(sendResponse).not.toHaveBeenCalled();
         });
     });
@@ -487,7 +498,7 @@ describe('sidebarService', () => {
 
         const setChromeApi = (api: 'chrome' | 'opera' | 'none') => {
             resetSidebarApiCache();
-            const custom = { ...(originalChrome as any) } as any;
+            const custom = { ...originalChrome } as unknown as TestChrome;
             if (api === 'chrome') {
                 custom.sidePanel = {
                     open: vi.fn().mockResolvedValue(undefined),
@@ -501,7 +512,7 @@ describe('sidebarService', () => {
                 custom.sidePanel = undefined;
                 custom.sidebarAction = undefined;
             }
-            global.chrome = custom;
+            global.chrome = custom as unknown as typeof chrome;
         };
 
         afterEach(() => {
@@ -515,53 +526,53 @@ describe('sidebarService', () => {
             const isOpen = await sidebarService.toggleSidePanel(10);
 
             expect(isOpen).toBe(true);
-            expect((global.chrome as any).sidePanel.open).toHaveBeenCalledWith({ windowId: 10 });
+            expect(testChrome().sidePanel!.open).toHaveBeenCalledWith({ windowId: 10 });
         });
 
         it('should fall back to manager page when API is opera', async () => {
             setChromeApi('opera');
-            (global.chrome as any).tabs.query = vi.fn().mockResolvedValue([]);
-            (global.chrome as any).tabs.create = vi.fn().mockResolvedValue({ id: 5 });
+            testChrome().tabs.query = vi.fn().mockResolvedValue([]);
+            testChrome().tabs.create = vi.fn().mockResolvedValue({ id: 5 });
 
             const isOpen = await sidebarService.toggleSidePanel(10);
 
             expect(isOpen).toBe(true);
-            expect((global.chrome as any).tabs.create).toHaveBeenCalled();
-            expect((global.chrome as any).sidePanel?.open).not.toBeDefined();
+            expect(testChrome().tabs.create).toHaveBeenCalled();
+            expect(testChrome().sidePanel?.open).not.toBeDefined();
         });
 
         it('should fall back to manager page when API is none', async () => {
             setChromeApi('none');
-            (global.chrome as any).tabs.query = vi.fn().mockResolvedValue([]);
-            (global.chrome as any).tabs.create = vi.fn().mockResolvedValue({ id: 6 });
+            testChrome().tabs.query = vi.fn().mockResolvedValue([]);
+            testChrome().tabs.create = vi.fn().mockResolvedValue({ id: 6 });
 
             const isOpen = await sidebarService.toggleSidePanel(10);
 
             expect(isOpen).toBe(true);
-            expect((global.chrome as any).tabs.create).toHaveBeenCalled();
+            expect(testChrome().tabs.create).toHaveBeenCalled();
         });
 
         it('should fall back to manager page from context menu when API is not chrome', async () => {
             setChromeApi('opera');
-            (global.chrome as any).tabs.query = vi.fn().mockResolvedValue([]);
-            (global.chrome as any).tabs.create = vi.fn().mockResolvedValue({ id: 7 });
+            testChrome().tabs.query = vi.fn().mockResolvedValue([]);
+            testChrome().tabs.create = vi.fn().mockResolvedValue({ id: 7 });
 
-            await sidebarService.handleContextMenuClick({ menuItemId: 'toggle-sidebar' }, { windowId: 10 } as any);
+            await sidebarService.handleContextMenuClick({ menuItemId: 'toggle-sidebar' }, { windowId: 10 } as unknown as chrome.tabs.Tab);
 
-            expect((global.chrome as any).tabs.create).toHaveBeenCalled();
+            expect(testChrome().tabs.create).toHaveBeenCalled();
         });
 
         it('should open sidePanel from context menu when API is chrome', async () => {
             setChromeApi('chrome');
 
-            await sidebarService.handleContextMenuClick({ menuItemId: 'toggle-sidebar' }, { windowId: 10 } as any);
+            await sidebarService.handleContextMenuClick({ menuItemId: 'toggle-sidebar' }, { windowId: 10 } as unknown as chrome.tabs.Tab);
 
-            expect((global.chrome as any).sidePanel.open).toHaveBeenCalledWith({ windowId: 10 });
+            expect(testChrome().sidePanel!.open).toHaveBeenCalledWith({ windowId: 10 });
         });
 
         it('should return false when sidePanel.open throws', async () => {
             setChromeApi('chrome');
-            (global.chrome as any).sidePanel.open.mockRejectedValue(new Error('not allowed'));
+            testChrome().sidePanel!.open.mockRejectedValue(new Error('not allowed'));
 
             const isOpen = await sidebarService.toggleSidePanel(10);
 

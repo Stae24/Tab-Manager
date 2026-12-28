@@ -5,6 +5,13 @@ import React from 'react';
 import { tabService } from '../../services/tabService';
 import { DIVIDER_POSITION_MAX } from '../../constants';
 
+type DndContextElement = Element & {
+  _onDragStart: unknown;
+  _onDragEnd: (event: unknown) => unknown;
+  _onDragOver: unknown;
+  _onDragCancel: (event: unknown) => unknown;
+};
+
 vi.mock('@dnd-kit/core', () => ({
   DndContext: ({ children, onDragStart, onDragEnd, onDragOver, onDragCancel, sensors, ...props }: any) => {
     return (
@@ -14,10 +21,10 @@ vi.mock('@dnd-kit/core', () => ({
           // Expose handlers via data attributes for testing
           const context = document.querySelector('[data-testid="dnd-context"]');
           if (context) {
-            (context as any)._onDragStart = onDragStart;
-            (context as any)._onDragEnd = onDragEnd;
-            (context as any)._onDragOver = onDragOver;
-            (context as any)._onDragCancel = onDragCancel;
+            (context as DndContextElement)._onDragStart = onDragStart;
+            (context as DndContextElement)._onDragEnd = onDragEnd;
+            (context as DndContextElement)._onDragOver = onDragOver;
+            (context as DndContextElement)._onDragCancel = onDragCancel;
           }
         }}
       >
@@ -99,8 +106,8 @@ vi.mock('../CreateZone', () => ({
 
 const createMockStore = () => {
   const store = {
-    islands: [] as any[],
-    vault: [] as any[],
+    islands: [] as unknown[],
+    vault: [] as unknown[],
     isUpdating: false,
     setIsUpdating: vi.fn(),
     moveItemOptimistically: vi.fn().mockImplementation((activeId: string, overId: string) => {
@@ -165,8 +172,8 @@ const createMockStore = () => {
     sortGroupsToTop: vi.fn(),
     sortVaultGroupsToTop: vi.fn(),
     isDarkMode: false,
-    undoStack: [] as any[],
-    redoStack: [] as any[],
+    undoStack: [] as unknown[],
+    redoStack: [] as unknown[],
     undo: vi.fn(),
     redo: vi.fn(),
     canUndo: false,
@@ -387,14 +394,14 @@ describe('Dashboard DnD Integration', () => {
       mockChromeTabsGet = vi.fn().mockResolvedValue({ id: 1, pinned: false });
       mockChromeRuntimeSendMessage = vi.fn().mockResolvedValue(undefined);
 
-      (global as any).chrome = {
+      globalThis.chrome = {
         tabs: {
           get: mockChromeTabsGet,
         },
         runtime: {
           sendMessage: mockChromeRuntimeSendMessage,
         },
-      };
+      } as unknown as typeof chrome;
 
       mockStore.islands = [
         { id: 'live-tab-1', title: 'Tab 1', url: 'https://a.com', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: -1, windowId: 1 },
@@ -402,7 +409,7 @@ describe('Dashboard DnD Integration', () => {
     });
 
     afterEach(() => {
-      delete (global as any).chrome;
+      Reflect.deleteProperty(globalThis, 'chrome');
     });
 
     it('positive: live tab dropped on create-island-dropzone triggers island creation path', async () => {
@@ -411,7 +418,7 @@ describe('Dashboard DnD Integration', () => {
       expect(dndContext).toBeInTheDocument();
       fireEvent.click(dndContext!);
 
-      const onDragEnd = (dndContext as any)._onDragEnd;
+      const onDragEnd = (dndContext as DndContextElement)._onDragEnd;
       expect(typeof onDragEnd).toBe('function');
 
       // Simulate drag end with live tab dropped on create-island-dropzone
@@ -450,7 +457,7 @@ describe('Dashboard DnD Integration', () => {
       expect(dndContext).toBeInTheDocument();
       fireEvent.click(dndContext!);
 
-      const onDragEnd = (dndContext as any)._onDragEnd;
+      const onDragEnd = (dndContext as DndContextElement)._onDragEnd;
 
       // Simulate drag end with live group dropped on create-island-dropzone
       const mockDragEndEvent = {
@@ -476,7 +483,7 @@ describe('Dashboard DnD Integration', () => {
       expect(dndContext).toBeInTheDocument();
       fireEvent.click(dndContext!);
 
-      const onDragEnd = (dndContext as any)._onDragEnd;
+      const onDragEnd = (dndContext as DndContextElement)._onDragEnd;
 
       // Simulate drag end with vault item dropped on create-island-dropzone
       const mockDragEndEvent = {
@@ -502,8 +509,8 @@ describe('Dashboard DnD Integration', () => {
       expect(dndContext).toBeInTheDocument();
       fireEvent.click(dndContext!);
 
-      const onDragEnd = (dndContext as any)._onDragEnd;
-      const onDragCancel = (dndContext as any)._onDragCancel;
+      const onDragEnd = (dndContext as DndContextElement)._onDragEnd;
+      const onDragCancel = (dndContext as DndContextElement)._onDragCancel;
 
       // Test 1: Cancel drag - should call removePendingOperation
       removePendingOperation.mockClear();

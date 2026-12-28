@@ -1,4 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { Island, LiveItem, Tab } from '../../types';
+
+const asIsland = (item: LiveItem): Island => {
+  if (!('tabs' in item)) throw new Error('Expected island');
+  return item;
+};
+const asTab = (item: LiveItem): Tab => {
+  if ('tabs' in item) throw new Error('Expected tab');
+  return item;
+};
 
 const mockTabsQuery = vi.fn();
 const mockTabsGet = vi.fn();
@@ -133,7 +143,7 @@ describe('tabService', () => {
       expect(result).toHaveLength(1);
       expect(result[0]).toHaveProperty('id', 'live-group-100');
       expect(result[0]).toHaveProperty('title', 'My Group');
-      expect((result[0] as any).tabs).toHaveLength(2);
+      expect(asIsland(result[0]).tabs).toHaveLength(2);
     });
 
     it('handles mixed grouped and ungrouped tabs', async () => {
@@ -176,8 +186,8 @@ describe('tabService', () => {
       const result = await tabService.getLiveTabsAndGroups();
 
       expect(result).toHaveLength(2);
-      expect((result[0] as any).pinned).toBe(true);
-      expect((result[1] as any).pinned).toBe(false);
+      expect(asTab(result[0]).pinned).toBe(true);
+      expect(asTab(result[1]).pinned).toBe(false);
     });
 
     it('maps all tab properties correctly', async () => {
@@ -200,7 +210,7 @@ describe('tabService', () => {
       mockTabGroupsQuery.mockResolvedValue([]);
 
       const result = await tabService.getLiveTabsAndGroups();
-      const tab = result[0] as any;
+      const tab = asTab(result[0]);
 
       expect(tab.id).toBe('live-tab-1');
       expect(tab.title).toBe('Test Tab');
@@ -694,7 +704,7 @@ describe('tabService', () => {
       mockTabsQuery.mockResolvedValue([]);
       mockTabGroupsMove.mockResolvedValue({ id: 100 });
 
-      await tabService.consolidateAndGroupTabs([1], { color: 'cyan' as any });
+      await tabService.consolidateAndGroupTabs([1], { color: 'cyan' });
 
       expect(mockTabsMove).toHaveBeenCalled();
     }, 10000);
@@ -703,7 +713,7 @@ describe('tabService', () => {
       mockWindowsGetLastFocused.mockResolvedValue({ id: 1, type: 'normal' });
       mockTabsGet.mockResolvedValue({ id: 1, windowId: 1, pinned: true, url: 'https://example.com' });
 
-      await tabService.consolidateAndGroupTabs([1], { color: 'cyan' as any });
+      await tabService.consolidateAndGroupTabs([1], { color: 'cyan' });
 
       expect(mockTabsGroup).not.toHaveBeenCalled();
     });
@@ -712,7 +722,7 @@ describe('tabService', () => {
       mockWindowsGetLastFocused.mockResolvedValue({ id: 1, type: 'normal' });
       mockTabsGet.mockResolvedValue({ id: 1, windowId: 1, pinned: false, url: 'chrome://settings' });
 
-      await tabService.consolidateAndGroupTabs([1], { color: 'cyan' as any });
+      await tabService.consolidateAndGroupTabs([1], { color: 'cyan' });
 
       expect(mockTabsGroup).not.toHaveBeenCalled();
     });
@@ -733,7 +743,7 @@ describe('tabService', () => {
       ]);
       mockTabGroupsMove.mockResolvedValue({ id: 100 });
 
-      await tabService.consolidateAndGroupTabs([1, 2], { color: 'random' as any });
+      await tabService.consolidateAndGroupTabs([1, 2], { color: 'random' });
 
       expect(mockTabGroupsUpdate).toHaveBeenCalled();
     }, 10000);
@@ -742,7 +752,7 @@ describe('tabService', () => {
       mockWindowsGetLastFocused.mockResolvedValue({ id: 1, type: 'normal' });
       mockTabsGet.mockRejectedValue(new Error('Not found'));
 
-      await tabService.consolidateAndGroupTabs([999], { color: 'cyan' as any });
+      await tabService.consolidateAndGroupTabs([999], { color: 'cyan' });
 
       expect(mockTabsGroup).not.toHaveBeenCalled();
     });
@@ -758,7 +768,7 @@ describe('tabService', () => {
       const result = await tabService.getLiveTabsAndGroups();
 
       expect(result).toHaveLength(1);
-      expect((result[0] as any).url).toBe('');
+      expect(asTab(result[0]).url).toBe('');
     });
 
     it('handles current window tabs query error', async () => {
@@ -787,11 +797,11 @@ describe('tabService', () => {
       mockTabsGet.mockImplementation(id => Promise.resolve({ id, windowId: 1, url: 'https://a.com' }));
 
       mockTabsQuery.mockResolvedValue([
-        { id: 1, index: 0, url: 'a', groupId: 101, windowId: 1 } as any,
-        { id: 2, index: 1, url: 'b', groupId: 101, windowId: 1 } as any,
-        { id: 3, index: 5, url: 'c', groupId: 100, windowId: 1 } as any
+        { id: 1, index: 0, url: 'a', groupId: 101, windowId: 1 },
+        { id: 2, index: 1, url: 'b', groupId: 101, windowId: 1 },
+        { id: 3, index: 5, url: 'c', groupId: 100, windowId: 1 }
       ]);
-      mockTabGroupsQuery.mockResolvedValue([{ id: 100, title: 'Other' } as any]);
+      mockTabGroupsQuery.mockResolvedValue([{ id: 100, title: 'Other' }]);
       mockTabsGroup.mockResolvedValue(101);
 
       await tabService.consolidateAndGroupTabs([1, 2], {});
@@ -806,8 +816,8 @@ describe('tabService', () => {
       mockTabsGet.mockImplementation(id => Promise.resolve({ id, windowId: 1, url: 'https://a.com' }));
       // Use 2 tabs to trigger grouping
       mockTabsQuery.mockResolvedValue([
-        { id: 1, index: 0, url: 'a', groupId: 101, windowId: 1 } as any,
-        { id: 2, index: 1, url: 'b', groupId: 101, windowId: 1 } as any
+        { id: 1, index: 0, url: 'a', groupId: 101, windowId: 1 },
+        { id: 2, index: 1, url: 'b', groupId: 101, windowId: 1 }
       ]);
       mockTabsGroup.mockResolvedValue(101);
       mockTabGroupsMove.mockRejectedValue(new Error('Move failed'));
@@ -845,7 +855,7 @@ describe('tabService', () => {
       chrome.tabGroups.get = vi.fn().mockResolvedValue({ id: 100, collapsed: true });
 
       mockTabsQuery.mockResolvedValue([{ id: 10, windowId: 1 }]);
-      mockTabsCreate.mockResolvedValue({ id: 99 } as any);
+      mockTabsCreate.mockResolvedValue({ id: 99 });
       mockTabsGroup.mockResolvedValue(100);
       mockTabsUngroup.mockResolvedValue({});
       mockTabsRemove.mockResolvedValue(undefined);
@@ -894,7 +904,7 @@ describe('tabService', () => {
       chrome.tabGroups.get = vi.fn().mockResolvedValue({ id: 100, collapsed: true });
 
       mockTabsQuery.mockResolvedValue([{ id: 10, windowId: 1 }]);
-      mockTabsCreate.mockResolvedValue({ id: 99 } as any);
+      mockTabsCreate.mockResolvedValue({ id: 99 });
       mockTabsGroup.mockRejectedValue(new Error('Group failed'));
       mockTabsRemove.mockResolvedValue(undefined);
 
@@ -947,12 +957,12 @@ describe('tabService', () => {
       ];
 
       mockTabsGet
-        .mockResolvedValueOnce(mockTabs[0] as any)
-        .mockResolvedValueOnce(mockTabs[1] as any);
+        .mockResolvedValueOnce(mockTabs[0])
+        .mockResolvedValueOnce(mockTabs[1]);
 
       mockTabsCreate
-        .mockResolvedValueOnce({ id: 101 } as any)
-        .mockResolvedValueOnce({ id: 102 } as any);
+        .mockResolvedValueOnce({ id: 101 })
+        .mockResolvedValueOnce({ id: 102 });
 
       mockTabsGroup.mockResolvedValue(500);
       mockTabGroupsUpdate.mockImplementation((id, props, callback) => {
@@ -968,10 +978,10 @@ describe('tabService', () => {
 
     it('should handle missing tabs gracefully', async () => {
       mockTabsGet
-        .mockResolvedValueOnce({ id: 1, windowId: 1, url: 'https://example.com' } as any)
+        .mockResolvedValueOnce({ id: 1, windowId: 1, url: 'https://example.com' })
         .mockRejectedValueOnce(new Error('Tab not found'));
 
-      mockTabsCreate.mockResolvedValue({ id: 101 } as any);
+      mockTabsCreate.mockResolvedValue({ id: 101 });
       mockTabsGroup.mockResolvedValue(500);
       mockTabGroupsUpdate.mockImplementation((id, props, callback) => {
         if (callback) callback();
@@ -985,10 +995,10 @@ describe('tabService', () => {
 
     it('should skip tabs without URLs', async () => {
       mockTabsGet
-        .mockResolvedValueOnce({ id: 1, windowId: 1, url: undefined } as any)
-        .mockResolvedValueOnce({ id: 2, windowId: 1, url: 'https://example.com' } as any);
+        .mockResolvedValueOnce({ id: 1, windowId: 1, url: undefined })
+        .mockResolvedValueOnce({ id: 2, windowId: 1, url: 'https://example.com' });
 
-      mockTabsCreate.mockResolvedValue({ id: 101 } as any);
+      mockTabsCreate.mockResolvedValue({ id: 101 });
       mockTabsGroup.mockResolvedValue(500);
       mockTabGroupsUpdate.mockImplementation((id, props, callback) => {
         if (callback) callback();
@@ -1001,8 +1011,8 @@ describe('tabService', () => {
     });
 
     it('should create group even for single tab', async () => {
-      mockTabsGet.mockResolvedValue({ id: 1, windowId: 1, url: 'https://example.com' } as any);
-      mockTabsCreate.mockResolvedValue({ id: 101 } as any);
+      mockTabsGet.mockResolvedValue({ id: 1, windowId: 1, url: 'https://example.com' });
+      mockTabsCreate.mockResolvedValue({ id: 101 });
       mockTabsGroup.mockResolvedValue(500);
       mockTabGroupsUpdate.mockImplementation((id, props, callback) => {
         if (callback) callback();
@@ -1035,9 +1045,9 @@ describe('tabService', () => {
         url: 'https://example.com',
         active: true,
         index: 5
-      } as any);
+      });
 
-      mockTabsCreate.mockResolvedValue({ id: 101 } as any);
+      mockTabsCreate.mockResolvedValue({ id: 101 });
 
       await tabService.duplicateIsland([1]);
 
@@ -1052,7 +1062,7 @@ describe('tabService', () => {
 
   describe('consolidateAndGroupTabs error handling', () => {
     it('should handle no target window gracefully', async () => {
-      mockWindowsGetLastFocused.mockResolvedValue({} as any);
+      mockWindowsGetLastFocused.mockResolvedValue({});
 
       // Should not throw
       await tabService.consolidateAndGroupTabs([10], { color: 'blue' });

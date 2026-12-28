@@ -342,7 +342,7 @@ describe('getGroupId', () => {
 
   it('returns null for undefined groupId', () => {
     const tab = { ...createMockTab() } as Tab;
-    delete (tab as any).groupId;
+    delete (tab as Partial<Tab>).groupId;
     expect(getGroupId(tab)).toBe(null);
   });
 });

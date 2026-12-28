@@ -35,6 +35,10 @@ const createMockVaultItem = (id: number, title: string): VaultItem => ({
   originalId: id,
 } as VaultItem);
 
+
+type MockFn = ReturnType<typeof vi.fn>;
+const asMock = <T>(fn: T): MockFn => fn as unknown as MockFn;
+
 describe('disableVaultSync', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -45,9 +49,9 @@ describe('disableVaultSync', () => {
     const vault = [createMockVaultItem(1, 'Test Tab')];
 
     vi.spyOn(chrome.storage.local, 'set').mockResolvedValue(undefined);
-    vi.spyOn(chrome.storage.sync, 'get').mockResolvedValue({
+    asMock(vi.spyOn(chrome.storage.sync, 'get')).mockResolvedValue({
       vault_meta: { version: '1.0.0', chunkCount: 2, timestamp: Date.now(), chunkKeys: ['vault_chunk_0', 'vault_chunk_1'] }
-    } as any);
+    });
     vi.spyOn(chrome.storage.sync, 'remove').mockResolvedValue(undefined);
 
     await vaultService.disableVaultSync(vault);
@@ -60,15 +64,15 @@ describe('disableVaultSync', () => {
     const vault = [createMockVaultItem(1, 'Test Tab')];
 
     vi.spyOn(chrome.storage.local, 'set').mockResolvedValue(undefined);
-    vi.spyOn(chrome.storage.sync, 'get').mockResolvedValue({
+    asMock(vi.spyOn(chrome.storage.sync, 'get')).mockResolvedValue({
       vault_meta: { version: '1.0.0', chunkCount: 1, timestamp: Date.now(), chunkKeys: ['vault_chunk_0'] }
-    } as any);
+    });
     vi.spyOn(chrome.storage.sync, 'remove').mockResolvedValue(undefined);
 
     await vaultService.disableVaultSync(vault);
 
     expect(chrome.storage.local.set).toHaveBeenCalledTimes(1);
-    const localSetCalls = (chrome.storage.local.set as any).mock.calls;
+    const localSetCalls = asMock(chrome.storage.local.set).mock.calls;
     expect(localSetCalls[0][0]).toHaveProperty('vault_local');
   });
 
@@ -90,9 +94,9 @@ describe('disableVaultSync', () => {
     const vault: VaultItem[] = [];
 
     vi.spyOn(chrome.storage.local, 'set').mockResolvedValue(undefined);
-    vi.spyOn(chrome.storage.sync, 'get').mockResolvedValue({
+    asMock(vi.spyOn(chrome.storage.sync, 'get')).mockResolvedValue({
       vault_meta: { version: '1.0.0', chunkCount: 1, timestamp: Date.now(), chunkKeys: ['vault_chunk_0'] }
-    } as any);
+    });
     vi.spyOn(chrome.storage.sync, 'remove').mockRejectedValue(new Error('Storage unavailable'));
 
     const result = await vaultService.disableVaultSync(vault);
@@ -107,7 +111,7 @@ describe('disableVaultSync', () => {
 
     vi.spyOn(chrome.storage.sync, 'remove').mockResolvedValue(undefined);
     vi.spyOn(chrome.storage.local, 'set').mockResolvedValue(undefined);
-    vi.spyOn(chrome.storage.sync, 'get').mockResolvedValue({} as any);
+    asMock(vi.spyOn(chrome.storage.sync, 'get')).mockResolvedValue({});
 
     await vaultService.disableVaultSync(vault);
 
@@ -122,9 +126,9 @@ describe('disableVaultSync', () => {
     vi.spyOn(chrome.storage.local, 'set').mockImplementation(async () => {
       localSetCalled = true;
     });
-    vi.spyOn(chrome.storage.sync, 'get').mockResolvedValue({
+    asMock(vi.spyOn(chrome.storage.sync, 'get')).mockResolvedValue({
       vault_meta: { version: '1.0.0', chunkCount: 1, timestamp: Date.now(), chunkKeys: ['vault_chunk_0'] }
-    } as any);
+    });
     vi.spyOn(chrome.storage.sync, 'remove').mockRejectedValue(new Error('Sync failed'));
 
     const result = await vaultService.disableVaultSync(vault);
@@ -161,9 +165,9 @@ describe('data preservation during fallback', () => {
     vi.spyOn(chrome.storage.local, 'set').mockImplementation(async () => {
       callOrder.push('local.set');
     });
-    vi.spyOn(chrome.storage.sync, 'get').mockResolvedValue({
+    asMock(vi.spyOn(chrome.storage.sync, 'get')).mockResolvedValue({
       vault_meta: { version: '1.0.0', chunkCount: 1, timestamp: Date.now(), chunkKeys: ['vault_chunk_0'] }
-    } as any);
+    });
     vi.spyOn(chrome.storage.sync, 'remove').mockImplementation(async () => {
       callOrder.push('sync.remove');
     });
@@ -193,9 +197,9 @@ describe('data preservation during fallback', () => {
     vi.spyOn(chrome.storage.local, 'set').mockImplementation(async () => {
       throw new Error('Storage error');
     });
-    vi.spyOn(chrome.storage.sync, 'get').mockResolvedValue({
+    asMock(vi.spyOn(chrome.storage.sync, 'get')).mockResolvedValue({
       vault_meta: { version: '1.0.0', chunkCount: 1, timestamp: Date.now(), chunkKeys: ['vault_chunk_0'] }
-    } as any);
+    });
     vi.spyOn(chrome.storage.sync, 'remove').mockResolvedValue(undefined);
 
     const result = await vaultService.disableVaultSync(vault);

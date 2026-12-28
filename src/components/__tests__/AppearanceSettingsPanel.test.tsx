@@ -45,6 +45,12 @@ vi.mock('../../store/useStore', () => ({
     }
 }));
 
+
+type MockFn = ReturnType<typeof vi.fn>;
+function asMock<T>(fn: T): MockFn {
+    return fn as unknown as MockFn;
+}
+
 describe('AppearanceSettingsPanel', () => {
     const mockSetAppearanceSettings = vi.fn();
     const mockSetSettingsPanelWidth = vi.fn();
@@ -52,7 +58,7 @@ describe('AppearanceSettingsPanel', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
-        (useStore as any).mockImplementation((selector: any) => {
+        asMock(useStore).mockImplementation((selector: any) => {
             const state = {
                 appearanceSettings: defaultAppearanceSettings,
                 setAppearanceSettings: mockSetAppearanceSettings,

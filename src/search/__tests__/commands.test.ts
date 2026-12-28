@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { executeCommand, executeCommandsSequentially, COMMAND_IMPLEMENTATIONS } from '../commands';
 import type { Tab } from '../../types';
-import type { SearchContext } from '../types';
+import type { CommandType, SearchContext } from '../types';
 
 const createMockTab = (overrides: Partial<Tab> = {}): Tab => ({
   id: 'live-tab-1',
@@ -46,19 +46,23 @@ vi.mock('../../store/utils', async (importOriginal) => {
   };
 });
 
+
+type MockFn = ReturnType<typeof vi.fn>;
+const asMock = <T>(fn: T): MockFn => fn as unknown as MockFn;
+
 describe('executeCommand', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   it('returns error for unknown command', async () => {
-    const result = await executeCommand('unknown' as any, [], createMockContext());
+    const result = await executeCommand('unknown' as unknown as CommandType, [], createMockContext());
     expect(result.success).toBe(false);
     expect(result.error).toContain('Unknown command');
   });
 
   it('delegates to correct implementation', async () => {
-    (chrome.tabs.remove as any).mockResolvedValue(undefined);
+    asMock(chrome.tabs.remove).mockResolvedValue(undefined);
     const tabs = [createMockTab({ id: 'live-tab-123' })];
     await executeCommand('delete', tabs, createMockContext());
     expect(chrome.tabs.remove).toHaveBeenCalledWith([123]);
@@ -77,7 +81,7 @@ describe('deleteCommand', () => {
   });
 
   it('calls chrome.tabs.remove with correct IDs', async () => {
-    (chrome.tabs.remove as any).mockResolvedValue(undefined);
+    asMock(chrome.tabs.remove).mockResolvedValue(undefined);
     const tabs = [
       createMockTab({ id: 'live-tab-1' }),
       createMockTab({ id: 'live-tab-2' }),
@@ -87,7 +91,7 @@ describe('deleteCommand', () => {
   });
 
   it('returns affected count', async () => {
-    (chrome.tabs.remove as any).mockResolvedValue(undefined);
+    asMock(chrome.tabs.remove).mockResolvedValue(undefined);
     const tabs = [
       createMockTab({ id: 'live-tab-1' }),
       createMockTab({ id: 'live-tab-2' }),
@@ -98,7 +102,7 @@ describe('deleteCommand', () => {
   });
 
   it('handles Chrome API errors', async () => {
-    (chrome.tabs.remove as any).mockRejectedValue(new Error('Tab not found'));
+    asMock(chrome.tabs.remove).mockRejectedValue(new Error('Tab not found'));
     const tabs = [createMockTab({ id: 'live-tab-1' })];
     const result = await executeCommand('delete', tabs, createMockContext());
     expect(result.success).toBe(false);
@@ -106,7 +110,7 @@ describe('deleteCommand', () => {
   });
 
   it('filters invalid IDs', async () => {
-    (chrome.tabs.remove as any).mockResolvedValue(undefined);
+    asMock(chrome.tabs.remove).mockResolvedValue(undefined);
     const tabs = [
       createMockTab({ id: 'live-tab-1' }),
       createMockTab({ id: 'invalid-id' }),
@@ -162,7 +166,7 @@ describe('freezeCommand', () => {
   });
 
   it('calls chrome.tabs.discard for each ID', async () => {
-    (chrome.tabs.discard as any).mockResolvedValue({} as chrome.tabs.Tab);
+    asMock(chrome.tabs.discard).mockResolvedValue({} as chrome.tabs.Tab);
     const tabs = [
       createMockTab({ id: 'live-tab-1' }),
       createMockTab({ id: 'live-tab-2' }),
@@ -172,7 +176,7 @@ describe('freezeCommand', () => {
   });
 
   it('returns affected count (fulfilled only)', async () => {
-    (chrome.tabs.discard as any)
+    asMock(chrome.tabs.discard)
       .mockResolvedValueOnce({} as chrome.tabs.Tab)
       .mockResolvedValueOnce({} as chrome.tabs.Tab)
       .mockRejectedValueOnce(new Error('Cannot discard'));
@@ -187,7 +191,7 @@ describe('freezeCommand', () => {
   });
 
   it('handles partial failures', async () => {
-    (chrome.tabs.discard as any)
+    asMock(chrome.tabs.discard)
       .mockResolvedValueOnce({} as chrome.tabs.Tab)
       .mockRejectedValueOnce(new Error('Cannot discard active tab'));
     
@@ -201,7 +205,7 @@ describe('freezeCommand', () => {
   });
 
   it('includes errors in result', async () => {
-    (chrome.tabs.discard as any).mockRejectedValue(new Error('Tab error'));
+    asMock(chrome.tabs.discard).mockRejectedValue(new Error('Tab error'));
     const tabs = [createMockTab({ id: 'live-tab-1' })];
     const result = await executeCommand('freeze', tabs, createMockContext());
     expect(result.error).toBeDefined();

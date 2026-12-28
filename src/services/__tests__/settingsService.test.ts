@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { LOCAL_UI_SETTINGS_KEY } from '../../constants';
+import type { AppearanceSettings } from '../../types';
 
 const mockStorageSyncGet = vi.fn();
 const mockStorageSyncSet = vi.fn();
@@ -93,7 +94,7 @@ describe('settingsService', () => {
     it('calls syncSettings with provided settings', async () => {
       const { syncSettings } = await import('../../store/utils');
       const settings = {
-        appearanceSettings: { theme: 'dark' } as any,
+        appearanceSettings: { theme: 'dark' } as unknown as AppearanceSettings,
       };
 
       settingsService.saveSettings(settings);
@@ -140,7 +141,7 @@ describe('settingsService', () => {
 
       const changes = { appearanceSettings: { newValue: { theme: 'dark' } } };
       if (capturedCallback) {
-        (capturedCallback as any)(changes, 'sync');
+        (capturedCallback as unknown as (...args: unknown[]) => void)(changes, 'sync');
       }
 
       expect(callback).toHaveBeenCalledWith(changes, 'sync');
@@ -156,7 +157,7 @@ describe('settingsService', () => {
       settingsService.watchSettings(callback);
 
       if (capturedCallback) {
-        (capturedCallback as any)({ someKey: { newValue: 'value' } }, 'local');
+        (capturedCallback as unknown as (...args: unknown[]) => void)({ someKey: { newValue: 'value' } }, 'local');
       }
 
       expect(callback).toHaveBeenCalledWith({ someKey: { newValue: 'value' } }, 'local');
@@ -216,7 +217,7 @@ describe('settingsService', () => {
       const { settingsService: newSettingsService } = await import('../settingsService');
 
       expect(() => {
-        newSettingsService.saveSettings({ appearanceSettings: { theme: 'dark' } as any });
+        newSettingsService.saveSettings({ appearanceSettings: { theme: 'dark' } as unknown as AppearanceSettings });
       }).toThrow('Sync failed');
     });
   });

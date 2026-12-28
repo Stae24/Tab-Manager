@@ -102,7 +102,7 @@ beforeEach(() => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
   clearMockStorage();
-  (chrome.runtime as any).lastError = null;
+  (chrome.runtime as unknown as { lastError: unknown }).lastError = null;
 });
 
 const createMockVaultItem = (id: number, title: string): VaultItem => ({
@@ -113,6 +113,10 @@ const createMockVaultItem = (id: number, title: string): VaultItem => ({
   savedAt: Date.now(),
   originalId: id,
 } as VaultItem);
+
+
+type MockFn = ReturnType<typeof vi.fn>;
+const asMock = <T>(fn: T): MockFn => fn as unknown as MockFn;
 
 describe('Error Cases - vaultService.saveVault', () => {
   it('returns QUOTA_EXCEEDED when quota is insufficient', async () => {
@@ -162,7 +166,7 @@ describe('Error Cases - tabService', () => {
       if (callCount === 1) {
         throw new Error('Tab is dragging');
       }
-      return {} as any;
+      return {} as unknown as chrome.tabs.Tab;
     });
 
     const result = await tabService.moveTab(1, 0);

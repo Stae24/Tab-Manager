@@ -85,16 +85,19 @@ vi.mock('../../utils/logger', () => ({
 }));
 
 // Mock crypto.subtle for checksums
-if (!global.crypto) {
-    (global as any).crypto = {
+const globalWithCrypto = globalThis as unknown as {
+    crypto?: { subtle?: Record<string, unknown> };
+};
+if (!globalWithCrypto.crypto) {
+    globalWithCrypto.crypto = {
         subtle: {
             digest: vi.fn().mockResolvedValue(new Uint8Array(32).buffer),
         }
     };
-} else if (!global.crypto.subtle) {
-    (global.crypto as any).subtle = {
+} else if (!globalWithCrypto.crypto.subtle) {
+    globalWithCrypto.crypto.subtle = {
         digest: vi.fn().mockResolvedValue(new Uint8Array(32).buffer),
-    }
+    };
 }
 
 const createMockVaultItem = (overrides: Partial<any> = {}): any => ({
@@ -112,6 +115,10 @@ const createMockVaultItem = (overrides: Partial<any> = {}): any => ({
     ...overrides
 });
 
+
+type MockFn = ReturnType<typeof vi.fn>;
+const asMock = <T>(fn: T): MockFn => fn as unknown as MockFn;
+
 describe('vaultService - Advanced Logic', () => {
     let vaultService: typeof import('../vaultService').vaultService;
 
@@ -127,7 +134,7 @@ describe('vaultService - Advanced Logic', () => {
         Object.keys(localStore).forEach(k => delete localStore[k]);
 
         const quotaService = (await import('../quotaService')).quotaService;
-        (quotaService.getVaultQuota as any).mockResolvedValue({
+        asMock(quotaService.getVaultQuota).mockResolvedValue({
             used: 0,
             total: 102400,
             available: 102400,
@@ -226,7 +233,7 @@ describe('vaultService - Advanced Logic', () => {
             }));
 
             const quotaService = (await import('../quotaService')).quotaService;
-            (quotaService.getVaultQuota as any).mockResolvedValue({
+            asMock(quotaService.getVaultQuota).mockResolvedValue({
                 used: 0,
                 available: 5000,
                 total: 102400,
@@ -311,8 +318,9 @@ describe('vaultService - Advanced Logic', () => {
             const loaded = await vaultService.loadVault({ syncEnabled: true });
 
             expect(loaded.vault).toHaveLength(3);
-            const loadedGroup = loaded.vault[0] as any;
-            expect(loadedGroup.tabs.map((t: any) => t.url)).toEqual(['https://a.com/one', 'https://a.com/two']);
+            const loadedGroup = loaded.vault[0];
+            if (!('tabs' in loadedGroup)) throw new Error('Expected vault group');
+            expect(loadedGroup.tabs.map((t) => t.url)).toEqual(['https://a.com/one', 'https://a.com/two']);
             expect(loadedGroup.collapsed).toBe(true);
             expect(loadedGroup.tabs[0].wasPinned).toBe(true);
             expect(loadedGroup.tabs[1].wasMuted).toBe(true);
@@ -413,7 +421,7 @@ describe('vaultService - Advanced Logic', () => {
         it('migrates legacy sync data when sync is disabled', async () => {
             const legacy = [createMockVaultItem({ id: 'legacy-sync-disabled' })];
             syncStore['vault'] = legacy;
-            const disableSpy = vi.spyOn(vaultService, 'disableVaultSync').mockResolvedValue({ success: true } as any);
+            const disableSpy = vi.spyOn(vaultService, 'disableVaultSync').mockResolvedValue({ success: true });
 
             const result = await vaultService.migrateFromLegacy({ syncEnabled: false });
 

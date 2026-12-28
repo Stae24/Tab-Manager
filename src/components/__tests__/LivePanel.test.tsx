@@ -422,7 +422,7 @@ describe('LivePanel Component', () => {
       expect(screen.getByText('Creating Island...')).toBeInTheDocument();
 
       // Clean up
-      delete (Element.prototype as any).scrollIntoView;
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
     });
   });
 

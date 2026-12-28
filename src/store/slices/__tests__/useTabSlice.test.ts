@@ -756,7 +756,7 @@ describe('useTabSlice', () => {
           if (val) isUpdatingDuringCall = true;
           originalSetIsUpdating(val);
         }
-      } as any);
+      });
 
       await store.getState().sortGroupsToTop();
 

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { Active } from '@dnd-kit/core';
 import { renderHook, act } from '@testing-library/react';
 import { useProximityGap } from '../../hooks/useProximityGap';
 
@@ -45,7 +46,7 @@ describe('useProximityGap with scroll/resize', () => {
   });
 
   it('registers scroll and resize listeners when active drag starts', () => {
-    const active = { id: 'test-active' } as any;
+    const active = { id: 'test-active' } as unknown as Active;
 
     const { result, rerender } = renderHook(
       ({ active }) => useProximityGap('test-gap', active, false),
@@ -87,7 +88,7 @@ describe('useProximityGap with scroll/resize', () => {
           }
         }
       }
-    } as any;
+    } as unknown as Active;
 
     const { result, rerender } = renderHook(
       ({ active }) => useProximityGap('test-gap', active, false),
@@ -124,7 +125,7 @@ describe('useProximityGap with scroll/resize', () => {
   });
 
   it('refreshes cached position on resize while dragging', () => {
-    const active = { id: 'test-active' } as any;
+    const active = { id: 'test-active' } as unknown as Active;
 
     const { result, rerender } = renderHook(
       ({ active }) => useProximityGap('test-gap', active, false),
@@ -190,11 +191,11 @@ describe('useProximityGap with scroll/resize', () => {
   });
 
   it('removes listeners when active becomes null', () => {
-    const active = { id: 'test-active' } as any;
+    const active: Active | null = { id: 'test-active' } as unknown as Active;
 
     const { result, rerender } = renderHook(
-      ({ active }) => useProximityGap('test-gap', active, false),
-      { initialProps: { active } }
+      ({ active }: { active: Active | null }) => useProximityGap('test-gap', active, false),
+      { initialProps: { active: active as Active | null } }
     );
 
     const mockNode = document.createElement('div');
@@ -223,7 +224,7 @@ describe('useProximityGap with scroll/resize', () => {
   });
 
   it('removes listeners when isDraggingGroup becomes true', () => {
-    const active = { id: 'test-active' } as any;
+    const active = { id: 'test-active' } as unknown as Active;
 
     const { result, rerender } = renderHook(
       ({ active, isDraggingGroup }) => useProximityGap('test-gap', active, isDraggingGroup),
@@ -264,7 +265,7 @@ describe('useProximityGap cross-panel suppression', () => {
   });
 
   it('does not expand gap for cross-panel drags (live panel, vault item)', () => {
-    const active = { id: 'vault-tab-123' } as any;
+    const active = { id: 'vault-tab-123' } as unknown as Active;
 
     const { result, rerender } = renderHook(
       ({ active }) => useProximityGap('test-gap', active, false, 'live'),
@@ -301,7 +302,7 @@ describe('useProximityGap cross-panel suppression', () => {
   });
 
   it('does not expand gap for cross-panel drags (vault panel, live item)', () => {
-    const active = { id: 'live-tab-123' } as any;
+    const active = { id: 'live-tab-123' } as unknown as Active;
 
     const { result, rerender } = renderHook(
       ({ active }) => useProximityGap('test-gap', active, false, 'vault'),
@@ -347,7 +348,7 @@ describe('useProximityGap cross-panel suppression', () => {
           }
         }
       }
-    } as any;
+    } as unknown as Active;
 
     const { result, rerender } = renderHook(
       ({ active }) => useProximityGap('test-gap', active, false, 'live'),

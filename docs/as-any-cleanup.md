@@ -1,12 +1,12 @@
 # Plan: Remove `as any` casts from test files
 
-**Status:** Not started (handed off). Source files are already clean.
+**Status:** Completed. All `as any` casts are removed from `src/**/__tests__/**` (27 test files). `npx tsc --noEmit`, `npm run test:fail-only`, and `npm run build` pass. Source files were already clean.
 
 **Goal:** Zero `as any` in `src/**/__tests__/**`. Keep `npm run test:fail-only` and `npm run build` green after each batch.
 
 **Constraint:** No `as any`, `@ts-ignore`, or `@ts-expect-error`. `as unknown as SomeType` is acceptable when narrowing is not practical, but prefer real types or type guards.
 
-## Current counts (highest first)
+## Starting counts (before cleanup, highest first)
 
 | File | Casts |
 | --- | ---: |

@@ -116,7 +116,7 @@ describe('store utilities - type guards', () => {
         title: 'Test Group',
         color: 'blue',
         collapsed: false,
-        tabs: ['not a tab' as any],
+        tabs: ['not a tab'],
       };
       expect(isIsland(invalidIsland)).toBe(false);
     });
@@ -142,7 +142,7 @@ describe('store utilities - type guards', () => {
   describe('findItemInList', () => {
 
     const createTab = (id: string): Tab => ({
-      id: id as any,
+      id,
       title: `Tab ${id}`,
       url: 'https://example.com',
       favicon: '',
@@ -157,7 +157,7 @@ describe('store utilities - type guards', () => {
     });
 
     const createIsland = (id: string, tabs: Tab[]): Island => ({
-      id: id as any,
+      id,
       title: `Group ${id}`,
       color: 'blue',
       collapsed: false,

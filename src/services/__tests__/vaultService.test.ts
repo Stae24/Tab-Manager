@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import LZString from 'lz-string';
+import type { VaultItem } from '../../types';
 
 const syncStore: Record<string, any> = {};
 const localStore: Record<string, any> = {};
@@ -90,16 +91,19 @@ vi.mock('../../utils/logger', () => ({
 }));
 
 // Mock crypto.subtle for checksums
-if (!global.crypto) {
-    (global as any).crypto = {
+const globalWithCrypto = globalThis as unknown as {
+    crypto?: { subtle?: Record<string, unknown> };
+};
+if (!globalWithCrypto.crypto) {
+    globalWithCrypto.crypto = {
         subtle: {
             digest: vi.fn().mockResolvedValue(new Uint8Array(32).buffer),
         }
     };
-} else if (!global.crypto.subtle) {
-    (global.crypto as any).subtle = {
+} else if (!globalWithCrypto.crypto.subtle) {
+    globalWithCrypto.crypto.subtle = {
         digest: vi.fn().mockResolvedValue(new Uint8Array(32).buffer),
-    }
+    };
 }
 
 const createMockVaultItem = (overrides: Partial<any> = {}): any => ({
@@ -111,6 +115,10 @@ const createMockVaultItem = (overrides: Partial<any> = {}): any => ({
     originalId: 'original-id',
     ...overrides
 });
+
+
+type MockFn = ReturnType<typeof vi.fn>;
+const asMock = <T>(fn: T): MockFn => fn as unknown as MockFn;
 
 describe('vaultService - Core Storage', () => {
     let vaultService: typeof import('../vaultService').vaultService;
@@ -137,7 +145,7 @@ describe('vaultService - Core Storage', () => {
         mockStorageLocalRemove.mockClear();
 
         const quotaService = (await import('../quotaService')).quotaService;
-        (quotaService.getVaultQuota as any).mockReset().mockResolvedValue({
+        asMock(quotaService.getVaultQuota).mockReset().mockResolvedValue({
             used: 0,
             total: 102400,
             available: 102400,
@@ -232,7 +240,7 @@ describe('vaultService - Core Storage', () => {
             const result = await vaultService.saveLinkToVault('https://example.com/page', 'Example', { syncEnabled: false });
 
             expect(result).toMatchObject({ success: true, added: true });
-            const saved = localStore['vault_local'] as any[];
+            const saved = localStore['vault_local'] as VaultItem[];
             expect(saved).toHaveLength(1);
             expect(saved[0]).toMatchObject({
                 url: 'https://example.com/page',
@@ -245,7 +253,7 @@ describe('vaultService - Core Storage', () => {
 
         it('uses the URL as title when no selection text is given', async () => {
             await vaultService.saveLinkToVault('https://example.com/page', '   ', { syncEnabled: false });
-            expect((localStore['vault_local'] as any[])[0].title).toBe('https://example.com/page');
+            expect((localStore['vault_local'] as VaultItem[])[0].title).toBe('https://example.com/page');
         });
 
         it('skips duplicate links using normalized URL matching', async () => {
@@ -253,7 +261,7 @@ describe('vaultService - Core Storage', () => {
             const duplicate = await vaultService.saveLinkToVault('HTTPS://example.com/page#section', 'Again', { syncEnabled: false });
 
             expect(duplicate).toMatchObject({ success: true, added: false });
-            expect(localStore['vault_local'] as any[]).toHaveLength(1);
+            expect(localStore['vault_local'] as VaultItem[]).toHaveLength(1);
         });
 
         it('serializes concurrent link saves without losing one', async () => {
@@ -264,7 +272,7 @@ describe('vaultService - Core Storage', () => {
 
             expect(first.added).toBe(true);
             expect(second.added).toBe(true);
-            expect(localStore['vault_local'] as any[]).toHaveLength(2);
+            expect(localStore['vault_local'] as VaultItem[]).toHaveLength(2);
         });
 
         it('rejects empty and javascript links', async () => {
@@ -296,11 +304,13 @@ describe('vaultService - Core Storage', () => {
             const result = await vaultService.unsaveLinkFromVault('https://www.example.com/page?utm_source=test', { syncEnabled: false });
 
             expect(result).toMatchObject({ success: true, removed: 2 });
-            const saved = localStore['vault_local'] as any[];
+            const saved = localStore['vault_local'] as VaultItem[];
             expect(saved).toHaveLength(1);
             expect(saved[0].id).toBe('vault-g');
-            expect(saved[0].tabs).toHaveLength(1);
-            expect(saved[0].tabs[0].id).toBe('vault-b');
+            const savedGroup = saved[0];
+            if (!('tabs' in savedGroup)) throw new Error('Expected vault group');
+            expect(savedGroup.tabs).toHaveLength(1);
+            expect(savedGroup.tabs[0].id).toBe('vault-b');
         });
 
         it('does nothing when unsaving a link that is not saved', async () => {
@@ -357,7 +367,7 @@ describe('vaultService - Core Storage', () => {
             const result = await vaultService.unsaveLinkFromVault('https://example.com/page', { syncEnabled: true });
 
             expect(result).toMatchObject({ success: true, removed: 1, fallbackToLocal: true });
-            const saved = localStore['vault_local'] as any[];
+            const saved = localStore['vault_local'] as VaultItem[];
             expect(saved.map((item) => item.id)).toEqual(['vault-keep']);
             expect(syncStore['appearanceSettings'].vaultSyncEnabled).toBe(false);
             expect(syncStore['vault_meta']).toBeUndefined();
@@ -589,7 +599,7 @@ describe('vaultService - Per-Item Boundary Correctness', () => {
         mockStorageLocalRemove.mockClear();
 
         const quotaService = (await import('../quotaService')).quotaService;
-        (quotaService.getVaultQuota as any).mockReset().mockResolvedValue({
+        asMock(quotaService.getVaultQuota).mockReset().mockResolvedValue({
             used: 0,
             total: 102400,
             available: 102400,
@@ -780,7 +790,7 @@ describe('vaultService - estimateBytesInUse consistency', () => {
         mockStorageLocalRemove.mockClear();
 
         const quotaService = (await import('../quotaService')).quotaService;
-        (quotaService.getVaultQuota as any).mockReset().mockResolvedValue({
+        asMock(quotaService.getVaultQuota).mockReset().mockResolvedValue({
             used: 0,
             total: 102400,
             available: 102400,

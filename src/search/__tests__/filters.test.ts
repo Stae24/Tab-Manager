@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { applyAllFilters, applyFilter, applyTextSearch } from '../filters';
-import type { Tab } from '../../types';
+import type { Tab, Island } from '../../types';
 import type { SearchContext, BangType } from '../types';
 
 const createMockTab = (overrides: Partial<Tab> = {}): Tab => ({
@@ -279,7 +279,7 @@ describe('applyTextSearch', () => {
 describe('groupname filter', () => {
   it('should return true for matching group name', () => {
     const tab = createMockTab({ groupId: 1 });
-    const groups = new Map([[1, { title: 'Work Tabs' } as any]]);
+    const groups = new Map<number, Island>([[1, { title: 'Work Tabs' } as unknown as Island]]);
     const context = createMockContext({ groups });
     
     expect(applyFilter(tab, 'groupname', context, 'work')).toBe(true);
@@ -287,7 +287,7 @@ describe('groupname filter', () => {
 
   it('should return false for non-matching group name', () => {
     const tab = createMockTab({ groupId: 1 });
-    const groups = new Map([[1, { title: 'Work Tabs' } as any]]);
+    const groups = new Map<number, Island>([[1, { title: 'Work Tabs' } as unknown as Island]]);
     const context = createMockContext({ groups });
     
     expect(applyFilter(tab, 'groupname', context, 'personal')).toBe(false);
@@ -303,7 +303,7 @@ describe('groupname filter', () => {
 
   it('should return false for unknown group', () => {
     const tab = createMockTab({ groupId: 999 });
-    const groups = new Map([[1, { title: 'Work' } as any]]);
+    const groups = new Map<number, Island>([[1, { title: 'Work' } as unknown as Island]]);
     const context = createMockContext({ groups });
     
     expect(applyFilter(tab, 'groupname', context, 'work')).toBe(false);
@@ -311,7 +311,7 @@ describe('groupname filter', () => {
 
   it('should handle group without title', () => {
     const tab = createMockTab({ groupId: 1 });
-    const groups = new Map([[1, { title: undefined } as any]]);
+    const groups = new Map<number, Island>([[1, { title: undefined } as unknown as Island]]);
     const context = createMockContext({ groups });
     
     expect(applyFilter(tab, 'groupname', context, 'work')).toBe(false);
@@ -319,7 +319,7 @@ describe('groupname filter', () => {
 
   it('should be case-insensitive', () => {
     const tab = createMockTab({ groupId: 1 });
-    const groups = new Map([[1, { title: 'WORK TABS' } as any]]);
+    const groups = new Map<number, Island>([[1, { title: 'WORK TABS' } as unknown as Island]]);
     const context = createMockContext({ groups });
     
     expect(applyFilter(tab, 'groupname', context, 'work')).toBe(true);
@@ -329,7 +329,7 @@ describe('groupname filter', () => {
 describe('groupcolor filter', () => {
   it('should return true for matching group color', () => {
     const tab = createMockTab({ groupId: 1 });
-    const groups = new Map([[1, { color: 'blue' } as any]]);
+    const groups = new Map<number, Island>([[1, { color: 'blue' } as unknown as Island]]);
     const context = createMockContext({ groups });
     
     expect(applyFilter(tab, 'groupcolor', context, 'blue')).toBe(true);
@@ -337,7 +337,7 @@ describe('groupcolor filter', () => {
 
   it('should return false for non-matching group color', () => {
     const tab = createMockTab({ groupId: 1 });
-    const groups = new Map([[1, { color: 'blue' } as any]]);
+    const groups = new Map<number, Island>([[1, { color: 'blue' } as unknown as Island]]);
     const context = createMockContext({ groups });
     
     expect(applyFilter(tab, 'groupcolor', context, 'red')).toBe(false);
@@ -353,7 +353,7 @@ describe('groupcolor filter', () => {
 
   it('should return false for unknown group', () => {
     const tab = createMockTab({ groupId: 999 });
-    const groups = new Map([[1, { color: 'blue' } as any]]);
+    const groups = new Map<number, Island>([[1, { color: 'blue' } as unknown as Island]]);
     const context = createMockContext({ groups });
     
     expect(applyFilter(tab, 'groupcolor', context, 'blue')).toBe(false);
@@ -361,7 +361,7 @@ describe('groupcolor filter', () => {
 
   it('should be case-insensitive', () => {
     const tab = createMockTab({ groupId: 1 });
-    const groups = new Map([[1, { color: 'BLUE' } as any]]);
+    const groups = new Map<number, Island>([[1, { color: 'BLUE' } as unknown as Island]]);
     const context = createMockContext({ groups });
     
     expect(applyFilter(tab, 'groupcolor', context, 'blue')).toBe(true);
@@ -371,7 +371,7 @@ describe('groupcolor filter', () => {
 describe('duplicate filter', () => {
   it('should return true for duplicate tab', () => {
     const tab = createMockTab({ id: 'live-tab-1', url: 'https://example.com' });
-    const duplicateMap = new Map([['https://example.com', ['live-tab-1', 'live-tab-2'] as any]]);
+    const duplicateMap = new Map<string, Tab[]>([['https://example.com', ['live-tab-1', 'live-tab-2'] as unknown as Tab[]]]);
     const context = createMockContext({ duplicateMap });
     
     expect(applyFilter(tab, 'duplicate', context)).toBe(true);
