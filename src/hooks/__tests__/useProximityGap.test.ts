@@ -396,6 +396,48 @@ describe('useProximityGap', () => {
     vi.unstubAllGlobals();
   });
 
+  it('re-reads the gap rect after layout shifts instead of using a stale cached position', () => {
+    const active = { id: 'test-active' } as unknown as Active;
+    const { result, rerender } = renderHook(
+      ({ active }) => useProximityGap('test-gap', active, false),
+      { initialProps: { active } }
+    );
+
+    const mockNode = document.createElement('div');
+    let top = 100;
+    const rectSpy = vi.spyOn(mockNode, 'getBoundingClientRect').mockImplementation(() => ({
+      top,
+      left: 0,
+      right: 100,
+      bottom: top + 20,
+      width: 100,
+      height: 20,
+      x: 0,
+      y: top,
+      toJSON: () => ({}),
+    }) as DOMRect);
+    vi.stubGlobal('getComputedStyle', vi.fn().mockReturnValue({ fontSize: '16px' }));
+
+    act(() => {
+      result.current.ref(mockNode);
+    });
+
+    pointerState.pointerPosition = { x: 50, y: 110 };
+    rerender({ active });
+    expect(result.current.expanded).toBe(true);
+
+    // Layout shifts downward (e.g. an optimistic move expanded the group above) while the
+    // pointer jitters slightly. The old cached rect would still report expanded=true.
+    top = 300;
+    pointerState.pointerPosition = { x: 50, y: 116 };
+    rerender({ active });
+    expect(result.current.expanded).toBe(false);
+    expect(result.current.expandedHeight).toBe(0);
+
+    rectSpy.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
   it('keeps gap expanded inside hysteresis band after expanding and collapses outside it', () => {
     const active = {
       id: 'test-active',

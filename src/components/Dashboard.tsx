@@ -341,6 +341,12 @@ export const Dashboard: React.FC = () => {
 
     if (overId === 'create-island-dropzone') return;
 
+    const overIdStr = String(overId);
+    // Hovering a live proximity gap must not optimistically ungroup the tab: doing so
+    // removes the gap row under the pointer and makes the seam indicator flicker/disappear.
+    // Let handleDragEnd place the live tab at the seam on drop.
+    if (overIdStr.startsWith('live-gap-')) return;
+
     moveItemOptimistically(activeId, overId);
   };
 

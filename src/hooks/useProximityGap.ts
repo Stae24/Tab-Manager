@@ -23,7 +23,6 @@ export const useProximityGap = (gapId: string, active: Active | null, isDragging
 
   const isExpandedRef = useRef(false);
   const expandedHeightRef = useRef(0);
-  const cachedPositionRef = useRef<{ top: number; left: number; right: number } | null>(null);
   const lastDragIdRef = useRef<string | null>(null);
   const lastCalculationRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -44,35 +43,14 @@ export const useProximityGap = (gapId: string, active: Active | null, isDragging
 
   useEffect(() => {
     if (!active || isDraggingGroup) {
-      cachedPositionRef.current = null;
       lastDragIdRef.current = null;
       lastCalculationRef.current = null;
       setGapState(false, 0);
       return;
     }
 
-    const activeId = String(active.id);
-
-    if (activeId !== lastDragIdRef.current && gapRef.current) {
-      lastCalculationRef.current = null;
-      const rect = gapRef.current.getBoundingClientRect();
-      cachedPositionRef.current = {
-        top: rect.top,
-        left: rect.left,
-        right: rect.right
-      };
-      lastDragIdRef.current = activeId;
-    }
-
     const handleScrollOrResize = () => {
-      if (gapRef.current && active) {
-        const rect = gapRef.current.getBoundingClientRect();
-        cachedPositionRef.current = {
-          top: rect.top,
-          left: rect.left,
-          right: rect.right
-        };
-      }
+      lastCalculationRef.current = null;
     };
 
     window.addEventListener('scroll', handleScrollOrResize, true);
@@ -96,6 +74,10 @@ export const useProximityGap = (gapId: string, active: Active | null, isDragging
     }
 
     const activeId = String(active.id);
+    if (activeId !== lastDragIdRef.current) {
+      lastDragIdRef.current = activeId;
+      lastCalculationRef.current = null;
+    }
 
     // Consolidated cross-panel drag check
     const isCrossPanelDrag =
@@ -122,18 +104,11 @@ export const useProximityGap = (gapId: string, active: Active | null, isDragging
       return;
     }
 
-    if (!cachedPositionRef.current) {
-      const rect = gapRef.current.getBoundingClientRect();
-      cachedPositionRef.current = {
-        top: rect.top,
-        left: rect.left,
-        right: rect.right
-      };
-    }
-
     lastCalculationRef.current = { x: pointerPosition.x, y: pointerPosition.y };
 
-    const gapRect = cachedPositionRef.current;
+    // Measure fresh on every calculation: optimistic moves and group resizing shift
+    // seams during a drag, so any cached rect goes stale under the pointer.
+    const gapRect = gapRef.current.getBoundingClientRect();
     const baseRem = parseFloat(getComputedStyle(document.documentElement).fontSize) || BASE_FONT_SIZE;
     const pointerY = pointerPosition.y;
     const distance = pointerY - gapRect.top;

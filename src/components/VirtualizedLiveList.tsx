@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { Plus, Loader2 } from 'lucide-react';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { Virtualizer } from '@tanstack/react-virtual';
@@ -58,6 +58,7 @@ export const VirtualizedLiveList: React.FC<VirtualizedLiveListProps> = ({
     const dropzonePadding = useStore((s) => s.appearanceSettings.dropzonePadding) ?? DROPZONE_PADDING_DEFAULT;
     const tabGap = useStore((s) => s.appearanceSettings.tabGap) ?? TAB_GAP_DEFAULT;
     const wrapperRef = useRef<HTMLDivElement>(null);
+    const listRef = useRef<HTMLDivElement>(null);
     const [bottomNode, setBottomNode] = useState<HTMLElement | null>(null);
     const [isShortContent, setIsShortContent] = useState(false);
     const [dropzoneRect, setDropzoneRect] = useState<DOMRect | null>(null);
@@ -66,6 +67,22 @@ export const VirtualizedLiveList: React.FC<VirtualizedLiveListProps> = ({
         setBottomNode(node);
         setBottomRef(node);
     }, [setBottomRef]);
+
+    useLayoutEffect(() => {
+        const list = listRef.current;
+        if (!list) return;
+
+        // Row heights can change in the same commit as an optimistic drag move (for
+        // example when a tab enters or leaves a group). ResizeObserver reports that
+        // after paint, which briefly leaves the next row at its old offset and the
+        // list at a stale height. Measure synchronously before paint so offsets and
+        // total height update atomically with the move.
+        for (const child of Array.from(list.children)) {
+            if (child instanceof HTMLElement && child.hasAttribute('data-index')) {
+                virtualizer.measureElement?.(child);
+            }
+        }
+    }, [rowItems, tabGap, virtualizer]);
 
     useEffect(() => {
         if (!bottomNode) return;
@@ -113,6 +130,7 @@ export const VirtualizedLiveList: React.FC<VirtualizedLiveListProps> = ({
         <div ref={wrapperRef} className="flex flex-col min-h-full">
             <SortableContext items={(islands || []).map(i => i.id)} strategy={verticalListSortingStrategy}>
                 <div
+                    ref={listRef}
                     className="relative shrink-0"
                     style={{ height: `${virtualizer.getTotalSize()}px`, width: '100%' }}
                 >

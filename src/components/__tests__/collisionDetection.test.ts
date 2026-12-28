@@ -212,6 +212,43 @@ describe('createCollisionDetection', () => {
     expect(closestCornersMock).not.toHaveBeenCalled();
   });
 
+  it('keeps the active tab as the target inside its slot and dead zone below it', () => {
+    const detect = createCollisionDetection([], () => 2);
+    const rects = new Map([
+      ['live-tab-1', rect(0, 100, 100, 134)],
+      ['live-tab-2', rect(0, 134, 100, 168)],
+    ]);
+
+    for (const y of [110, 132, 136, 141]) {
+      const result = detect(makeArgs({
+        active: { id: 'live-tab-1', data: { current: { type: 'tab' } } },
+        rects,
+        droppableContainers: [{ id: 'live-tab-1' }, { id: 'live-tab-2' }],
+        pointerCoordinates: { x: 50, y },
+      }));
+      expect(result).toEqual([{ id: 'live-tab-1', data: { value: 0 } }]);
+    }
+    expect(closestCornersMock).not.toHaveBeenCalled();
+  });
+
+  it('falls through to closestCorners beyond the active tab dead zone', () => {
+    const detect = createCollisionDetection([], () => 2);
+    const rects = new Map([
+      ['live-tab-1', rect(0, 100, 100, 134)],
+      ['live-tab-2', rect(0, 134, 100, 168)],
+    ]);
+
+    const result = detect(makeArgs({
+      active: { id: 'live-tab-1', data: { current: { type: 'tab' } } },
+      rects,
+      droppableContainers: [{ id: 'live-tab-1' }, { id: 'live-tab-2' }],
+      pointerCoordinates: { x: 50, y: 160 },
+    }));
+
+    expect(result).toEqual([{ id: 'fallback' }]);
+    expect(closestCornersMock).toHaveBeenCalledTimes(1);
+  });
+
   it('does not prefer a seam gap for tab drags when proximity gaps are disabled', () => {
     const gapNode = document.createElement('div');
     gapNode.setAttribute('data-gap-expanded', 'false');

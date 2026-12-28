@@ -135,4 +135,30 @@ describe('VirtualizedLiveList', () => {
     });
     expect(screen.queryByTestId(/^tab-/)).not.toBeInTheDocument();
   });
+
+  it('remeasures rendered rows synchronously when rowItems change', () => {
+    const measureElement = vi.fn();
+    const virtualizer = {
+      getTotalSize: () => 40,
+      getVirtualItems: () => [{ key: 0, index: 0, start: 0 }],
+      measureElement,
+    } as unknown as Virtualizer<HTMLDivElement, Element>;
+    const { rerender, props } = renderList({ virtualizer });
+    measureElement.mockClear();
+
+    const updatedTab = { ...tab, title: 'Updated Tab' } as TabType;
+    rerender(
+      <VirtualizedLiveList
+        {...props}
+        islands={[updatedTab]}
+        rowItems={[{ type: 'item', id: updatedTab.id, item: updatedTab } as DashboardRow]}
+      />
+    );
+
+    expect(
+      measureElement.mock.calls.some(
+        ([node]) => node instanceof HTMLElement && node.getAttribute('data-index') === '0'
+      )
+    ).toBe(true);
+  });
 });

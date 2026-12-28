@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Plus, Save, LayoutGrid, X, CopyX, FolderX } from 'lucide-react';
 import { useDroppable } from '@dnd-kit/core';
@@ -102,6 +102,7 @@ export const VaultPanel: React.FC<VaultPanelProps> = ({
   const tabGap = useStore((s) => s.appearanceSettings.tabGap) ?? TAB_GAP_DEFAULT;
 
   const contentWrapperRef = useRef<HTMLDivElement>(null);
+  const vaultListRef = useRef<HTMLDivElement>(null);
 
   const handleDeleteDuplicates = async () => {
     setCleaningAction('duplicates');
@@ -152,6 +153,19 @@ export const VaultPanel: React.FC<VaultPanelProps> = ({
     getItemKey: (index) => rowItems[index].id,
     overscan: VIRTUAL_ROW_OVERSCAN,
   });
+
+  useLayoutEffect(() => {
+    const list = vaultListRef.current;
+    if (!list) return;
+
+    // Measure rows before paint so optimistic group membership changes update offsets
+    // and total height atomically instead of lagging behind via ResizeObserver.
+    for (const child of Array.from(list.children)) {
+      if (child instanceof HTMLElement && child.hasAttribute('data-index')) {
+        virtualizer.measureElement?.(child);
+      }
+    }
+  }, [rowItems, tabGap, virtualizer]);
 
   useEffect(() => {
     const checkContentHeight = () => {
@@ -204,6 +218,7 @@ export const VaultPanel: React.FC<VaultPanelProps> = ({
     return (
       <SortableContext items={(vault || []).map(i => i.id)} strategy={verticalListSortingStrategy}>
         <div
+          ref={vaultListRef}
           className="relative shrink-0"
           style={{ height: `${virtualizer.getTotalSize()}px`, width: '100%' }}
         >

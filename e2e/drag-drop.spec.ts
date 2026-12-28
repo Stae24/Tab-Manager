@@ -132,6 +132,237 @@ async function sampleSeamDrag(options: {
   };
 }
 
+interface GroupBorderStats {
+  minListHeight: number;
+  maxListHeight: number;
+  maxOverlap: number;
+  maxRowGap: number;
+  maxTrailingBlank: number;
+  minGapAfterGroup: number;
+  maxGapAfterGroup: number;
+  stateTransitions: number;
+  states: string[];
+  frames: number;
+}
+
+async function getListHeight(dashboard: Page, listSelector: string): Promise<number> {
+  return dashboard.evaluate((selector) => {
+    const list = document.querySelector(selector) as HTMLElement | null;
+    return list ? list.getBoundingClientRect().height : 0;
+  }, listSelector);
+}
+
+async function startGroupBorderSampler(
+  dashboard: Page,
+  options: { listSelector: string; sourceTitle: string; groupTitle: string }
+): Promise<void> {
+  await dashboard.evaluate(({ listSelector, sourceTitle, groupTitle }) => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__groupBorderStats = {
+      minListHeight: Infinity,
+      maxListHeight: 0,
+      maxOverlap: 0,
+      maxRowGap: 0,
+      maxTrailingBlank: 0,
+      minGapAfterGroup: Infinity,
+      maxGapAfterGroup: -Infinity,
+      stateTransitions: 0,
+      currentState: '',
+      states: [] as string[],
+      frames: 0,
+    };
+    w.__stopGroupBorderSampler = false;
+
+    const sample = () => {
+      if (w.__stopGroupBorderSampler) return;
+      const list = document.querySelector(listSelector) as HTMLElement | null;
+      if (!list) {
+        requestAnimationFrame(sample);
+        return;
+      }
+      const stats = w.__groupBorderStats as {
+        minListHeight: number;
+        maxListHeight: number;
+        maxOverlap: number;
+        maxRowGap: number;
+        maxTrailingBlank: number;
+        minGapAfterGroup: number;
+        maxGapAfterGroup: number;
+        stateTransitions: number;
+        currentState: string;
+        states: string[];
+        frames: number;
+      };
+      const listRect = list.getBoundingClientRect();
+      const children = Array.from(list.children) as HTMLElement[];
+      const rects = children.map((child) => child.getBoundingClientRect());
+
+      stats.frames += 1;
+      stats.minListHeight = Math.min(stats.minListHeight, listRect.height);
+      stats.maxListHeight = Math.max(stats.maxListHeight, listRect.height);
+      for (let i = 1; i < rects.length; i += 1) {
+        const overlap = rects[i - 1].bottom - rects[i].top;
+        const rowGap = rects[i].top - rects[i - 1].bottom;
+        if (overlap > stats.maxOverlap) stats.maxOverlap = overlap;
+        if (rowGap > stats.maxRowGap) stats.maxRowGap = rowGap;
+      }
+      const lastBottom = rects.length ? rects[rects.length - 1].bottom : listRect.top;
+      stats.maxTrailingBlank = Math.max(stats.maxTrailingBlank, Math.abs(listRect.bottom - lastBottom));
+
+      const groupHeaderSpan = Array.from(
+        list.querySelectorAll('span[title="Double-click to rename"]')
+      ).find((el) => (el.textContent ?? '').includes(groupTitle));
+      const groupRoot = groupHeaderSpan?.closest('div[data-index]') as HTMLElement | null;
+      if (groupRoot) {
+        const groupIndex = children.indexOf(groupRoot);
+        if (groupIndex >= 0 && groupIndex < children.length - 1) {
+          const groupVisual = groupRoot.firstElementChild as HTMLElement | null;
+          const groupRect = (groupVisual ?? groupRoot).getBoundingClientRect();
+          const nextTop = children[groupIndex + 1].getBoundingClientRect().top;
+          const gapAfter = nextTop - groupRect.bottom;
+          stats.minGapAfterGroup = Math.min(stats.minGapAfterGroup, gapAfter);
+          stats.maxGapAfterGroup = Math.max(stats.maxGapAfterGroup, gapAfter);
+        }
+      }
+
+      const sourceSpan = Array.from(list.querySelectorAll('span')).find(
+        (el) => (el.textContent ?? '').trim() === sourceTitle
+      );
+      const sourceRow = sourceSpan?.closest('div[data-index]') as HTMLElement | null;
+      if (groupRoot && sourceSpan) {
+        const groupText = (groupRoot.textContent ?? '').replace(/\s+/g, ' ').trim();
+        const state = groupRoot.contains(sourceSpan)
+          ? `in:${groupText}`
+          : `out:${sourceRow ? children.indexOf(sourceRow) : -1}:${groupText}`;
+        if (state !== stats.currentState) {
+          if (stats.currentState !== '') stats.stateTransitions += 1;
+          stats.currentState = state;
+          stats.states.push(state);
+        }
+      }
+
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  }, options);
+}
+
+async function stopGroupBorderSampler(dashboard: Page): Promise<GroupBorderStats> {
+  return dashboard.evaluate(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__stopGroupBorderSampler = true;
+    const raw = w.__groupBorderStats as GroupBorderStats | undefined;
+    if (!raw) throw new Error('Group border sampler was not started');
+    return {
+      ...raw,
+      minListHeight: Number.isFinite(raw.minListHeight) ? raw.minListHeight : 0,
+      minGapAfterGroup: Number.isFinite(raw.minGapAfterGroup) ? raw.minGapAfterGroup : 0,
+      maxGapAfterGroup: Number.isFinite(raw.maxGapAfterGroup) ? raw.maxGapAfterGroup : 0,
+    };
+  });
+}
+
+interface RootOrderStats {
+  minListHeight: number;
+  maxListHeight: number;
+  maxOverlap: number;
+  maxRowGap: number;
+  maxTrailingBlank: number;
+  orderTransitions: number;
+  orders: string[];
+  frames: number;
+}
+
+async function startRootOrderSampler(
+  dashboard: Page,
+  options: { listSelector: string; titles: string[] }
+): Promise<void> {
+  await dashboard.evaluate(({ listSelector, titles }) => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__rootOrderStats = {
+      minListHeight: Infinity,
+      maxListHeight: 0,
+      maxOverlap: 0,
+      maxRowGap: 0,
+      maxTrailingBlank: 0,
+      orderTransitions: 0,
+      currentOrder: '',
+      orders: [] as string[],
+      frames: 0,
+    };
+    w.__stopRootOrderSampler = false;
+
+    const sample = () => {
+      if (w.__stopRootOrderSampler) return;
+      const list = document.querySelector(listSelector) as HTMLElement | null;
+      if (!list) {
+        requestAnimationFrame(sample);
+        return;
+      }
+      const stats = w.__rootOrderStats as {
+        minListHeight: number;
+        maxListHeight: number;
+        maxOverlap: number;
+        maxRowGap: number;
+        maxTrailingBlank: number;
+        orderTransitions: number;
+        currentOrder: string;
+        orders: string[];
+        frames: number;
+      };
+      const listRect = list.getBoundingClientRect();
+      const children = Array.from(list.children) as HTMLElement[];
+      const rects = children.map((child) => child.getBoundingClientRect());
+
+      stats.frames += 1;
+      stats.minListHeight = Math.min(stats.minListHeight, listRect.height);
+      stats.maxListHeight = Math.max(stats.maxListHeight, listRect.height);
+      for (let i = 1; i < rects.length; i += 1) {
+        const overlap = rects[i - 1].bottom - rects[i].top;
+        const rowGap = rects[i].top - rects[i - 1].bottom;
+        if (overlap > stats.maxOverlap) stats.maxOverlap = overlap;
+        if (rowGap > stats.maxRowGap) stats.maxRowGap = rowGap;
+      }
+      const lastBottom = rects.length ? rects[rects.length - 1].bottom : listRect.top;
+      stats.maxTrailingBlank = Math.max(stats.maxTrailingBlank, Math.abs(listRect.bottom - lastBottom));
+
+      const ordered = titles
+        .map((title) => {
+          const span = Array.from(list.querySelectorAll('span')).find(
+            (el) => (el.textContent ?? '').trim() === title
+          );
+          const row = span?.closest('div[data-index]') as HTMLElement | null;
+          return row ? { title, top: row.getBoundingClientRect().top } : null;
+        })
+        .filter((entry): entry is { title: string; top: number } => entry !== null)
+        .sort((a, b) => a.top - b.top)
+        .map((entry) => entry.title);
+      const order = ordered.join('>');
+      if (order !== stats.currentOrder) {
+        if (stats.currentOrder !== '') stats.orderTransitions += 1;
+        stats.currentOrder = order;
+        stats.orders.push(order);
+      }
+
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  }, options);
+}
+
+async function stopRootOrderSampler(dashboard: Page): Promise<RootOrderStats> {
+  return dashboard.evaluate(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__stopRootOrderSampler = true;
+    const raw = w.__rootOrderStats as RootOrderStats | undefined;
+    if (!raw) throw new Error('Root order sampler was not started');
+    return {
+      ...raw,
+      minListHeight: Number.isFinite(raw.minListHeight) ? raw.minListHeight : 0,
+    };
+  });
+}
+
 async function runSeamAndCrossGroupScenario(
   dashboard: Page,
   sw: Worker,
@@ -1016,5 +1247,382 @@ test.describe('Drag and drop', () => {
         !groupATabs.includes('vault-tab-a2')
       );
     }, { timeout: 10_000 }).toBe(true);
+  });
+
+  const GROUP_BOTTOM_TAB_GAPS = [0, 2, 4, 8, 16] as const;
+
+  for (const gap of GROUP_BOTTOM_TAB_GAPS) {
+    test(`78 (${gap}) enters a group at its bottom border without oscillation, overlap, or height spikes`, async ({ context, serviceWorker, dashboard }) => {
+      await applySettingsAndReload(dashboard, serviceWorker, { tabGap: gap, groupTabGap: DEFAULT_GROUP_TAB_GAP });
+      const prefix = `E2E Enter ${gap}`;
+      const groupTitle = `${prefix} Group`;
+      const g1Title = `${prefix} G1`;
+      const g2Title = `${prefix} G2`;
+      const sourceTitle = `${prefix} U`;
+      const belowTitle = `${prefix} V`;
+
+      for (const title of [g1Title, g2Title, sourceTitle, belowTitle]) {
+        await createTabPage(context, title);
+      }
+      for (const title of [g1Title, g2Title, sourceTitle, belowTitle]) {
+        await waitForTitle(dashboard, title);
+      }
+      const g1 = await chromeTabByTitle(serviceWorker, g1Title);
+      const g2 = await chromeTabByTitle(serviceWorker, g2Title);
+      const sourceTab = await chromeTabByTitle(serviceWorker, sourceTitle);
+      if (g1.id === undefined || g2.id === undefined || sourceTab.id === undefined) {
+        throw new Error('Missing tab ids');
+      }
+      const groupId = await groupRealTabs(serviceWorker, [g1.id, g2.id], groupTitle);
+      await waitForTitle(dashboard, groupTitle);
+
+      const source = cardForTitle(dashboard, sourceTitle);
+      const lastGroupTab = cardForTitle(dashboard, g2Title);
+      const groupHeader = groupHeaderForTitle(dashboard, groupTitle);
+      const [from, lastBox, headerBox] = await Promise.all([
+        waitForStableBox(source),
+        waitForStableBox(lastGroupTab),
+        waitForStableBox(groupHeader),
+      ]);
+      const baseline = await getListHeight(dashboard, '#live-dropzone div.relative.shrink-0');
+      await startGroupBorderSampler(dashboard, {
+        listSelector: '#live-dropzone div.relative.shrink-0',
+        sourceTitle,
+        groupTitle,
+      });
+
+      const x = headerBox.x + headerBox.width / 2;
+      const targetY = lastBox.y + lastBox.height;
+      await dashboard.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await dashboard.mouse.down();
+      await dashboard.mouse.move(from.x + from.width / 2, from.y + from.height / 2 + 12, { steps: 4 });
+      await dashboard.mouse.move(x, targetY, { steps: 12 });
+      await dashboard.waitForTimeout(200);
+      for (let i = 0; i < 8; i += 1) {
+        await dashboard.mouse.move(x, targetY + (i % 2 === 0 ? 2 : -2));
+        await dashboard.waitForTimeout(80);
+      }
+      await dashboard.mouse.up();
+      await dashboard.waitForTimeout(250);
+
+      const stats = await stopGroupBorderSampler(dashboard);
+      const finalHeight = await getListHeight(dashboard, '#live-dropzone div.relative.shrink-0');
+      const expectedFinal = baseline + (DEFAULT_GROUP_TAB_GAP - gap);
+
+      expect(stats.frames).toBeGreaterThan(0);
+      expect(Math.abs(finalHeight - expectedFinal)).toBeLessThanOrEqual(2);
+      expect(stats.minListHeight).toBeGreaterThanOrEqual(Math.min(baseline, expectedFinal) - 1.5);
+      expect(stats.maxListHeight).toBeLessThanOrEqual(Math.max(baseline, expectedFinal) + 1.5);
+      expect(stats.maxOverlap).toBeLessThanOrEqual(1);
+      expect(stats.maxRowGap).toBeLessThanOrEqual(1);
+      expect(stats.maxTrailingBlank).toBeLessThanOrEqual(1);
+      expect(Math.abs(stats.minGapAfterGroup - gap)).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(stats.maxGapAfterGroup - gap)).toBeLessThanOrEqual(1.5);
+      expect(stats.stateTransitions).toBeLessThanOrEqual(1);
+
+      await expect.poll(async () => {
+        const tabs = await getChromeTabs(serviceWorker);
+        return tabs.find((tab) => tab.id === sourceTab.id)?.groupId;
+      }, { timeout: 10_000 }).toBe(groupId);
+
+      const groupRoot = groupHeader.locator('xpath=ancestor::div[@data-index][1]');
+      await expect(groupRoot.getByText(sourceTitle, { exact: true })).toBeVisible({ timeout: 10_000 });
+      const [g1Box, g2Box, sourceBox] = await Promise.all([
+        cardForTitle(dashboard, g1Title).boundingBox(),
+        cardForTitle(dashboard, g2Title).boundingBox(),
+        cardForTitle(dashboard, sourceTitle).boundingBox(),
+      ]);
+      if (!g1Box || !g2Box || !sourceBox) throw new Error('Missing final tab boxes');
+      expect(g1Box.y).toBeLessThan(g2Box.y);
+      expect(g2Box.y).toBeLessThan(sourceBox.y);
+    });
+  }
+
+  for (const gap of GROUP_BOTTOM_TAB_GAPS) {
+    test(`79 (${gap}) exits a group across its bottom border without oscillation, overlap, or extra space`, async ({ context, serviceWorker, dashboard }) => {
+      await applySettingsAndReload(dashboard, serviceWorker, { tabGap: gap, groupTabGap: DEFAULT_GROUP_TAB_GAP });
+      const prefix = `E2E Exit ${gap}`;
+      const groupTitle = `${prefix} Group`;
+      const g1Title = `${prefix} G1`;
+      const g2Title = `${prefix} G2`;
+      const belowTitle = `${prefix} V`;
+
+      for (const title of [g1Title, g2Title, belowTitle]) {
+        await createTabPage(context, title);
+      }
+      for (const title of [g1Title, g2Title, belowTitle]) {
+        await waitForTitle(dashboard, title);
+      }
+      const g1 = await chromeTabByTitle(serviceWorker, g1Title);
+      const g2 = await chromeTabByTitle(serviceWorker, g2Title);
+      if (g1.id === undefined || g2.id === undefined) throw new Error('Missing tab ids');
+      const groupId = await groupRealTabs(serviceWorker, [g1.id, g2.id], groupTitle);
+      await waitForTitle(dashboard, groupTitle);
+
+      const source = cardForTitle(dashboard, g2Title);
+      const target = cardForTitle(dashboard, belowTitle);
+      const [from, to] = await Promise.all([
+        waitForStableBox(source),
+        waitForStableBox(target),
+      ]);
+      const baseline = await getListHeight(dashboard, '#live-dropzone div.relative.shrink-0');
+      await startGroupBorderSampler(dashboard, {
+        listSelector: '#live-dropzone div.relative.shrink-0',
+        sourceTitle: g2Title,
+        groupTitle,
+      });
+
+      await dashboard.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await dashboard.mouse.down();
+      await dashboard.mouse.move(from.x + from.width / 2, from.y + from.height / 2 + 12, { steps: 4 });
+      await dashboard.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+      await dashboard.waitForTimeout(200);
+      for (let i = 0; i < 8; i += 1) {
+        await dashboard.mouse.move(to.x + to.width / 2, to.y + to.height / 2 + (i % 2 === 0 ? 2 : -2));
+        await dashboard.waitForTimeout(100);
+      }
+      await dashboard.mouse.up();
+      await dashboard.waitForTimeout(250);
+
+      const stats = await stopGroupBorderSampler(dashboard);
+      const finalHeight = await getListHeight(dashboard, '#live-dropzone div.relative.shrink-0');
+      const expectedFinal = baseline + (gap - DEFAULT_GROUP_TAB_GAP);
+
+      expect(stats.frames).toBeGreaterThan(0);
+      expect(Math.abs(finalHeight - expectedFinal)).toBeLessThanOrEqual(2);
+      expect(stats.minListHeight).toBeGreaterThanOrEqual(Math.min(baseline, expectedFinal) - 1.5);
+      expect(stats.maxListHeight).toBeLessThanOrEqual(Math.max(baseline, expectedFinal) + 1.5);
+      expect(stats.maxOverlap).toBeLessThanOrEqual(1);
+      expect(stats.maxRowGap).toBeLessThanOrEqual(1);
+      expect(stats.maxTrailingBlank).toBeLessThanOrEqual(1);
+      expect(Math.abs(stats.minGapAfterGroup - gap)).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(stats.maxGapAfterGroup - gap)).toBeLessThanOrEqual(1.5);
+      expect(stats.stateTransitions).toBeLessThanOrEqual(2);
+
+      await expect.poll(async () => {
+        const tabs = await getChromeTabs(serviceWorker);
+        return tabs.find((tab) => tab.id === g2.id)?.groupId;
+      }, { timeout: 10_000 }).toBe(-1);
+
+      const groupRoot = groupHeaderForTitle(dashboard, groupTitle).locator('xpath=ancestor::div[@data-index][1]');
+      await expect(groupRoot.getByText(g2Title, { exact: true })).toHaveCount(0);
+      const [vBox, g2Box] = await Promise.all([
+        cardForTitle(dashboard, belowTitle).boundingBox(),
+        cardForTitle(dashboard, g2Title).boundingBox(),
+      ]);
+      if (!vBox || !g2Box) throw new Error('Missing final tab boxes');
+      expect(vBox.y).toBeLessThan(g2Box.y);
+    });
+  }
+
+  for (const gap of GROUP_BOTTOM_TAB_GAPS) {
+    test(`80 (${gap}) reorders root tabs under pointer jitter without oscillation or height changes`, async ({ context, serviceWorker, dashboard }) => {
+      await applySettingsAndReload(dashboard, serviceWorker, { tabGap: gap });
+      const prefix = `E2E Root ${gap}`;
+      const aTitle = `${prefix} A`;
+      const bTitle = `${prefix} B`;
+      const cTitle = `${prefix} C`;
+      for (const title of [aTitle, bTitle, cTitle]) await createTabPage(context, title);
+      for (const title of [aTitle, bTitle, cTitle]) await waitForTitle(dashboard, title);
+
+      const source = cardForTitle(dashboard, aTitle);
+      const target = cardForTitle(dashboard, cTitle);
+      const [from, to] = await Promise.all([
+        waitForStableBox(source),
+        waitForStableBox(target),
+      ]);
+      const baseline = await getListHeight(dashboard, '#live-dropzone div.relative.shrink-0');
+      await startRootOrderSampler(dashboard, {
+        listSelector: '#live-dropzone div.relative.shrink-0',
+        titles: [aTitle, bTitle, cTitle],
+      });
+
+      await dashboard.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await dashboard.mouse.down();
+      await dashboard.mouse.move(from.x + from.width / 2, from.y + from.height / 2 + 12, { steps: 4 });
+      await dashboard.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+      await dashboard.waitForTimeout(150);
+      for (let i = 0; i < 8; i += 1) {
+        await dashboard.mouse.move(to.x + to.width / 2, to.y + to.height / 2 + (i % 2 === 0 ? 3 : -3));
+        await dashboard.waitForTimeout(80);
+      }
+      await dashboard.mouse.up();
+      await dashboard.waitForTimeout(200);
+
+      const stats = await stopRootOrderSampler(dashboard);
+      const finalHeight = await getListHeight(dashboard, '#live-dropzone div.relative.shrink-0');
+      const expectedOrder = `${bTitle}>${cTitle}>${aTitle}`;
+
+      expect(stats.frames).toBeGreaterThan(0);
+      expect(Math.abs(finalHeight - baseline)).toBeLessThanOrEqual(1);
+      expect(stats.minListHeight).toBeGreaterThanOrEqual(baseline - 1.5);
+      expect(stats.maxListHeight).toBeLessThanOrEqual(baseline + 1.5);
+      expect(stats.maxOverlap).toBeLessThanOrEqual(1);
+      expect(stats.maxRowGap).toBeLessThanOrEqual(1);
+      expect(stats.maxTrailingBlank).toBeLessThanOrEqual(1);
+      expect(stats.orderTransitions).toBeLessThanOrEqual(2);
+      expect(stats.orders[stats.orders.length - 1]).toBe(expectedOrder);
+
+      const [aBox, bBox, cBox] = await Promise.all([
+        cardForTitle(dashboard, aTitle).boundingBox(),
+        cardForTitle(dashboard, bTitle).boundingBox(),
+        cardForTitle(dashboard, cTitle).boundingBox(),
+      ]);
+      if (!aBox || !bBox || !cBox) throw new Error('Missing final tab boxes');
+      expect(bBox.y).toBeLessThan(cBox.y);
+      expect(cBox.y).toBeLessThan(aBox.y);
+    });
+  }
+
+  test('81 reorders tabs inside a group under pointer jitter without oscillation or height changes', async ({ context, serviceWorker, dashboard }) => {
+    await applySettingsAndReload(dashboard, serviceWorker, { tabGap: 2, groupTabGap: DEFAULT_GROUP_TAB_GAP });
+    const groupTitle = 'E2E Inner Group';
+    const g1Title = 'E2E Inner G1';
+    const g2Title = 'E2E Inner G2';
+    const g3Title = 'E2E Inner G3';
+    const belowTitle = 'E2E Inner Below';
+    for (const title of [g1Title, g2Title, g3Title, belowTitle]) await createTabPage(context, title);
+    for (const title of [g1Title, g2Title, g3Title, belowTitle]) await waitForTitle(dashboard, title);
+    const g1 = await chromeTabByTitle(serviceWorker, g1Title);
+    const g2 = await chromeTabByTitle(serviceWorker, g2Title);
+    const g3 = await chromeTabByTitle(serviceWorker, g3Title);
+    if (g1.id === undefined || g2.id === undefined || g3.id === undefined) throw new Error('Missing tab ids');
+    const groupId = await groupRealTabs(serviceWorker, [g1.id, g2.id, g3.id], groupTitle);
+    await waitForTitle(dashboard, groupTitle);
+
+    const source = cardForTitle(dashboard, g1Title);
+    const target = cardForTitle(dashboard, g3Title);
+    const [from, to] = await Promise.all([
+      waitForStableBox(source),
+      waitForStableBox(target),
+    ]);
+    const baseline = await getListHeight(dashboard, '#live-dropzone div.relative.shrink-0');
+    await startGroupBorderSampler(dashboard, {
+      listSelector: '#live-dropzone div.relative.shrink-0',
+      sourceTitle: g1Title,
+      groupTitle,
+    });
+
+    await dashboard.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await dashboard.mouse.down();
+    await dashboard.mouse.move(from.x + from.width / 2, from.y + from.height / 2 + 12, { steps: 4 });
+    await dashboard.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+    await dashboard.waitForTimeout(150);
+    for (let i = 0; i < 8; i += 1) {
+      await dashboard.mouse.move(to.x + to.width / 2, to.y + to.height / 2 + (i % 2 === 0 ? 2 : -2));
+      await dashboard.waitForTimeout(80);
+    }
+    await dashboard.mouse.up();
+    await dashboard.waitForTimeout(200);
+
+    const stats = await stopGroupBorderSampler(dashboard);
+    const finalHeight = await getListHeight(dashboard, '#live-dropzone div.relative.shrink-0');
+    expect(stats.frames).toBeGreaterThan(0);
+    expect(Math.abs(finalHeight - baseline)).toBeLessThanOrEqual(1);
+    expect(stats.minListHeight).toBeGreaterThanOrEqual(baseline - 1.5);
+    expect(stats.maxListHeight).toBeLessThanOrEqual(baseline + 1.5);
+    expect(stats.maxOverlap).toBeLessThanOrEqual(1);
+    expect(stats.maxRowGap).toBeLessThanOrEqual(1);
+    expect(stats.maxTrailingBlank).toBeLessThanOrEqual(1);
+    expect(Math.abs(stats.minGapAfterGroup - 2)).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(stats.maxGapAfterGroup - 2)).toBeLessThanOrEqual(1.5);
+    expect(stats.stateTransitions).toBeLessThanOrEqual(2);
+
+    const finalTabs = await getChromeTabs(serviceWorker);
+    for (const title of [g1Title, g2Title, g3Title]) {
+      expect(finalTabs.find((tab) => tab.title === title)?.groupId).toBe(groupId);
+    }
+    const [g2Box, g3Box, g1Box] = await Promise.all([
+      cardForTitle(dashboard, g2Title).boundingBox(),
+      cardForTitle(dashboard, g3Title).boundingBox(),
+      cardForTitle(dashboard, g1Title).boundingBox(),
+    ]);
+    if (!g1Box || !g2Box || !g3Box) throw new Error('Missing final tab boxes');
+    expect(g2Box.y).toBeLessThan(g3Box.y);
+    expect(g3Box.y).toBeLessThan(g1Box.y);
+  });
+
+  test('82 enters a vault group at its bottom border without oscillation, overlap, or height spikes', async ({ serviceWorker, dashboard }) => {
+    await seedLocalVault(serviceWorker, [
+      makeVaultGroup('vault-enter-group', 'E2E Vault Enter Group', [
+        makeVaultTab('vault-enter-g1', 'E2E Vault Enter G1', 'https://vault-enter-g1.test/'),
+        makeVaultTab('vault-enter-g2', 'E2E Vault Enter G2', 'https://vault-enter-g2.test/'),
+      ]),
+      makeVaultTab('vault-enter-u', 'E2E Vault Enter U', 'https://vault-enter-u.test/'),
+      makeVaultTab('vault-enter-v', 'E2E Vault Enter V', 'https://vault-enter-v.test/'),
+    ], { tabGap: 2 });
+    await dashboard.reload();
+    await dashboard.waitForLoadState('domcontentloaded');
+
+    const groupTitle = 'E2E Vault Enter Group';
+    const sourceTitle = 'E2E Vault Enter U';
+    const g2Title = 'E2E Vault Enter G2';
+    const vault = '#vault-dropzone';
+    await expect(dashboard.locator(vault).getByText(groupTitle).first()).toBeVisible({ timeout: 10_000 });
+    await expect(dashboard.locator(vault).getByText(sourceTitle, { exact: true })).toBeVisible({ timeout: 10_000 });
+    await expect(dashboard.locator(vault).getByText('E2E Vault Enter V', { exact: true })).toBeVisible({ timeout: 10_000 });
+
+    const source = cardForTitleInPanel(dashboard, vault, sourceTitle);
+    const lastGroupTab = cardForTitleInPanel(dashboard, vault, g2Title);
+    const groupHeader = dashboard
+      .locator('#vault-dropzone span[title="Double-click to rename"]')
+      .filter({ hasText: groupTitle })
+      .first()
+      .locator('xpath=ancestor::div[contains(@class,"cursor-grab")][1]');
+    const [from, lastBox, headerBox] = await Promise.all([
+      waitForStableBox(source),
+      waitForStableBox(lastGroupTab),
+      waitForStableBox(groupHeader),
+    ]);
+    const baseline = await getListHeight(dashboard, '#vault-dropzone div.relative.shrink-0');
+    await startGroupBorderSampler(dashboard, {
+      listSelector: '#vault-dropzone div.relative.shrink-0',
+      sourceTitle,
+      groupTitle,
+    });
+
+    const x = headerBox.x + headerBox.width / 2;
+    const targetY = lastBox.y + lastBox.height;
+    await dashboard.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await dashboard.mouse.down();
+    await dashboard.mouse.move(from.x + from.width / 2, from.y + from.height / 2 + 12, { steps: 4 });
+    await dashboard.mouse.move(x, targetY, { steps: 12 });
+    await dashboard.waitForTimeout(200);
+    for (let i = 0; i < 8; i += 1) {
+      await dashboard.mouse.move(x, targetY + (i % 2 === 0 ? 2 : -2));
+      await dashboard.waitForTimeout(80);
+    }
+    await dashboard.mouse.up();
+    await dashboard.waitForTimeout(250);
+
+    const stats = await stopGroupBorderSampler(dashboard);
+    const finalHeight = await getListHeight(dashboard, '#vault-dropzone div.relative.shrink-0');
+    const expectedFinal = baseline + (DEFAULT_GROUP_TAB_GAP - 2);
+    expect(stats.frames).toBeGreaterThan(0);
+    expect(Math.abs(finalHeight - expectedFinal)).toBeLessThanOrEqual(2);
+    expect(stats.minListHeight).toBeGreaterThanOrEqual(Math.min(baseline, expectedFinal) - 1.5);
+    expect(stats.maxListHeight).toBeLessThanOrEqual(Math.max(baseline, expectedFinal) + 1.5);
+    expect(stats.maxOverlap).toBeLessThanOrEqual(1);
+    expect(stats.maxRowGap).toBeLessThanOrEqual(1);
+    expect(stats.maxTrailingBlank).toBeLessThanOrEqual(1);
+    expect(Math.abs(stats.minGapAfterGroup - 2)).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(stats.maxGapAfterGroup - 2)).toBeLessThanOrEqual(1.5);
+    expect(stats.stateTransitions).toBeLessThanOrEqual(1);
+
+    await expect.poll(async () => {
+      const items = await readLocalStorage<Array<{ id?: string; tabs?: Array<{ id?: string }> }>>(
+        serviceWorker,
+        'vault_local'
+      );
+      const group = items?.find((item) => item.id === 'vault-enter-group');
+      return (group?.tabs ?? []).map((tab) => tab.id).join(',');
+    }, { timeout: 10_000 }).toBe('vault-enter-g1,vault-enter-g2,vault-enter-u');
+
+    const items = await readLocalStorage<Array<{ id?: string; tabs?: Array<{ id?: string }> }>>(
+      serviceWorker,
+      'vault_local'
+    );
+    expect(items?.some((item) => item.id === 'vault-enter-u')).toBe(false);
+    expect(items?.some((item) => item.id === 'vault-enter-v')).toBe(true);
   });
 });

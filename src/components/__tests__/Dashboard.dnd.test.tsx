@@ -634,6 +634,30 @@ describe('Dashboard DnD Integration', () => {
   });
 
   describe('Proximity gap drop handling', () => {
+    it('does not optimistically move a tab while hovering a live proximity gap', () => {
+      const { container } = render(<Dashboard />);
+      const dndContext = container.querySelector('[data-testid="dnd-context"]') as DndContextElement;
+      fireEvent.click(dndContext);
+      const onDragOver = dndContext._onDragOver as (event: unknown) => void;
+      mockStore.moveItemOptimistically.mockClear();
+
+      act(() => {
+        onDragOver({
+          active: { id: 'live-tab-1', data: { current: { type: 'tab' } } },
+          over: { id: 'live-gap-1' },
+        });
+      });
+      expect(mockStore.moveItemOptimistically).not.toHaveBeenCalledWith('live-tab-1', 'live-gap-1');
+
+      act(() => {
+        onDragOver({
+          active: { id: 'live-tab-1', data: { current: { type: 'tab' } } },
+          over: { id: 'live-tab-2' },
+        });
+      });
+      expect(mockStore.moveItemOptimistically).toHaveBeenCalledWith('live-tab-1', 'live-tab-2');
+    });
+
     it('excludes an active tab nested before the gap from the browser index', async () => {
       const tab1 = { id: 'live-tab-1', title: 'One', url: 'https://one.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: 10, windowId: 1 };
       const tab2 = { id: 'live-tab-2', title: 'Two', url: 'https://two.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: 10, windowId: 1 };

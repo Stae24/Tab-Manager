@@ -97,18 +97,19 @@ export const createCollisionDetection = (
         }
       }
 
-      // After an optimistic move puts the dragged tab at root inside the seam, the pointer
-      // stays in the tabGap padding just above the active row. Keep the active item as the
-      // drop target instead of letting closestCorners pull it into the previous group.
+      // Keep the dragged tab as the drop target while the pointer is inside its own layout
+      // slot or a small dead zone around it. Optimistic moves shift rows under the pointer;
+      // without this zone a 1-2px jitter near a group bottom border flips the insertion
+      // index back and forth on every pointer update.
       if (activeIsTab && active) {
         const activeRect = droppableRects.get(active.id);
         if (activeRect) {
-          const seamThreshold = Math.max(1, tabGap);
+          const selfMargin = Math.max(8, tabGap);
           if (
             x >= activeRect.left &&
             x <= activeRect.right &&
-            y <= activeRect.top &&
-            y >= activeRect.top - seamThreshold
+            y >= activeRect.top - selfMargin &&
+            y <= activeRect.bottom + selfMargin
           ) {
             return [{ id: active.id, data: { value: 0 } }];
           }
