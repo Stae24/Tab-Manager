@@ -199,14 +199,13 @@ youtube, !audio                          → tabs matching "youtube" AND playing
 
 ---
 
-## Edge Cases (TBD / Undefined)
+## Edge Cases (Decided)
 
-The following behaviors are not yet specified and will need to be decided during implementation:
-
-- **Multiple bangs on one query** — AND logic assumed but not confirmed
-- **Same bang used twice** — e.g. `!gn work !gn personal` — last-wins vs. OR vs. error?
-- **Bang + exclude combined on same filter** — e.g. `!frozen -!frozen` — undefined
-- **Command with empty result set** — e.g. `/delete` when nothing matches — silent no-op vs. warning?
+- **Multiple bangs on one query** — AND logic. Every bang must match.
+- **Same bang used twice** — last wins. For example, `!gn work !gn personal` keeps only `personal`. This also applies to a bang and its exclude, so `!frozen -!frozen` means "not frozen".
+- **Bang + exclude combined on same filter** — last wins, as above.
+- **Command with empty result set** — A command-only query, for example `/delete`, acts on all tabs. A query with filters that match no tabs does nothing. It must not act on unrelated tabs.
+- **Unknown bang name** — Treated as a plain text search term.
 
 ---
 

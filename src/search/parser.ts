@@ -320,6 +320,13 @@ export function parseQuery(query: string): ParsedQuery {
         i++;
       }
 
+      // Last bang of the same type wins. This keeps repeated filters and
+      // contradictory pairs like `!frozen -!frozen` deterministic.
+      const previousIndex = bangs.findIndex((existing) => existing.type === resolvedBang);
+      if (previousIndex !== -1) {
+        bangs.splice(previousIndex, 1);
+      }
+
       bangs.push({
         type: resolvedBang,
         value: bangValue,

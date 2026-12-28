@@ -177,10 +177,14 @@ export async function searchAndExecute(
     return { results, parsedQuery, commandResults };
   }
 
-  // If there are commands but no results (e.g., command-only query with filters that matched nothing),
-  // still try to execute on all tabs when there's only a command with no text/bangs
-  if (parsedQuery.commands.length > 0 && results.length === 0) {
-    // Execute command on all tabs when there's a command but no text or bangs
+  // A command-only query (no text terms, bangs, or exclusions) acts on all tabs.
+  // A filtered query with no matches must not act on unrelated tabs.
+  const isCommandOnly =
+    parsedQuery.textTerms.length === 0 &&
+    parsedQuery.bangs.length === 0 &&
+    parsedQuery.excludedTextTerms.length === 0;
+
+  if (parsedQuery.commands.length > 0 && results.length === 0 && isCommandOnly) {
     const commandResults = await executeCommandsSequentially(parsedQuery.commands, tabs, context);
 
     return { results: tabs.map((tab) => ({ tab, matchScore: 1 })), parsedQuery, commandResults };
