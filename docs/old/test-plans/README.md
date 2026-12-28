@@ -1,5 +1,7 @@
 # Test Coverage Improvement Plan
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 **Project:** Opera GX Island Manager
 **Goal:** Improve test coverage from ~60% to 80%+
 

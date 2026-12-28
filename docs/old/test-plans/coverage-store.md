@@ -1,5 +1,7 @@
 # Store Test Coverage Plan
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 ## Overview
 
 This plan covers test improvements for `src/store/` and `src/store/slices/`. Current overall coverage: **62.38%**, target: **70%**.

@@ -1,5 +1,7 @@
 # Services Test Coverage Plan
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 ## Overview
 
 This plan covers test improvements for `src/services/`. Current overall coverage: **80.42%**, target: **85%** (maintain and improve).

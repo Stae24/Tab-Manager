@@ -10,9 +10,10 @@ This folder holds current plans, specs, and reference docs. Completed and replac
 | [SETTINGS.md](./SETTINGS.md) | Settings overview and storage model | Current |
 | [tab-search-spec.md](./tab-search-spec.md) | Search syntax, bangs, commands, and edge cases | Current spec |
 | [custom-bangs.md](./custom-bangs.md) | Plan for user-defined bang aliases | Not started |
-| [browser-checks.md](./browser-checks.md) | Manual checks that need a real browser | Open checklist |
+| [browser-checks.md](./browser-checks.md) | Manual-only checks that need a native browser UI, another platform, Firefox, or a signed-in sync account | Current (2026-12-28) |
 | [playwright-testing.md](./playwright-testing.md) | Playwright E2E setup, test rules, and debugging | Current guide |
 | [testing-followups.md](./testing-followups.md) | Test coverage and E2E follow-up items | Current |
+| [as-any-cleanup.md](./as-any-cleanup.md) | Plan to remove `as any` casts from test files | Handed off |
 | [remaining-work.md](./remaining-work.md) | Known open work and test cleanup | Current |
 
 ## Archive (`docs/old/`)

@@ -1,5 +1,7 @@
 # Components Test Coverage Plan
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 ## Overview
 
 This plan covers test improvements for all components in `src/components/`. Current overall coverage: **50.9%**, target: **70%**.

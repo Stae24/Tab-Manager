@@ -1,5 +1,7 @@
 # DnD Workstream 3: Scale Compensation and Geometry Accuracy (P1)
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 ## Goal
 Ensure drag collision and proximity-gap behavior remain accurate under UI scaling and scrolling.
 

@@ -1,5 +1,7 @@
 # Opera GX Island Manager — Codebase Analysis
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 **Generated:** 2026-02-12  
 **Scope:** Full codebase review of the Opera GX Island Manager Chrome Extension  
 **Stack:** React 19 · TypeScript 5.9 · Vite 7 · Tailwind CSS 4 · Zustand 5 · Vitest

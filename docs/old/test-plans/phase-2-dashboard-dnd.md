@@ -1,5 +1,7 @@
 # Phase 2: Dashboard DnD Tests
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 **Target Coverage:** 70%+
 **Estimated Tests:** ~150
 **Priority:** HIGH

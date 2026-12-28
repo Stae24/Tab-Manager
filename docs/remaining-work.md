@@ -7,15 +7,14 @@ This file lists open work. For the doc map, see `docs/README.md`. Separate plans
 
 ## Test cleanup
 
-- **`as any` in test files**: About 300 casts remain across test files. Source files are clean. Removing them is a large sweep and needs per-file type fixes, so it should be done in small batches. Highest counts are in `src/services/__tests__/sidebarService.test.ts`, `src/__tests__/background.test.ts`, `src/services/__tests__/tabService.test.ts`, and `src/search/__tests__/engine.test.ts`.
-- **TransferDialog deep flows**: The new test covers render, Escape, and backdrop close. Import preview, file reading, and import result flows still need tests.
+- **`as any` in test files**: About 300 casts remain across test files. Source files are clean. The cleanup plan, patterns, and highest-count files are in [`docs/as-any-cleanup.md`](./as-any-cleanup.md). Handed off to another agent.
+- **TransferDialog deep flows**: Covered now: file reading (choose, drop, loading, oversized, read errors), import preview (truncation, groups, issue notes, skip-existing), window import results, retries, and result actions.
 
 ## Repo and docs
 
-- **Package lock**: `package.json` dropped two dependencies. Updating `package-lock.json` needs network access. Run `npm install` with network access and commit the lock file.
-- **`%TMP%` folder**: An untracked temp folder is in the repo root. It holds old dnd-kit files. Check with the owner before deleting it.
-- **Roadmap checkboxes**: `docs/ROADMAP.md` was only partly updated. Review the remaining items against the code.
-- **Archived docs**: Finished plans, old reviews, and old task lists are now in `docs/old/`. Each file has a status note at the top. Check the current code before you reuse an archived plan.
+- **`%TMP%` folder**: An untracked temp folder is in the repo root. It holds old dnd-kit files (~3.7 MB). Check with the owner before deleting it.
+- **Roadmap checkboxes**: `docs/ROADMAP.md` was reviewed against the code again. Checked items match the code; remaining unchecked items were confirmed open.
+- **Archived docs**: Finished plans, old reviews, and old task lists are in `docs/old/`. Each file now has a status note at the top. Check the current code before you reuse an archived plan.
 
 ## Code architecture notes
 

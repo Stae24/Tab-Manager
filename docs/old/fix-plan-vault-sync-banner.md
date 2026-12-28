@@ -1,5 +1,7 @@
 # Bug Fix Plan: Vault Storage Sync Banner Issue
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 ## Problem Summary
 The "Vault too large for sync" banner appears continuously on every refresh and whenever vault is saved, regardless of actual sync settings or quota state.
 

@@ -1,5 +1,7 @@
 # TASK: Audit and Optimize AI Context Files (AGENTS.md / CLAUDE.md)
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 ## 🎯 Objective
 You are tasked with auditing, rewriting, adding, or deleting all AI context files (e.g., `AGENTS.md`, `CLAUDE.md`, `.clauderc`) across this repository and its subdirectories. 
 

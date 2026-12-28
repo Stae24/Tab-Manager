@@ -1,5 +1,7 @@
 # DnD Workstream 1: Safety-Critical Drag End Fixes (P0)
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 ## Goal
 Eliminate unsafe or invalid drag-end behavior in high-impact paths, especially create-island handling.
 

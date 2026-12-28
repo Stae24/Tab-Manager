@@ -1,5 +1,7 @@
 # Plan: Fix Group Results Button Disabled State
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 ## Problem
 The "Group Results" button in the search bar is disabled when there are fewer than 2 non-pinned tabs, regardless of browser. However, Opera and Opera GX require 2+ tabs to create a group, while other browsers (Chrome, Edge, Brave) can group a single tab.
 

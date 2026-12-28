@@ -1,5 +1,7 @@
 # Test Coverage Improvement Overview
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 ## Executive Summary
 
 This document outlines a comprehensive plan to improve test coverage from the current overall average of ~62% to a minimum of 70% across all areas. The plan prioritizes high-impact, high-value tests while minimizing effort on low-risk code paths.

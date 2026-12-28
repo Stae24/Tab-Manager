@@ -24,7 +24,7 @@
 - [x] Add [`ErrorBoundary.tsx`](../src/components/ErrorBoundary.tsx) with recovery UI
 - [ ] Add a storage error boundary for [`storageService.ts`](../src/services/storageService.ts) failures
 - [ ] Add graceful degradation UI when a browser API is not available
-- [ ] Add a user-friendly error component with retry actions
+- [x] Add a user-friendly error component with retry actions (`ErrorBoundary.tsx`)
 - [ ] Add error tracking integration (optional)
 
 ### Memory Leak Fixes
@@ -45,7 +45,7 @@
 - [x] Replace `console.log` with structured logger calls
 - [x] Add a debug toggle in Advanced settings
 - [ ] Gate info/debug logging to reduce production console noise
-- [ ] Document how to turn on debug mode in the docs
+- [x] Document how to turn on debug mode in the docs (see `docs/SETTINGS.md`)
 
 ### Store Action Type Safety
 - [x] Split the store into typed slices in [`src/store/slices/`](../src/store/slices) with a combined `StoreState` type

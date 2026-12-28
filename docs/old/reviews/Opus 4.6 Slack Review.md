@@ -1,3 +1,5 @@
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 Opera GX Island Manager — Comprehensive Code Review
 1. Project Overview
 Opera GX Island Manager is a Chrome/Opera GX extension for tactical tab management. It presents a dual-panel UI:

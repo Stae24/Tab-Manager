@@ -1,5 +1,7 @@
 # DnD Collision and Dependency Remediation Plan
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 ## Goal
 Stabilize drag-and-drop collision behavior across Live and Vault panels, remove ambiguous drop outcomes, and harden drag finalization paths without changing product behavior outside DnD.
 

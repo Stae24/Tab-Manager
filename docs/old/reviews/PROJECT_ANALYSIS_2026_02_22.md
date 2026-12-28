@@ -1,5 +1,7 @@
 # Comprehensive Project Analysis
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 ## Overview
 This document contains a comprehensive analysis of the Tab Manager project, identifying potential problems, inconsistencies, bad code, optimizations, and new features.
 

@@ -1,5 +1,7 @@
 # Phase 4: Background Script Tests
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 **Target Coverage:** 75%+
 **Estimated Tests:** ~80
 **Priority:** MEDIUM

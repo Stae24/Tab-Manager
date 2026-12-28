@@ -1,5 +1,7 @@
 # Opera GX Island Manager - Code Review
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 **Review Date:** 2026-01-30  
 **Reviewer:** Code Review Team  
 **Scope:** Full codebase audit for critical issues, code quality, performance, and architecture

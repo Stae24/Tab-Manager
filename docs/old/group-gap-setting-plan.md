@@ -1,5 +1,7 @@
 # Group Gap Size Setting
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 ## Overview
 Add a configurable setting to control the gap between groups/islands in the Live Workspace and Neural Vault. The idle gap will match the gap between tabs within groups by default, creating a consistent visual rhythm.
 

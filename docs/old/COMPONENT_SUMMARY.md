@@ -1,5 +1,7 @@
 # Tab Manager Extension - Component Summary
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 ## ✅ Completed Components
 
 ### 1. **Dashboard.tsx** (6.0 KB)

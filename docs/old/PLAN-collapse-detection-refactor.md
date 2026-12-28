@@ -1,5 +1,7 @@
 # Plan: Remove Destructive Runtime Collapse Detection
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 ## Problem
 `detectGroupCollapseSupport()` toggles the first group's collapse state during extension load, causing inconsistent UI state on refresh. The first group's collapse state varies randomly across refreshes instead of syncing with the browser.
 

@@ -1,3 +1,5 @@
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 user: 
 can you suggest new features or changes to current features? dont read any md files, most of them are outdated, reference the actual code.
 

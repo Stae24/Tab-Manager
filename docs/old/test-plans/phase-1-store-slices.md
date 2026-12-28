@@ -1,5 +1,7 @@
 # Phase 1: Critical Slice Tests
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 **Target Coverage:** 80%+
 **Estimated Tests:** ~400
 **Priority:** CRITICAL

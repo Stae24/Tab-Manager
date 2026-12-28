@@ -1,5 +1,7 @@
 # Tab Manager: Exhaustive Codebase Audit
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 This document contains a micro-level, exhaustive audit of the entire codebase.
 
 ## 1. Type Safety & Code Smells (`any`, `ts-ignore`, console.logs)

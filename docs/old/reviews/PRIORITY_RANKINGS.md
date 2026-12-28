@@ -1,5 +1,7 @@
 # Opera GX Island Manager - Priority Rankings
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 **Document Date:** 2026-01-30  
 **Purpose:** Comprehensive ranking of all problems and improvements by criticality  
 **Based On:** CODE_REVIEW.md, ROADMAP.md, source code analysis

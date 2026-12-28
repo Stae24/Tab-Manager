@@ -1,5 +1,7 @@
   # Custom In-Page Sidebar (Window-Sticky) + Dual Hotkeys
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
   ## Summary
 
   Replace native browser sidebar dependencies with a fully

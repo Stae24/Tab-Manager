@@ -1,5 +1,7 @@
 # DnD Workstream 5: Consistency and Service-Boundary Hardening (P2)
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 ## Goal
 Standardize ID handling and enforce service abstraction boundaries across DnD execution paths.
 

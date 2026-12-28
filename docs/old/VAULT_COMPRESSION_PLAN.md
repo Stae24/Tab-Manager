@@ -1,5 +1,7 @@
 # Vault Storage Compression Full Optimization Plan
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 This document outlines an optimization strategy to significantly improve storage efficiency in `chrome.storage.sync` for the Tab Manager Vault, which can be enacted by another agent. 
 
 ## 1. Multi-tier Compression (Data Degradation Strategy)

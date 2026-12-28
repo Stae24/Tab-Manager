@@ -1,5 +1,7 @@
 # Storage System Improvements
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 This document outlines potential improvements to the vault storage system.
 
 ## Overview

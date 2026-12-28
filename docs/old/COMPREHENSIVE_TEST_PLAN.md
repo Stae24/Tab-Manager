@@ -1,5 +1,7 @@
 # Comprehensive Test Plan
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 ## Overview
 
 This document outlines all tests needed for the Tab Manager extension. Tests are organized by module and prioritized based on code complexity and risk.

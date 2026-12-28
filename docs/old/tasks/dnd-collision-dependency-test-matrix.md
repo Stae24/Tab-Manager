@@ -1,5 +1,7 @@
 # DnD Collision Dependency and Validation Matrix
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 ## Purpose
 Provide agent-ready coverage matrix for every collision surface, all DnD consumers, and all runtime dependencies that must be validated when implementing collision changes.
 

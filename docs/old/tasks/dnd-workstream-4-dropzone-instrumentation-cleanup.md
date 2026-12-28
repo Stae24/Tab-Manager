@@ -1,5 +1,7 @@
 # DnD Workstream 4: Dropzone Instrumentation and Debug Cleanup (P2)
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 ## Goal
 Remove leakage-prone debug instrumentation patterns from the live-bottom dropzone while preserving behavior.
 

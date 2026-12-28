@@ -1,5 +1,7 @@
 # Test Suite Summary
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 **378 tests across 32 files** (~4,800 lines of test code)
 
 ## By Category

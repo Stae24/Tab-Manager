@@ -1,5 +1,7 @@
 # Phase 3: Service Edge Cases
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 **Target Coverage:** 90%+
 **Estimated Tests:** ~100
 **Priority:** MEDIUM-HIGH

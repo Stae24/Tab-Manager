@@ -1,5 +1,7 @@
 # DnD Workstream 2: Intent-Aware Collision Detector (P1)
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 ## Goal
 Replace broad collision behavior with deterministic, intent-aware collision selection across mixed target types.
 

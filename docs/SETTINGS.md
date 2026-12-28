@@ -63,6 +63,7 @@ The types are in `src/types/index.ts` (`AppearanceSettings`). The defaults are i
 
 ## Storage notes
 
+- **Debug mode** — turn on **Advanced → Developer → Debug mode** to enable `logger.debug` output in the console. `info`, `warn`, and `error` messages are always logged; `debug` messages are hidden until the setting is on.
 - Settings sync uses `storageService` and retries one time on quota or throttle errors.
 - Legacy fields stay in the type for stored data. They are marked `@deprecated` in `src/types/index.ts`. Examples: `sidebarPanelPadding`, `managerPanelPadding`, `panelHeaderPaddingX`, `panelHeaderPaddingY`.
 - Vault data has its own storage path. See `src/services/vaultService.ts`.

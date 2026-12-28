@@ -1,5 +1,7 @@
 # Utils, Hooks, Contexts, and Filters Test Coverage Plan
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 ## Overview
 
 This plan covers test improvements for:

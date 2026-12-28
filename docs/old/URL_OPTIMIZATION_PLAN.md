@@ -1,5 +1,7 @@
 # URL Storage Optimization Plan
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 This document outlines the implementation plan for optimizing URL storage in the Tab Manager Vault through URL normalization and domain deduplication.
 
 ## Overview

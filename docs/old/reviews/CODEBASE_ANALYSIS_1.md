@@ -1,5 +1,7 @@
 # Opera GX Island Manager — Codebase Analysis
 
+> **Status:** Archived. Moved to `docs/old/` for history. Check the current code before reuse.
+
 > **Generated:** 2026-02-12  
 > **Codebase:** ~10,500 lines of TypeScript/TSX across 50+ source files  
 > **Test Suite:** ~2,970 lines across 17 test files
