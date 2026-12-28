@@ -1,4 +1,5 @@
 import { logger } from './logger';
+import { contextService } from '../services/contextService';
 
 interface NavigatorWithBrave extends Navigator {
   brave?: {
@@ -134,7 +135,7 @@ let cachedIsSidebar: boolean | null = null;
 export async function detectSidebarContext(): Promise<boolean> {
   if (cachedIsSidebar !== null) return cachedIsSidebar;
   try {
-    const tab = await chrome.tabs.getCurrent();
+    const tab = await contextService.getCurrentTab();
     cachedIsSidebar = tab === undefined;
     return cachedIsSidebar;
   } catch {

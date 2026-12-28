@@ -68,13 +68,20 @@ vi.mock('../../store/useStore', () => {
   };
 });
 
-vi.mock('../../utils/chromeApi', () => ({
-  ungroupTab: vi.fn(),
-  updateTabGroupCollapse: vi.fn(),
-  discardTabs: vi.fn(),
-  duplicateIsland: vi.fn(),
-  closeTabs: vi.fn(),
-}));
+vi.mock('../../services/tabService', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/tabService')>();
+  return {
+    ...actual,
+    tabService: {
+      ...actual.tabService,
+      ungroupTab: vi.fn(),
+      updateTabGroupCollapse: vi.fn(),
+      discardTabs: vi.fn(),
+      duplicateIsland: vi.fn(),
+      closeTabs: vi.fn(),
+    },
+  };
+});
 
 vi.mock('../TabCard', () => ({
   TabCard: ({ tab }: { tab: any }) => <div data-testid={`tabcard-${tab.id}`}>{tab.title}</div>,
@@ -94,11 +101,11 @@ vi.mock('../../utils/cn', () => ({
 
 describe('Island', () => {
   let Island: React.FC<any>;
-  let ungroupTab: typeof import('../../utils/chromeApi').ungroupTab;
-  let updateTabGroupCollapse: typeof import('../../utils/chromeApi').updateTabGroupCollapse;
-  let discardTabs: typeof import('../../utils/chromeApi').discardTabs;
-  let duplicateIsland: typeof import('../../utils/chromeApi').duplicateIsland;
-  let closeTabs: typeof import('../../utils/chromeApi').closeTabs;
+  let ungroupTab: typeof import('../../services/tabService').tabService.ungroupTab;
+  let updateTabGroupCollapse: typeof import('../../services/tabService').tabService.updateTabGroupCollapse;
+  let discardTabs: typeof import('../../services/tabService').tabService.discardTabs;
+  let duplicateIsland: typeof import('../../services/tabService').tabService.duplicateIsland;
+  let closeTabs: typeof import('../../services/tabService').tabService.closeTabs;
 
   const defaultIsland = {
     id: 'live-group-100',
@@ -132,12 +139,12 @@ describe('Island', () => {
     mockStore.vault = [];
     const module = await import('../Island');
     Island = module.Island;
-    const chromeApi = await import('../../utils/chromeApi');
-    ungroupTab = chromeApi.ungroupTab;
-    updateTabGroupCollapse = chromeApi.updateTabGroupCollapse;
-    discardTabs = chromeApi.discardTabs;
-    duplicateIsland = chromeApi.duplicateIsland;
-    closeTabs = chromeApi.closeTabs;
+    const { tabService } = await import('../../services/tabService');
+    ungroupTab = tabService.ungroupTab;
+    updateTabGroupCollapse = tabService.updateTabGroupCollapse;
+    discardTabs = tabService.discardTabs;
+    duplicateIsland = tabService.duplicateIsland;
+    closeTabs = tabService.closeTabs;
   });
 
   describe('Rendering', () => {

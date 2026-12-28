@@ -32,8 +32,9 @@ import { TransferDialog } from './TransferDialog';
 import { useStore, parseNumericId, findItemInList, isVaultId } from '../store/useStore';
 import { isSearchActive } from '../search';
 import { cn } from '../utils/cn';
-import { closeTab, closeTabs, createIsland } from '../utils/chromeApi';
 import { tabService } from '../services/tabService';
+
+const { closeTab, closeTabs, createIsland } = tabService;
 import { messageService } from '../services/messageService';
 import { Island as IslandType, Tab as TabType, UniversalId, LiveItem, VaultItem } from '../types/index';
 import { ErrorBoundary } from './ErrorBoundary';

@@ -11,7 +11,9 @@ import { getShownLiveTabs, filterTabsForBulkAction, revalidateCandidateTabs, toN
 import { isSearchActive } from '../search';
 import { cn, getIslandBorderColor, getBorderRadiusClass, getBottomBorderRadiusClass } from '../utils/cn';
 import { Island as IslandType, Tab, UniversalId } from '../types/index';
-import { ungroupTab, discardTabs, duplicateIsland, closeTabs } from '../utils/chromeApi';
+import { tabService } from '../services/tabService';
+
+const { ungroupTab, discardTabs, duplicateIsland, closeTabs } = tabService;
 import { useStore, parseNumericId } from '../store/useStore';
 import { VIRTUAL_ROW_ESTIMATE_SIZE, Z_INDEX_SCALE, GROUP_TAB_PADDING_X_DEFAULT, GROUP_TAB_PADDING_TOP_DEFAULT, GROUP_TAB_PADDING_BOTTOM_DEFAULT, GROUP_TAB_GAP_DEFAULT, GROUP_HEADER_GAP_DEFAULT, GROUP_BORDER_WIDTH_DEFAULT } from '../constants';
 import { getGroupHeaderPadding } from '../utils/spacingHelpers';

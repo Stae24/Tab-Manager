@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { consolidateAndGroupTabs } from '../chromeApi';
+import { tabService } from '../../services/tabService';
+
+const { consolidateAndGroupTabs } = tabService;
 
 const chromeMock = {
   windows: {
