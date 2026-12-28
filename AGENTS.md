@@ -22,8 +22,10 @@ Then run `npm run build` to ensure the code compiles.
 ## Git Commits
 
 - When you finish a task, commit your changes automatically.
-- Commit only the files you changed. Leave unrelated working-tree changes from other agents alone.
-- Stage explicit paths instead of using `git add -A` or `git commit -a`.
+- Before committing, list the files you changed and stage only those paths; never use `git add -A`, `git add .`, or `git commit -a`.
+- Never commit unrelated modified, untracked, generated, or temp files, including other agents' edits and build output.
+- If other files are already modified in the working tree, explicitly leave them unstaged and commit only the paths that belong to your task.
+- Verify staged paths with `git diff --cached --name-only` before committing.
 
 ## UI
 
