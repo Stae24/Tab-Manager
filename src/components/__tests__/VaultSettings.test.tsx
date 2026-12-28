@@ -173,4 +173,65 @@ describe('VaultRestorationSettings', () => {
       restorePinnedState: !defaultAppearanceSettings.restorePinnedState,
     });
   });
+
+  it('turns on keeping frozen state without a confirmation', async () => {
+    const setAppearanceSettings = vi.fn();
+    render(
+      <VaultRestorationSettings
+        appearanceSettings={{ ...defaultAppearanceSettings, restoreFrozenState: false }}
+        setAppearanceSettings={setAppearanceSettings}
+        expandedSections={new Set(['vault-restoration'])}
+        toggleSection={vi.fn()}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Keep Frozen State in Vault' }));
+    expect(setAppearanceSettings).toHaveBeenCalledWith({ restoreFrozenState: true });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('asks before turning off keeping frozen state and can be cancelled', async () => {
+    const setAppearanceSettings = vi.fn();
+    const clearVaultFrozenState = vi.fn().mockResolvedValue(undefined);
+    render(
+      <VaultRestorationSettings
+        appearanceSettings={{ ...defaultAppearanceSettings, restoreFrozenState: true }}
+        setAppearanceSettings={setAppearanceSettings}
+        clearVaultFrozenState={clearVaultFrozenState}
+        expandedSections={new Set(['vault-restoration'])}
+        toggleSection={vi.fn()}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Keep Frozen State in Vault' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(setAppearanceSettings).not.toHaveBeenCalled();
+    expect(clearVaultFrozenState).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(setAppearanceSettings).not.toHaveBeenCalled();
+    expect(clearVaultFrozenState).not.toHaveBeenCalled();
+  });
+
+  it('turns off keeping frozen state and removes saved states after confirmation', async () => {
+    const setAppearanceSettings = vi.fn();
+    const clearVaultFrozenState = vi.fn().mockResolvedValue(undefined);
+    render(
+      <VaultRestorationSettings
+        appearanceSettings={{ ...defaultAppearanceSettings, restoreFrozenState: true }}
+        setAppearanceSettings={setAppearanceSettings}
+        clearVaultFrozenState={clearVaultFrozenState}
+        expandedSections={new Set(['vault-restoration'])}
+        toggleSection={vi.fn()}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Keep Frozen State in Vault' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Turn Off and Remove' }));
+
+    expect(setAppearanceSettings).toHaveBeenCalledWith({ restoreFrozenState: false });
+    expect(clearVaultFrozenState).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
 });

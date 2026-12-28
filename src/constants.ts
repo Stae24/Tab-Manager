@@ -226,7 +226,7 @@ export const DROP_ANIMATION_DURATION_STEP = 50;
 
 export const DEFAULT_RESTORE_PINNED_STATE = true;
 export const DEFAULT_RESTORE_MUTED_STATE = true;
-export const DEFAULT_RESTORE_FROZEN_STATE = true;
+export const DEFAULT_RESTORE_FROZEN_STATE = false;
 
 export const GX_ACCENT_COLOR = '#7f22fe';
 export const GX_RED_COLOR = '#ff1b1b';

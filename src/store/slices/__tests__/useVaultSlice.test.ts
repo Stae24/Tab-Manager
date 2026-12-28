@@ -525,7 +525,10 @@ describe('useVaultSlice', () => {
         savedAt: Date.now(),
         originalId: 1,
       };
-      store = createTestStore({ vault: [vaultIsland] });
+      store = createTestStore({
+        vault: [vaultIsland],
+        appearanceSettings: { ...defaultAppearanceSettings, restoreFrozenState: true },
+      });
       vi.mocked(tabService.getCurrentWindowTabs).mockResolvedValue([]);
       vi.mocked(tabService.getCurrentWindowGroups).mockResolvedValue([]);
       vi.mocked(tabService.createTab).mockResolvedValue({ id: 1 } as chrome.tabs.Tab);
@@ -987,6 +990,87 @@ describe('useVaultSlice', () => {
       await store.getState().moveToVault('live-tab-1');
 
       expect(store.getState().effectiveSyncEnabled).toBe(false);
+    });
+  });
+
+  describe('frozen vault state', () => {
+    it('does not store frozen state when keep frozen state is off', async () => {
+      const tab = createMockTab({ discarded: true });
+      store = createTestStore({
+        appearanceSettings: { ...defaultAppearanceSettings, restoreFrozenState: false },
+      });
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota());
+      vi.mocked(vaultService.saveVault).mockResolvedValue({ success: true });
+
+      await store.getState().saveToVault(tab);
+
+      const saved = store.getState().vault[0] as VaultTab;
+      expect(saved.wasFrozen).toBeUndefined();
+    });
+
+    it('stores frozen state when keep frozen state is on', async () => {
+      const tab = createMockTab({ discarded: true });
+      store = createTestStore({
+        appearanceSettings: { ...defaultAppearanceSettings, restoreFrozenState: true },
+      });
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota());
+      vi.mocked(vaultService.saveVault).mockResolvedValue({ success: true });
+
+      await store.getState().saveToVault(tab);
+
+      const saved = store.getState().vault[0] as VaultTab;
+      expect(saved.wasFrozen).toBe(true);
+    });
+
+    it('does not import the frozen state into the vault when keep frozen state is off', async () => {
+      store = createTestStore({
+        appearanceSettings: { ...defaultAppearanceSettings, restoreFrozenState: false },
+      });
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota());
+      vi.mocked(vaultService.saveVault).mockResolvedValue({ success: true });
+
+      await store.getState().importToVault([
+        { title: 'Imported', url: 'https://imported.example.com', discarded: true },
+      ]);
+
+      const imported = store.getState().vault[0] as VaultTab;
+      expect(imported.wasFrozen).toBeUndefined();
+    });
+
+    it('ignores the vault frozen toggle when keep frozen state is off', async () => {
+      const tab = createMockVaultTab({ id: 'vault-tab-1' });
+      store = createTestStore({
+        vault: [tab],
+        appearanceSettings: { ...defaultAppearanceSettings, restoreFrozenState: false },
+      });
+
+      await store.getState().toggleVaultTabHint('vault-tab-1', 'wasFrozen');
+
+      expect((store.getState().vault[0] as VaultTab).wasFrozen).toBeUndefined();
+      expect(vaultService.saveVault).not.toHaveBeenCalled();
+    });
+
+    it('removes frozen state from loose tabs and group tabs and persists', async () => {
+      const looseTab = createMockVaultTab({ id: 'vault-tab-1', wasFrozen: true });
+      const group: VaultItem = {
+        id: 'vault-group-1',
+        title: 'Group',
+        color: 'blue',
+        collapsed: false,
+        tabs: [createMockVaultTab({ id: 'vault-tab-2', wasFrozen: true })],
+        savedAt: Date.now(),
+        originalId: 1,
+      };
+      store = createTestStore({ vault: [looseTab, group] });
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota());
+      vi.mocked(vaultService.saveVault).mockResolvedValue({ success: true });
+
+      await store.getState().clearVaultFrozenState();
+
+      const [savedLoose, savedGroup] = store.getState().vault;
+      expect('wasFrozen' in (savedLoose as VaultTab)).toBe(false);
+      expect('tabs' in savedGroup && 'wasFrozen' in savedGroup.tabs[0]).toBe(false);
+      expect(vaultService.saveVault).toHaveBeenCalled();
     });
   });
 

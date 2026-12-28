@@ -52,7 +52,7 @@ The types are in `src/types/index.ts` (`AppearanceSettings`). The defaults are i
 ### Vault (`VaultSettings.tsx`)
 
 - **Cloud Sync** — `vaultSyncEnabled`. Shows storage used from `quotaService`.
-- **Restoration** — `restorePinnedState`, `restoreMutedState`, `restoreFrozenState`.
+- **Restoration** — `restorePinnedState`, `restoreMutedState`, `restoreFrozenState` (shown as "Keep Frozen State in Vault", off by default). When on, frozen live tabs keep `wasFrozen` in the vault, vault tabs show the snowflake when "Show Frozen Status" is also on, and restore discards them. When off, saving and importing to the vault does not store `wasFrozen`, the vault FREEZE/UNFREEZE menu item is hidden, and turning the setting off asks for confirmation and removes `wasFrozen` from all vault tabs. `.tabmanager.json` exports and imports still use `discarded`.
 - **Context Menu** — `contextMenuSaveLink`, `contextMenuUnsaveLink`.
 
 ### Advanced (`AdvancedTab.tsx`)

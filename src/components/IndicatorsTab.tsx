@@ -52,7 +52,7 @@ export const SETTING_SECTIONS: SettingSection[] = [
         category: 'indicators',
         icon: Snowflake,
         controls: [
-            { id: 'show-frozen', label: 'Show Frozen Status', description: 'Show snowflake icon for discarded (sleeping) tabs', keywords: ['frozen', 'snowflake', 'discarded', 'sleeping', 'indicator'] },
+            { id: 'show-frozen', label: 'Show Frozen Status', description: 'Show snowflake icon for frozen live and vault tabs', keywords: ['frozen', 'snowflake', 'discarded', 'sleeping', 'indicator', 'vault'] },
         ],
     },
     {
@@ -210,7 +210,7 @@ export const IndicatorsTab: React.FC<IndicatorsTabProps> = ({
                     checked={appearanceSettings.showFrozenIndicators}
                     onChange={(checked) => setAppearanceSettings({ showFrozenIndicators: checked })}
                     label="Show Frozen Status"
-                    description="Show snowflake icon for discarded (sleeping) tabs"
+                    description="Show snowflake icon for frozen live and vault tabs"
                     highlighted={highlightedControl?.sectionId === 'frozen-indicators' && highlightedControl?.controlId === 'show-frozen'}
                 />
             </CollapsibleSection>

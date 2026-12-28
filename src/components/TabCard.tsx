@@ -637,19 +637,21 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
             >
               {(tab as { wasMuted?: boolean }).wasMuted ? <Volume2 size={10} /> : <VolumeX size={10} />} {(tab as { wasMuted?: boolean }).wasMuted ? 'UNMUTE' : 'MUTE'}
             </button>
-            <button
-              onClick={() => {
-                const numericId = parseNumericId(tab.id);
-                if (numericId !== null) {
-                  const { toggleVaultTabHint } = useStore.getState();
-                  void toggleVaultTabHint(tab.id, 'wasFrozen');
-                }
-                setShowMenu(false);
-              }}
-              className="flex items-center gap-2 px-2 py-1 text-[10px] hover:bg-gx-accent/20 rounded"
-            >
-              <Snowflake size={10} /> {(tab as { wasFrozen?: boolean }).wasFrozen ? 'UNFREEZE' : 'FREEZE'}
-            </button>
+            {appearanceSettings.restoreFrozenState && (
+              <button
+                onClick={() => {
+                  const numericId = parseNumericId(tab.id);
+                  if (numericId !== null) {
+                    const { toggleVaultTabHint } = useStore.getState();
+                    void toggleVaultTabHint(tab.id, 'wasFrozen');
+                  }
+                  setShowMenu(false);
+                }}
+                className="flex items-center gap-2 px-2 py-1 text-[10px] hover:bg-gx-accent/20 rounded"
+              >
+                <Snowflake size={10} /> {(tab as { wasFrozen?: boolean }).wasFrozen ? 'UNFREEZE' : 'FREEZE'}
+              </button>
+            )}
           </>
         )}
         {isVault && (

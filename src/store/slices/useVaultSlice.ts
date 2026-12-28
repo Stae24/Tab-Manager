@@ -120,7 +120,7 @@ function createVaultImportId(kind: 'group' | 'tab'): string {
   return `vault-transfer-${kind}-${random}`;
 }
 
-function toImportedVaultTab(tab: TransferTab, savedAt: number): VaultTab {
+function toImportedVaultTab(tab: TransferTab, savedAt: number, includeFrozen: boolean): VaultTab {
   const vaultTab: VaultTab = {
     id: createVaultImportId('tab'),
     title: tab.title,
@@ -132,7 +132,7 @@ function toImportedVaultTab(tab: TransferTab, savedAt: number): VaultTab {
 
   if (tab.pinned) vaultTab.wasPinned = true;
   if (tab.muted) vaultTab.wasMuted = true;
-  if (tab.discarded) vaultTab.wasFrozen = true;
+  if (includeFrozen && tab.discarded) vaultTab.wasFrozen = true;
 
   return vaultTab;
 }
@@ -167,6 +167,7 @@ export interface VaultSlice {
   dismissCompressionWarning: () => void;
   dismissSyncDisabledWarning: () => void;
   toggleVaultTabHint: (id: UniversalId, hint: 'wasPinned' | 'wasMuted' | 'wasFrozen') => Promise<void>;
+  clearVaultFrozenState: () => Promise<void>;
 
   persistVault: (vault: VaultItem[], syncEnabled: boolean, previousVault?: VaultItem[], lockHeld?: boolean) => Promise<VaultStorageResult>;
 }
@@ -355,7 +356,7 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
     logger.info('VaultSlice', 'moveToVault: Updated islands state');
 
     const timestamp = Date.now();
-    const vaultItem = liveItemToVaultItem(item, timestamp);
+    const vaultItem = liveItemToVaultItem(item, timestamp, appearanceSettings.restoreFrozenState);
 
     const newVault = [...vault, vaultItem];
     set({ vault: newVault });
@@ -413,7 +414,7 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
     }
 
     const timestamp = Date.now();
-    const vaultItem = liveItemToVaultItem(item, timestamp);
+    const vaultItem = liveItemToVaultItem(item, timestamp, appearanceSettings.restoreFrozenState);
 
     const newVault = [...vault, vaultItem];
     set({ vault: newVault });
@@ -469,7 +470,7 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
             existingUrls.add(key);
           }
 
-          importedTabs.push(toImportedVaultTab(tab, savedAt));
+          importedTabs.push(toImportedVaultTab(tab, savedAt, appearanceSettings.restoreFrozenState));
         }
 
         if (item.tabs.length > 0 && importedTabs.length === 0) {
@@ -502,7 +503,7 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
         existingUrls.add(key);
       }
 
-      importedItems.push(toImportedVaultTab(item, savedAt));
+      importedItems.push(toImportedVaultTab(item, savedAt, appearanceSettings.restoreFrozenState));
       addedTabs += 1;
     }
 
@@ -882,6 +883,7 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
 
   toggleVaultTabHint: async (id, hint) => {
     const { vault, appearanceSettings, persistVault } = get();
+    if (hint === 'wasFrozen' && !appearanceSettings.restoreFrozenState) return;
     const idStr = String(id);
 
     const newVault = vault.map((item: VaultItem) => {
@@ -904,5 +906,33 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
 
     set({ vault: newVault });
     await persistVault(newVault, appearanceSettings.vaultSyncEnabled);
+  },
+
+  clearVaultFrozenState: async () => {
+    const { vault, appearanceSettings, persistVault } = get();
+    let changed = false;
+
+    const stripFrozen = (tab: VaultTab): VaultTab => {
+      if (tab.wasFrozen === undefined) return tab;
+      changed = true;
+      const cleaned = { ...tab };
+      delete cleaned.wasFrozen;
+      return cleaned;
+    };
+
+    const newVault = vault.map((item: VaultItem) => {
+      if ('tabs' in item && Array.isArray(item.tabs)) {
+        const island = item as VaultIsland;
+        const tabs = island.tabs.map(stripFrozen);
+        return tabs.some((tab, index) => tab !== island.tabs[index])
+          ? { ...island, tabs }
+          : item;
+      }
+      return stripFrozen(item as VaultTab);
+    });
+
+    if (!changed) return;
+    set({ vault: newVault });
+    await persistVault(newVault, appearanceSettings.vaultSyncEnabled, vault);
   },
 });

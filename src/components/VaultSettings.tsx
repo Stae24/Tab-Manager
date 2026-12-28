@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Cloud, HardDrive, Link, Volume2, Snowflake, Menu } from 'lucide-react';
 import { CollapsibleSection } from './ui/CollapsibleSection';
 import { Toggle } from './ui/Toggle';
@@ -27,7 +28,7 @@ export const SETTING_SECTIONS: SettingSection[] = [
         controls: [
             { id: 'restore-pinned', label: 'Restore Pinned State', description: 'Reopen pinned tabs as pinned', keywords: ['restore', 'pinned', 'pin'] },
             { id: 'restore-muted', label: 'Restore Muted State', description: 'Reopen muted tabs as muted', keywords: ['restore', 'muted', 'mute'] },
-            { id: 'restore-frozen', label: 'Restore Frozen State', description: 'Reopen frozen tabs as frozen', keywords: ['restore', 'frozen', 'freeze', 'discard'] },
+            { id: 'restore-frozen', label: 'Keep Frozen State in Vault', description: 'Save and restore frozen state for vault tabs', keywords: ['restore', 'keep', 'frozen', 'freeze', 'discard', 'vault'] },
         ],
     },
     {
@@ -201,9 +202,74 @@ export const VaultContextMenuSettings: React.FC<VaultContextMenuSettingsProps> =
     );
 };
 
+interface ConfirmDisableFrozenDialogProps {
+    open: boolean;
+    onConfirm: () => void;
+    onCancel: () => void;
+}
+
+const ConfirmDisableFrozenDialog: React.FC<ConfirmDisableFrozenDialogProps> = ({ open, onConfirm, onCancel }) => {
+    useEffect(() => {
+        if (!open) return;
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') onCancel();
+        };
+        document.addEventListener('keydown', handleKeyDown);
+        return () => document.removeEventListener('keydown', handleKeyDown);
+    }, [open, onCancel]);
+
+    if (!open) return null;
+
+    return createPortal(
+        <div
+            className="fixed inset-0 z-[10001] flex items-center justify-center bg-black/60"
+            onMouseDown={(event) => {
+                if (event.target === event.currentTarget) onCancel();
+            }}
+        >
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="confirm-disable-frozen-title"
+                className="w-80 rounded-lg border border-gx-accent/20 bg-gx-gray p-4 shadow-2xl"
+            >
+                <div className="flex items-start gap-3">
+                    <Snowflake className="mt-0.5 h-5 w-5 shrink-0 text-blue-400" />
+                    <div>
+                        <p id="confirm-disable-frozen-title" className="text-sm font-bold text-gx-text">
+                            Turn off Keep Frozen State in Vault?
+                        </p>
+                        <p className="mt-1 text-[11px] text-gx-muted">
+                            This removes frozen state from all saved vault tabs. You cannot undo it.
+                        </p>
+                    </div>
+                </div>
+                <div className="mt-4 flex justify-end gap-2">
+                    <button
+                        type="button"
+                        onClick={onCancel}
+                        className="rounded border border-gx-border px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-gx-muted transition-colors hover:bg-gx-hover hover:text-gx-text"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        onClick={onConfirm}
+                        className="rounded bg-gx-red/20 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-gx-red transition-colors hover:bg-gx-red/30"
+                    >
+                        Turn Off and Remove
+                    </button>
+                </div>
+            </div>
+        </div>,
+        document.body
+    );
+};
+
 interface VaultRestorationSettingsProps {
     appearanceSettings: AppearanceSettings;
     setAppearanceSettings: (settings: Partial<AppearanceSettings>) => void;
+    clearVaultFrozenState?: () => Promise<void>;
     expandedSections: Set<string>;
     toggleSection: (id: string) => void;
     highlightedControl?: { sectionId: string; controlId: string } | null;
@@ -212,13 +278,25 @@ interface VaultRestorationSettingsProps {
 export const VaultRestorationSettings: React.FC<VaultRestorationSettingsProps> = ({
     appearanceSettings,
     setAppearanceSettings,
+    clearVaultFrozenState,
     expandedSections,
     toggleSection,
     highlightedControl
 }) => {
+    const [showDisableConfirm, setShowDisableConfirm] = useState(false);
     const pinnedHighlighted = highlightedControl?.sectionId === 'vault-restoration' && highlightedControl?.controlId === 'restore-pinned';
     const mutedHighlighted = highlightedControl?.sectionId === 'vault-restoration' && highlightedControl?.controlId === 'restore-muted';
     const frozenHighlighted = highlightedControl?.sectionId === 'vault-restoration' && highlightedControl?.controlId === 'restore-frozen';
+
+    const handleConfirmDisableFrozen = () => {
+        setShowDisableConfirm(false);
+        setAppearanceSettings({ restoreFrozenState: false });
+        if (clearVaultFrozenState) {
+            void clearVaultFrozenState().catch((error: unknown) => {
+                logger.error('[VaultSettings] Failed to remove frozen state from vault:', error);
+            });
+        }
+    };
 
     return (
         <CollapsibleSection
@@ -248,12 +326,23 @@ export const VaultRestorationSettings: React.FC<VaultRestorationSettingsProps> =
                 <div id="restore-frozen" className={cn(frozenHighlighted && "animate-pulse rounded-lg ring-2 ring-gx-accent -m-1 p-1")}>
                     <Toggle
                         checked={appearanceSettings.restoreFrozenState}
-                        onChange={(checked) => setAppearanceSettings({ restoreFrozenState: checked })}
-                        label="Restore Frozen State"
-                        description="Reopen frozen tabs as frozen"
+                        onChange={(checked) => {
+                            if (!checked && appearanceSettings.restoreFrozenState) {
+                                setShowDisableConfirm(true);
+                                return;
+                            }
+                            setAppearanceSettings({ restoreFrozenState: checked });
+                        }}
+                        label="Keep Frozen State in Vault"
+                        description="Save and restore frozen state for vault tabs"
                     />
                 </div>
             </div>
+            <ConfirmDisableFrozenDialog
+                open={showDisableConfirm}
+                onConfirm={handleConfirmDisableFrozen}
+                onCancel={() => setShowDisableConfirm(false)}
+            />
         </CollapsibleSection>
     );
 };

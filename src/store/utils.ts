@@ -206,7 +206,7 @@ export const isVaultItems = (items: unknown): items is VaultItem[] => {
   return Array.isArray(items) && items.every(isVaultItem);
 };
 
-export const tabToVaultTab = (tab: Tab, timestamp: number): VaultTab => {
+export const tabToVaultTab = (tab: Tab, timestamp: number, includeFrozen = false): VaultTab => {
   const vaultTab: VaultTab = {
     id: `vault-${tab.id}-${timestamp}`,
     title: tab.title,
@@ -217,27 +217,27 @@ export const tabToVaultTab = (tab: Tab, timestamp: number): VaultTab => {
   };
   if (tab.pinned) vaultTab.wasPinned = true;
   if (tab.muted) vaultTab.wasMuted = true;
-  if (tab.discarded) vaultTab.wasFrozen = true;
+  if (includeFrozen && tab.discarded) vaultTab.wasFrozen = true;
   return vaultTab;
 };
 
-export const islandToVaultIsland = (island: Island, timestamp: number): VaultIsland => {
+export const islandToVaultIsland = (island: Island, timestamp: number, includeFrozen = false): VaultIsland => {
   return {
     id: `vault-${island.id}-${timestamp}`,
     title: island.title,
     color: island.color,
     collapsed: island.collapsed,
-    tabs: island.tabs.map(tab => tabToVaultTab(tab, timestamp)),
+    tabs: island.tabs.map(tab => tabToVaultTab(tab, timestamp, includeFrozen)),
     savedAt: timestamp,
     originalId: parseNumericId(island.id) ?? island.id,
   };
 };
 
-export const liveItemToVaultItem = (item: LiveItem, timestamp: number): VaultItem => {
+export const liveItemToVaultItem = (item: LiveItem, timestamp: number, includeFrozen = false): VaultItem => {
   if (isIsland(item)) {
-    return islandToVaultIsland(item, timestamp);
+    return islandToVaultIsland(item, timestamp, includeFrozen);
   }
-  return tabToVaultTab(item, timestamp);
+  return tabToVaultTab(item, timestamp, includeFrozen);
 };
 
 export const isAppearanceSettings = (settings: unknown): settings is AppearanceSettings => {

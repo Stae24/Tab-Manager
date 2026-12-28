@@ -31,6 +31,7 @@ const mockStore = {
     buttonSize: 'medium',
     showFavicons: true,
     showFrozenIndicators: true,
+    restoreFrozenState: true,
     showAudioIndicators: 'both' as const,
     vaultIndicatorStyle: 'off' as VaultIndicatorStyle,
     vaultIndicatorColor: '#00d4ff',
@@ -122,6 +123,8 @@ describe('TabCard', () => {
     mockStore.appearanceSettings.vaultIndicatorStyle = 'off';
     mockStore.appearanceSettings.vaultIndicatorColor = '#00d4ff';
     mockStore.appearanceSettings.vaultIndicatorBorderWidth = 2;
+    mockStore.appearanceSettings.showFrozenIndicators = true;
+    mockStore.appearanceSettings.restoreFrozenState = true;
     mockStore.appearanceSettings.tabPaddingTop = undefined;
     mockStore.appearanceSettings.tabPaddingBottom = undefined;
     mockStore.appearanceSettings.tabPaddingLeft = undefined;

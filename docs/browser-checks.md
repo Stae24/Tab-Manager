@@ -39,6 +39,11 @@ These checks need a real browser with the built extension loaded. Unit tests can
 - [ ] Save a vault that is too large for sync. It falls back to local storage and shows the dialog.
 - [ ] Toggle vault sync off and on in Settings. The change persists after a reload.
 - [ ] Open Settings and use Import and Export for the transfer file.
+- [ ] Turn on Keep Frozen State in Vault. Freeze a tab, save it to the vault, and restore it. The tab is frozen and keeps its URL, not `about:blank`.
+- [ ] With Keep Frozen State in Vault and Show Frozen Status on, a frozen vault tab shows the snowflake. Turn either setting off and the vault snowflake disappears.
+- [ ] Turn off Keep Frozen State in Vault while vault tabs have frozen state. The confirmation shows. Cancel keeps the setting. Confirm removes the frozen marks.
+- [ ] With Keep Frozen State in Vault off, the vault context menu does not show FREEZE/UNFREEZE. A newly saved frozen tab has no vault snowflake.
+- [ ] Export frozen tabs to a `.tabmanager.json` file and import them into a window. The frozen tabs keep their URLs.
 - [ ] Trigger repeated sync failures. Retries happen once per delay and use the latest settings.
 
 ## Settings and UI

@@ -77,6 +77,7 @@ export const AppearanceSettingsPanel: React.FC<AppearanceSettingsPanelProps> = (
   const setAppearanceSettings = useStore((state) => state.setAppearanceSettings);
   const vaultQuota = useStore((state) => state.vaultQuota);
   const setVaultSyncEnabled = useStore((state) => state.setVaultSyncEnabled);
+  const clearVaultFrozenState = useStore((state) => state.clearVaultFrozenState);
   const settingsPanelWidth = useStore((state) => state.settingsPanelWidth);
   const setSettingsPanelWidth = useStore((state) => state.setSettingsPanelWidth);
 
@@ -533,6 +534,7 @@ export const AppearanceSettingsPanel: React.FC<AppearanceSettingsPanelProps> = (
                   <VaultRestorationSettings
                     appearanceSettings={appearanceSettings}
                     setAppearanceSettings={setAppearanceSettings}
+                    clearVaultFrozenState={clearVaultFrozenState}
                     expandedSections={expandedSections}
                     toggleSection={toggleSection}
                     highlightedControl={highlightedControl}
