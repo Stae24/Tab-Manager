@@ -11,6 +11,7 @@ vi.mock('../../services/tabService', () => ({
     getLiveTabsAndGroups: vi.fn().mockResolvedValue([]),
     groupTab: vi.fn(),
     ungroupTab: vi.fn(),
+    getTab: vi.fn(),
   }
 }));
 
@@ -199,6 +200,97 @@ describe('Command Pattern Tests', () => {
 
         await store.redo();
         expect(tabService.moveTab).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('History robustness', () => {
+    const makeMove = (tabId = 1) => new MoveTabCommand({ tabId, fromIndex: 0, toIndex: 2, fromGroupId: -1, toGroupId: -1, fromWindowId: 1, toWindowId: 1 });
+
+    beforeEach(() => {
+      useStore.setState({ isCommandRunning: false, historyToast: null });
+    });
+
+    it('rejects a new command while another action is running', async () => {
+      useStore.setState({ isCommandRunning: true });
+      const result = await useStore.getState().executeCommand(makeMove());
+      expect(result.ok).toBe(false);
+      expect(result.error).toContain('Another action');
+      expect(tabService.moveTab).not.toHaveBeenCalled();
+      expect(useStore.getState().undoStack).toHaveLength(0);
+    });
+
+    it('keeps the step on the undo stack when undoing fails', async () => {
+      await useStore.getState().executeCommand(makeMove());
+      vi.mocked(tabService.moveTab).mockRejectedValueOnce(new Error('boom'));
+
+      await useStore.getState().undo();
+      expect(useStore.getState().undoStack).toHaveLength(1);
+      expect(useStore.getState().redoStack).toHaveLength(0);
+      expect(useStore.getState().historyToast?.kind).toBe('error');
+      expect(useStore.getState().historyToast?.message).toContain('boom');
+    });
+
+    it('does not add a step when execution fails', async () => {
+      vi.mocked(tabService.moveTab).mockRejectedValueOnce(new Error('cannot move'));
+      const result = await useStore.getState().executeCommand(makeMove());
+      expect(result.ok).toBe(false);
+      expect(useStore.getState().undoStack).toHaveLength(0);
+      expect(useStore.getState().historyToast?.kind).toBe('error');
+    });
+
+    it('drops a stale step when its target no longer matches', async () => {
+      (tabService.getTab as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ id: 1, url: 'https://changed.test', title: 'Changed' });
+      const record = {
+        type: 'move-tab' as const,
+        payload: {
+          tabId: 1,
+          fromIndex: 0,
+          toIndex: 2,
+          fromGroupId: -1,
+          toGroupId: -1,
+          fromWindowId: 1,
+          toWindowId: 1,
+          fingerprint: { url: 'https://original.test' },
+        },
+      };
+      const result = await useStore.getState().executeCommand(record);
+      expect(result.ok).toBe(true);
+      expect(result.skipped).toBe(true);
+      expect(useStore.getState().undoStack).toHaveLength(0);
+      expect(useStore.getState().historyToast?.kind).toBe('warning');
+    });
+
+    it('jumps in the undo stack to a chosen step and stops on the outcome', async () => {
+      await useStore.getState().executeCommand(makeMove(1));
+      await useStore.getState().executeCommand(makeMove(2));
+      expect(useStore.getState().undoStack).toHaveLength(2);
+
+      await useStore.getState().jumpToHistory({ area: 'undo', index: 0 });
+      expect(useStore.getState().undoStack).toHaveLength(1);
+      expect(useStore.getState().redoStack).toHaveLength(1);
+
+      await useStore.getState().jumpToHistory({ area: 'redo', index: 0 });
+      expect(useStore.getState().undoStack).toHaveLength(2);
+      expect(useStore.getState().redoStack).toHaveLength(0);
+    });
+
+    it('stops jumping when a step fails and keeps the remaining steps', async () => {
+      await useStore.getState().executeCommand(makeMove(1));
+      await useStore.getState().executeCommand(makeMove(2));
+      vi.mocked(tabService.moveTab).mockRejectedValueOnce(new Error('blocked'));
+
+      await useStore.getState().jumpToHistory({ area: 'undo', index: 0 });
+      expect(useStore.getState().undoStack).toHaveLength(2);
+      expect(useStore.getState().redoStack).toHaveLength(0);
+    });
+
+    it('clears both stacks and shows a message', async () => {
+      await useStore.getState().executeCommand(makeMove());
+      await useStore.getState().undo();
+      await useStore.getState().clearHistory();
+      expect(useStore.getState().undoStack).toHaveLength(0);
+      expect(useStore.getState().redoStack).toHaveLength(0);
+      expect(useStore.getState().historyToast?.message).toContain('cleared');
     });
   });
 });

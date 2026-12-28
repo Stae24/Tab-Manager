@@ -94,7 +94,7 @@ export const ConfirmCloseDialog: React.FC<ConfirmCloseDialogProps> = ({ open, co
               Close {count} other {count === 1 ? 'tab' : 'tabs'}?
             </p>
             <p className="text-[11px] text-gx-muted mt-1">
-              This action cannot be undone.
+              You can undo this action with Undo.
             </p>
           </div>
         </div>

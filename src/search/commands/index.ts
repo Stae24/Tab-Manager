@@ -5,6 +5,35 @@ import { useStore } from '../../store/useStore';
 import { findItemInList } from '../../store/utils';
 import { tabService } from '../../services/tabService';
 import { logger } from '../../utils/logger';
+import { isIsland } from '../../store/utils';
+import { groupDescriptorFromIsland } from '../../store/commands/liveSnapshots';
+import type { CommandRecord, GroupDescriptor, UngroupEntry } from '../../store/commands/types';
+import { buildRestoreEntries } from '../../store/commands/liveActions';
+
+function recordHistorySafe(record: CommandRecord, label: string, notable: boolean): void {
+  try {
+    const store = useStore.getState();
+    if (typeof store.recordHistory === 'function') {
+      store.recordHistory(record, label, { notable });
+    }
+  } catch (error) {
+    logger.warn('[SearchCommands] Failed to record history:', error);
+  }
+}
+
+async function resolveGroupDescriptor(groupId: number | undefined): Promise<GroupDescriptor> {
+  if (typeof groupId === 'number' && typeof tabService.getTabGroup === 'function') {
+    try {
+      const meta = await tabService.getTabGroup(groupId);
+      if (meta) {
+        return { title: meta.title || '', color: meta.color || 'grey', collapsed: meta.collapsed === true };
+      }
+    } catch {
+      // Use defaults.
+    }
+  }
+  return { title: '', color: 'grey', collapsed: false };
+}
 
 const deleteCommand: CommandFunction = async (
   tabs: Tab[],
@@ -24,6 +53,21 @@ const deleteCommand: CommandFunction = async (
 
   try {
     await tabService.closeTabs(tabIds);
+    try {
+      const store = useStore.getState();
+      if (Array.isArray(store.islands)) {
+        const entries = await buildRestoreEntries(store.islands, tabIds, { currentTabId: null });
+        if (entries.length > 0) {
+          recordHistorySafe(
+            { type: 'close-tabs', payload: { tabs: entries } },
+            entries.length === 1 ? 'Close tab' : `Close ${entries.length} tabs`,
+            true
+          );
+        }
+      }
+    } catch (error) {
+      logger.warn('[SearchCommands] Failed to snapshot closed tabs:', error);
+    }
     return { success: true, affectedCount: tabIds.length };
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
@@ -98,6 +142,17 @@ const freezeCommand: CommandFunction = async (
 
   logger.debug('[freezeCommand] Results:', { total: tabIds.length, successful: affectedCount, failed: failed.length, errors });
 
+  if (affectedCount > 0) {
+    const frozenIds = results
+      .map((result, index) => (result.status === 'fulfilled' && result.value != null ? tabIds[index] : null))
+      .filter((id): id is number => id !== null);
+    recordHistorySafe(
+      { type: 'freeze-tabs', payload: { tabIds: frozenIds } },
+      frozenIds.length === 1 ? 'Freeze tab' : `Freeze ${frozenIds.length} tabs`,
+      false
+    );
+  }
+
   return {
     success: affectedCount > 0,
     affectedCount,
@@ -130,6 +185,15 @@ const groupCommand: CommandFunction = async (
     if (!result) {
       return { success: false, affectedCount: 0, error: 'Failed to group tabs' };
     }
+    const group = await resolveGroupDescriptor(result.groupId);
+    recordHistorySafe(
+      {
+        type: 'group-tabs',
+        payload: { tabIds, group, groupId: result.groupId ?? null },
+      },
+      'Group tabs',
+      true
+    );
     return { success: true, affectedCount: result.groupedCount };
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
@@ -154,7 +218,27 @@ const ungroupCommand: CommandFunction = async (
   }
 
   try {
+    const store = useStore.getState();
+    const entries: UngroupEntry[] = [];
+    if (Array.isArray(store.islands)) {
+      for (const item of store.islands) {
+        if (!isIsland(item)) continue;
+        for (const tab of item.tabs) {
+          const numericId = parseNumericId(tab.id);
+          if (numericId !== null && tabIds.includes(numericId)) {
+            entries.push({ tabId: numericId, groupKey: String(item.id), group: groupDescriptorFromIsland(item) });
+          }
+        }
+      }
+    }
     await tabService.ungroupTab(tabIds);
+    if (entries.length > 0) {
+      recordHistorySafe(
+        { type: 'ungroup-tabs', payload: { tabs: entries } },
+        entries.length === 1 ? 'Ungroup tab' : `Ungroup ${entries.length} tabs`,
+        false
+      );
+    }
     return { success: true, affectedCount: tabIds.length };
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);

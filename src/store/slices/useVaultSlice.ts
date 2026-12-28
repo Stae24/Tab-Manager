@@ -11,6 +11,9 @@ import { normalizeVaultUrl } from '../../utils/vaultConnection';
 import { normalizeConnectionUrl } from '../../utils/urlNormalization';
 import { VAULT_QUOTA_SAFETY_MARGIN_BYTES } from '../../constants';
 import { isTransferGroup, type TransferItem, type TransferTab } from '../../utils/transferFormat';
+import type { CommandRecord, TabRestoreEntry } from '../commands/types';
+import { createVaultDiff } from '../commands/vaultDiff';
+import { createVaultTabRestoreEntry, snapshotsForLiveItem } from '../commands/liveSnapshots';
 
 import type { StoreState } from '../types';
 
@@ -254,7 +257,66 @@ export interface VaultSlice {
   persistVault: (vault: VaultItem[], syncEnabled: boolean, previousVault?: VaultItem[], lockHeld?: boolean) => Promise<VaultStorageResult>;
 }
 
-export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (set, get) => ({
+interface VaultHistoryMeta {
+  label: string;
+  notable?: boolean;
+}
+
+const VAULT_HISTORY_LABELS: Partial<Record<keyof VaultSlice, VaultHistoryMeta>> = {
+  saveToVault: { label: 'Save to vault' },
+  importToVault: { label: 'Import to vault', notable: true },
+  replaceVault: { label: 'Replace vault', notable: true },
+  removeFromVault: { label: 'Remove from vault', notable: true },
+  unsaveVaultTabsByUrl: { label: 'Unsave tabs from vault', notable: true },
+  createVaultGroup: { label: 'Create vault group' },
+  reorderVault: { label: 'Reorder vault' },
+  toggleVaultGroupCollapse: { label: 'Collapse vault group' },
+  sortVaultGroupsToTop: { label: 'Sort vault groups' },
+  deleteVaultDuplicates: { label: 'Delete duplicate vault tabs', notable: true },
+  deleteEmptyVaultGroups: { label: 'Delete empty vault groups', notable: true },
+  toggleVaultTabHint: { label: 'Toggle vault tab state' },
+  clearVaultFrozenState: { label: 'Clear frozen state', notable: true },
+};
+
+let vaultHistoryDepth = 0;
+
+function wrapVaultSliceWithHistory(slice: VaultSlice, get: () => StoreState): VaultSlice {
+  const wrapped: Record<string, unknown> = { ...slice };
+  (Object.keys(VAULT_HISTORY_LABELS) as (keyof VaultSlice)[]).forEach((key) => {
+    const meta = VAULT_HISTORY_LABELS[key];
+    const original = slice[key] as unknown;
+    if (!meta || typeof original !== 'function') return;
+    const originalFn = original as unknown as (...args: unknown[]) => Promise<unknown>;
+    wrapped[String(key)] = async (...args: unknown[]) => {
+      if (vaultHistoryDepth > 0) {
+        return originalFn.apply(slice, args);
+      }
+      const before = get().vault;
+      vaultHistoryDepth += 1;
+      try {
+        const result = await originalFn.apply(slice, args);
+        const after = get().vault;
+        if (after !== before) {
+          const diff = createVaultDiff(before, after);
+          if (diff) {
+            get().recordHistory(
+              { type: 'vault-diff', payload: diff },
+              meta.label,
+              { notable: meta.notable === true }
+            );
+          }
+        }
+        return result;
+      } finally {
+        vaultHistoryDepth -= 1;
+      }
+    };
+  });
+  return wrapped as unknown as VaultSlice;
+}
+
+export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (set, get) => {
+  const slice: VaultSlice = {
   vault: [],
   vaultQuota: null,
   quotaExceededPending: null,
@@ -393,6 +455,7 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
 
   moveToVault: async (id) => {
     const { islands, vault, appearanceSettings, persistVault } = get();
+    const beforeVault = vault;
 
     const originalIslands = islands;
 
@@ -461,17 +524,39 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
 
     if (result.success) {
       logger.info('VaultSlice', 'moveToVault: Persistence successful, closing tabs');
-      if (isIsland(item)) {
-        const tabIds = (item.tabs || []).map((t: Tab) => parseNumericId(t.id)).filter((id): id is number => id !== null);
-        if (tabIds.length > 0) {
-          await tabService.closeTabs(tabIds);
+      let closed = false;
+      try {
+        if (isIsland(item)) {
+          const tabIds = (item.tabs || []).map((t: Tab) => parseNumericId(t.id)).filter((id): id is number => id !== null);
+          if (tabIds.length > 0) {
+            await tabService.closeTabs(tabIds);
+            closed = true;
+          }
+        } else {
+          const numericId = parseNumericId(item.id);
+          if (numericId !== null) {
+            await tabService.closeTab(numericId);
+            closed = true;
+          }
         }
-      } else {
-        const numericId = parseNumericId(item.id);
-        if (numericId !== null) {
-          await tabService.closeTab(numericId);
-        }
+      } catch (error) {
+        logger.error('VaultSlice', 'moveToVault: Failed to close moved tabs after saving:', error);
       }
+
+      const steps: CommandRecord[] = [];
+      const vaultDiff = createVaultDiff(beforeVault, newVault);
+      if (vaultDiff) {
+        steps.push({ type: 'vault-diff', payload: vaultDiff });
+      }
+      const closedEntries = closed ? snapshotsForLiveItem(item, null) : [];
+      if (closedEntries.length > 0) {
+        steps.push({ type: 'close-tabs', payload: { tabs: closedEntries } });
+      }
+      if (steps.length > 0) {
+        const command: CommandRecord = steps.length === 1 ? steps[0] : { type: 'batch', payload: { steps } };
+        get().recordHistory(command, isIsland(item) ? 'Move group to vault' : 'Move tab to vault', { notable: true });
+      }
+
       logger.info('VaultSlice', 'moveToVault: Complete');
     } else {
       logger.error('VaultSlice', `moveToVault: Persistence FAILED with error ${result.error}. Vault was rolled back.`);
@@ -753,6 +838,11 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
       const nt = await tabService.createTab({ url: foundTab.url, active: false, index: insertionIndex });
       if (nt.id) {
         await applyRestorationHints(nt.id, foundTab, appearanceSettings);
+        get().recordHistory(
+          { type: 'add-tabs', payload: { tabs: [createVaultTabRestoreEntry(foundTab, null, nt.id)] } },
+          'Restore tab from vault',
+          { notable: true }
+        );
       }
       await get().syncLiveTabs();
       return;
@@ -766,10 +856,18 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
       const vaultIsland = item as VaultIsland;
       const newIds: number[] = [];
       const frozenTabIds: number[] = [];
+      const groupDescriptor = {
+        key: String(vaultIsland.id),
+        title: vaultIsland.title || '',
+        color: vaultIsland.color || 'grey',
+        collapsed: vaultIsland.collapsed === true
+      };
+      const restoreEntries: TabRestoreEntry[] = [];
       for (const t of vaultIsland.tabs) {
         const nt = await tabService.createTab({ url: t.url, active: false, index: insertionIndex + newIds.length });
         if (nt.id) {
           newIds.push(nt.id);
+          restoreEntries.push(createVaultTabRestoreEntry(t, groupDescriptor, nt.id));
           if (appearanceSettings.restoreFrozenState && t.wasFrozen) {
             frozenTabIds.push(nt.id);
           }
@@ -782,11 +880,23 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
       if (frozenTabIds.length > 0) {
         await Promise.all(frozenTabIds.map((tabId) => tabService.discardTabWhenReady(tabId)));
       }
+      if (restoreEntries.length > 0) {
+        get().recordHistory(
+          { type: 'add-tabs', payload: { tabs: restoreEntries } },
+          'Restore group from vault',
+          { notable: true }
+        );
+      }
     } else {
       const vaultTab = item as VaultTab;
       const nt = await tabService.createTab({ url: vaultTab.url, active: false, index: insertionIndex });
       if (nt.id) {
         await applyRestorationHints(nt.id, vaultTab, appearanceSettings);
+        get().recordHistory(
+          { type: 'add-tabs', payload: { tabs: [createVaultTabRestoreEntry(vaultTab, null, nt.id)] } },
+          'Restore tab from vault',
+          { notable: true }
+        );
       }
     }
 
@@ -1091,4 +1201,7 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
     set({ vault: newVault });
     await persistVault(newVault, appearanceSettings.vaultSyncEnabled, vault);
   },
-});
+  };
+
+  return wrapVaultSliceWithHistory(slice, get);
+};

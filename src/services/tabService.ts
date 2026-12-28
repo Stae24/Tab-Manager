@@ -413,6 +413,14 @@ export const tabService = {
     return chrome.tabs.remove(tabIds as number & number[]);
   },
 
+  reloadTab: async (tabId: number) => {
+    return chrome.tabs.reload(tabId);
+  },
+
+  getTabGroup: async (groupId: number) => {
+    return chrome.tabGroups.get(groupId);
+  },
+
   copyTabUrl: async (tabId: number) => {
     const tab = await chrome.tabs.get(tabId);
     if (tab.url) {

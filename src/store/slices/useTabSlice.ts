@@ -7,6 +7,19 @@ import { parseNumericId, isIsland } from '../utils';
 import { initBrowserCapabilities } from '../../utils/browser';
 import { normalizeConnectionUrl } from '../../utils/urlNormalization';
 import { prepareOptimisticMove } from '../operations/moveItem';
+import { createVaultDiff } from '../commands/vaultDiff';
+import {
+  buildRestoreEntries,
+  closeLiveIsland as closeLiveIslandAction,
+  closeLiveTabIds,
+  duplicateLiveIsland as duplicateLiveIslandAction,
+  duplicateLiveTab,
+  freezeLiveTabs as freezeLiveTabsAction,
+  getLiveOrderIds,
+  groupLiveTabs,
+  setTabProperty as setTabPropertyAction,
+  ungroupLiveTabs as ungroupLiveTabsAction,
+} from '../commands/liveActions';
 
 import type { StoreState } from '../types';
 
@@ -33,6 +46,14 @@ export interface TabSlice {
   sortGroupsToTop: () => Promise<void>;
   groupSearchResults: (tabs: Tab[]) => Promise<void>;
   groupUngroupedTabs: () => Promise<void>;
+  closeLiveTabs: (tabIds: number[], label?: string) => Promise<void>;
+  closeLiveIsland: (islandId: UniversalId) => Promise<void>;
+  freezeTabs: (tabIds: number[], label?: string) => Promise<void>;
+  setTabProperty: (tabId: number, property: 'pinned' | 'muted', value: boolean) => Promise<void>;
+  ungroupTabs: (tabIds: number[]) => Promise<void>;
+  duplicateTab: (tabId: number) => Promise<void>;
+  duplicateIsland: (islandId: UniversalId) => Promise<void>;
+  groupTabsWithHistory: (tabIds: number[], label?: string) => Promise<{ groupedCount: number; groupId?: number } | undefined>;
 }
 
 const optimisticMoveRafId = { current: null as number | null };
@@ -91,10 +112,11 @@ export const createTabSlice: StateCreator<StoreState, [], [], TabSlice> = (set, 
   },
 
   renameGroup: async (id, newTitle) => {
-    const { vault, isUpdating, persistVault, appearanceSettings } = get();
+    const { vault, isUpdating, persistVault, appearanceSettings, islands } = get();
     const idStr = String(id);
 
     if (idStr.startsWith('vault-')) {
+      const beforeVault = vault;
       const newVault = vault.map((item: VaultItem) => {
         if (String(item.id) === idStr && 'tabs' in item) {
           return { ...item, title: newTitle } as VaultItem;
@@ -103,10 +125,25 @@ export const createTabSlice: StateCreator<StoreState, [], [], TabSlice> = (set, 
       });
       set({ vault: newVault });
       if (!isUpdating) await persistVault(newVault, appearanceSettings.vaultSyncEnabled);
+      const afterVault = get().vault;
+      if (afterVault !== beforeVault) {
+        const diff = createVaultDiff(beforeVault, afterVault);
+        if (diff) {
+          get().recordHistory({ type: 'vault-diff', payload: diff }, 'Rename vault group');
+        }
+      }
     } else {
       const numericId = parseNumericId(id);
       if (numericId !== null) {
-        await tabService.updateTabGroup(numericId, { title: newTitle });
+        const island = islands.find((item) => String(item.id) === idStr && isIsland(item));
+        const before = island && isIsland(island) ? island.title : '';
+        const success = await tabService.updateTabGroup(numericId, { title: newTitle });
+        if (success === true && before !== newTitle) {
+          get().recordHistory(
+            { type: 'rename-group', payload: { groupId: numericId, before, after: newTitle } },
+            'Rename group'
+          );
+        }
       }
     }
   },
@@ -125,6 +162,7 @@ export const createTabSlice: StateCreator<StoreState, [], [], TabSlice> = (set, 
     const targetIsland = islands.find((i: LiveItem) => String(i.id) === idStr && 'tabs' in i);
     if (!targetIsland) return;
 
+    const targetTitle = isIsland(targetIsland) ? targetIsland.title : '';
     const newCollapsedState = !(targetIsland as Island).collapsed;
 
     const newIslands = islands.map((item: LiveItem) => {
@@ -155,6 +193,14 @@ export const createTabSlice: StateCreator<StoreState, [], [], TabSlice> = (set, 
         return item;
       });
       set({ islands: revertIslands });
+    } else {
+      get().recordHistory(
+        {
+          type: 'collapse-group',
+          payload: { groupId: numericId, before: !newCollapsedState, after: newCollapsedState },
+        },
+        `${newCollapsedState ? 'Collapse' : 'Expand'} group${targetTitle ? ` "${targetTitle}"` : ''}`
+      );
     }
   },
 
@@ -259,7 +305,15 @@ export const createTabSlice: StateCreator<StoreState, [], [], TabSlice> = (set, 
       if (toCloseIds.size === 0) return;
 
       const idsArray = Array.from(toCloseIds);
+      const entries = await buildRestoreEntries(get().islands, idsArray, { currentTabId: null });
       await tabService.closeTabs(idsArray);
+      if (entries.length > 0) {
+        get().recordHistory(
+          { type: 'close-tabs', payload: { tabs: entries } },
+          `Delete ${entries.length} duplicate ${entries.length === 1 ? 'tab' : 'tabs'}`,
+          { notable: true }
+        );
+      }
       await get().syncLiveTabs();
     } catch (error) {
       logger.error('TabSlice', "[Deduplicator] Fatal error during deduplication:", error);
@@ -282,9 +336,13 @@ export const createTabSlice: StateCreator<StoreState, [], [], TabSlice> = (set, 
     const sorted = [...pinned, ...groups, ...loose];
     if (sorted.every((item: LiveItem, idx: number) => item.id === islands[idx]?.id)) return;
 
+    const beforeOrder = getLiveOrderIds(islands);
+    const afterOrder = sorted.map((item) => String(item.id));
+
     setIsUpdating(true);
     try {
       let currentIdx = 0;
+      let movedCount = 0;
       for (const item of sorted) {
         const numericId = parseNumericId(item.id);
         if (numericId === null) {
@@ -300,10 +358,17 @@ export const createTabSlice: StateCreator<StoreState, [], [], TabSlice> = (set, 
             await tabService.moveTab(numericId, currentIdx);
             currentIdx += 1;
           }
+          movedCount += 1;
         } catch (itemError) {
           logger.warn('TabSlice', `[Sorter] Failed to move item ${item.id}:`, itemError);
           currentIdx += isIsland(item) ? (item.tabs?.length || 0) : 1;
         }
+      }
+      if (movedCount > 0) {
+        get().recordHistory(
+          { type: 'order-live', payload: { before: beforeOrder, after: afterOrder } },
+          'Sort groups'
+        );
       }
       await syncLiveTabs();
     } finally {
@@ -312,33 +377,46 @@ export const createTabSlice: StateCreator<StoreState, [], [], TabSlice> = (set, 
   },
 
   groupSearchResults: async (tabs: Tab[]) => {
-    const { setIsUpdating, syncLiveTabs } = get();
+    const { setIsUpdating } = get();
+    const numericIds = tabs.map(t => parseNumericId(t.id)).filter((id): id is number => id !== null);
     setIsUpdating(true);
     try {
-      const numericIds = tabs.map(t => parseNumericId(t.id)).filter((id): id is number => id !== null);
-      await tabService.consolidateAndGroupTabs(numericIds, { color: 'random' });
-      await syncLiveTabs();
+      await groupLiveTabs(numericIds, 'Group search results', get);
     } finally {
       setIsUpdating(false);
     }
   },
 
   groupUngroupedTabs: async () => {
-    const { setIsUpdating, syncLiveTabs, islands } = get();
+    const { setIsUpdating, islands } = get();
+    const ungroupedTabIds = islands
+      .filter((item: LiveItem): item is Tab => !('tabs' in item))
+      .filter((tab: Tab) => !tab.pinned)
+      .map((tab: Tab) => parseNumericId(tab.id))
+      .filter((id: number | null): id is number => id !== null);
+
+    if (ungroupedTabIds.length < 2) return;
     setIsUpdating(true);
     try {
-      const ungroupedTabIds = islands
-        .filter((item: LiveItem): item is Tab => !('tabs' in item))
-        .filter((tab: Tab) => !tab.pinned)
-        .map((tab: Tab) => parseNumericId(tab.id))
-        .filter((id: number | null): id is number => id !== null);
-
-      if (ungroupedTabIds.length >= 2) {
-        await tabService.consolidateAndGroupTabs(ungroupedTabIds, { color: 'random' });
-        await syncLiveTabs();
-      }
+      await groupLiveTabs(ungroupedTabIds, 'Group ungrouped tabs', get);
     } finally {
       setIsUpdating(false);
     }
-  }
+  },
+
+  closeLiveTabs: (tabIds, label) => closeLiveTabIds(tabIds, label, get),
+
+  closeLiveIsland: (islandId) => closeLiveIslandAction(islandId, get),
+
+  freezeTabs: (tabIds, label) => freezeLiveTabsAction(tabIds, label, get),
+
+  setTabProperty: (tabId, property, value) => setTabPropertyAction(tabId, property, value, get),
+
+  ungroupTabs: (tabIds) => ungroupLiveTabsAction(tabIds, get),
+
+  duplicateTab: (tabId) => duplicateLiveTab(tabId, get),
+
+  duplicateIsland: (islandId) => duplicateLiveIslandAction(islandId, get),
+
+  groupTabsWithHistory: (tabIds, label) => groupLiveTabs(tabIds, label ?? 'Group tabs', get)
 });

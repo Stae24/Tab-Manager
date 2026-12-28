@@ -147,7 +147,11 @@ export const Island: React.FC<IslandProps> = React.memo(({
   const handleUngroupAll = () => {
     setShowMenu(false);
     const ids = (island.tabs || []).map(t => parseNumericId(t.id)).filter((id): id is number => id !== null);
-    if (ids.length > 0) ungroupTab(ids);
+    if (ids.length > 0) {
+      const store = useStore.getState();
+      if (typeof store.ungroupTabs === 'function') void store.ungroupTabs(ids);
+      else ungroupTab(ids);
+    }
   };
 
   const skipPinned = appearanceSettings.skipPinnedTabsOnBulkActions !== false;
@@ -195,7 +199,12 @@ export const Island: React.FC<IslandProps> = React.memo(({
       .filter((id): id is number => id !== null);
     if (ids.length > 0) {
       try {
-        await discardTabs(ids);
+        const store = useStore.getState();
+        if (typeof store.freezeTabs === 'function') {
+          await store.freezeTabs(ids, 'Freeze group tabs');
+        } else {
+          await discardTabs(ids);
+        }
       } catch (error) {
         logger.error('[Island] Failed to freeze tabs:', error);
       }
@@ -207,7 +216,12 @@ export const Island: React.FC<IslandProps> = React.memo(({
     const ids = toNumericIds(freezeOtherTabsList);
     if (ids.length === 0) return;
     try {
-      await discardTabs(ids);
+      const store = useStore.getState();
+      if (typeof store.freezeTabs === 'function') {
+        await store.freezeTabs(ids, 'Freeze other tabs');
+      } else {
+        await discardTabs(ids);
+      }
     } catch (error) {
       logger.error('[Island] Failed to freeze other tabs:', error);
     }
@@ -234,7 +248,13 @@ export const Island: React.FC<IslandProps> = React.memo(({
       skipActive: false,
     });
     const ids = toNumericIds(validTabs);
-    if (ids.length > 0) closeTabs(ids);
+    if (ids.length > 0) {
+      if (typeof state.closeLiveTabs === 'function') {
+        void state.closeLiveTabs(ids, 'Close other tabs');
+      } else {
+        closeTabs(ids);
+      }
+    }
   };
 
   const handleCloseOtherTabs = () => {
@@ -260,7 +280,11 @@ export const Island: React.FC<IslandProps> = React.memo(({
   const handleDuplicate = () => {
     setShowMenu(false);
     const ids = (island.tabs || []).map(t => parseNumericId(t.id)).filter((id): id is number => id !== null);
-    if (ids.length > 0) duplicateIsland(ids);
+    if (ids.length > 0) {
+      const store = useStore.getState();
+      if (typeof store.duplicateIsland === 'function') void store.duplicateIsland(island.id);
+      else duplicateIsland(ids);
+    }
   };
 
 
@@ -384,7 +408,11 @@ export const Island: React.FC<IslandProps> = React.memo(({
               onClick={(e) => {
                 e.stopPropagation();
                 const ids = (island.tabs || []).map(t => parseNumericId(t.id)).filter((id): id is number => id !== null);
-                if (ids.length > 0) ungroupTab(ids);
+                if (ids.length > 0) {
+                  const store = useStore.getState();
+                  if (typeof store.ungroupTabs === 'function') void store.ungroupTabs(ids);
+                  else ungroupTab(ids);
+                }
               }}
               title="Ungroup All"
               className={buttonPadding[appearanceSettings.buttonSize]}

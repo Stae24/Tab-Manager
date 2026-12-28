@@ -281,7 +281,7 @@ const ConfirmDisableFrozenDialog: React.FC<ConfirmDisableFrozenDialogProps> = ({
                             Turn off Keep Frozen State in Vault?
                         </p>
                         <p className="mt-1 text-[11px] text-gx-muted">
-                            This removes frozen state from all saved vault tabs. You cannot undo it.
+                            This removes frozen state from all saved vault tabs. You can undo this action.
                         </p>
                     </div>
                 </div>

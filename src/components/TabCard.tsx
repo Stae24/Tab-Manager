@@ -249,7 +249,12 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
     const ids = toNumericIds(freezeOtherTabsList);
     if (ids.length === 0) return;
     try {
-      await tabService.discardTabs(ids);
+      const store = useStore.getState();
+      if (typeof store.freezeTabs === 'function') {
+        await store.freezeTabs(ids, 'Freeze other tabs');
+      } else {
+        await tabService.discardTabs(ids);
+      }
     } catch (error) {
       logger.error('[TabCard] Failed to freeze other tabs:', error);
     }
@@ -258,7 +263,12 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
   const closeOtherTabsNow = (tabsToClose: Tab[]) => {
     const ids = toNumericIds(tabsToClose);
     if (ids.length === 0) return;
-    tabService.closeTabs(ids);
+    const store = useStore.getState();
+    if (typeof store.closeLiveTabs === 'function') {
+      void store.closeLiveTabs(ids, 'Close other tabs');
+    } else {
+      tabService.closeTabs(ids);
+    }
     const { parsedQuery: currentQuery, searchResults: currentResults, setSearchResults } = useStore.getState();
     if (currentQuery && isSearchActive(currentQuery) && setSearchResults) {
       const closedIds = new Set(ids.map(String));
@@ -424,7 +434,12 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
                 else {
                   const numericId = parseNumericId(tab.id);
                   if (numericId !== null) {
-                    tabService.closeTab(numericId);
+                    const store = useStore.getState();
+                    if (typeof store.closeLiveTabs === 'function') {
+                      void store.closeLiveTabs([numericId], 'Close tab');
+                    } else {
+                      tabService.closeTab(numericId);
+                    }
                     const { parsedQuery, searchResults, setSearchResults } = useStore.getState();
                     if (parsedQuery && isSearchActive(parsedQuery)) {
                       const filtered = searchResults.filter(r => String(r.tab.id) !== String(tab.id));
@@ -481,7 +496,12 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
                 const numericId = parseNumericId(tab.id);
                 if (numericId !== null) {
                   try {
-                    await tabService.discardTab(numericId);
+                    const store = useStore.getState();
+                    if (typeof store.freezeTabs === 'function') {
+                      await store.freezeTabs([numericId], 'Freeze tab');
+                    } else {
+                      await tabService.discardTab(numericId);
+                    }
                   } catch (error) {
                     logger.error('[TabCard] Failed to freeze tab:', error);
                   }
@@ -526,7 +546,11 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
               <button
                 onClick={() => {
                   const numericId = parseNumericId(tab.id);
-                  if (numericId !== null) tabService.ungroupTab(numericId);
+                  if (numericId !== null) {
+                    const store = useStore.getState();
+                    if (typeof store.ungroupTabs === 'function') void store.ungroupTabs([numericId]);
+                    else tabService.ungroupTab(numericId);
+                  }
                   setShowMenu(false);
                 }}
                 className="flex items-center gap-2 px-2 py-1 text-[10px] hover:bg-gx-accent/20 rounded"
@@ -538,7 +562,10 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
               onClick={() => {
                 const numericId = parseNumericId(tab.id);
                 if (numericId !== null) {
-                  if (tab.pinned) tabService.unpinTab(numericId);
+                  const store = useStore.getState();
+                  if (typeof store.setTabProperty === 'function') {
+                    void store.setTabProperty(numericId, 'pinned', !tab.pinned);
+                  } else if (tab.pinned) tabService.unpinTab(numericId);
                   else tabService.pinTab(numericId);
                 }
                 setShowMenu(false);
@@ -551,7 +578,10 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
               onClick={() => {
                 const numericId = parseNumericId(tab.id);
                 if (numericId !== null) {
-                  if (tab.muted) tabService.unmuteTab(numericId);
+                  const store = useStore.getState();
+                  if (typeof store.setTabProperty === 'function') {
+                    void store.setTabProperty(numericId, 'muted', !tab.muted);
+                  } else if (tab.muted) tabService.unmuteTab(numericId);
                   else tabService.muteTab(numericId);
                 }
                 setShowMenu(false);
@@ -563,7 +593,11 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
             <button
               onClick={() => {
                 const numericId = parseNumericId(tab.id);
-                if (numericId !== null) tabService.duplicateTab(numericId);
+                if (numericId !== null) {
+                  const store = useStore.getState();
+                  if (typeof store.duplicateTab === 'function') void store.duplicateTab(numericId);
+                  else tabService.duplicateTab(numericId);
+                }
                 setShowMenu(false);
               }}
               className="flex items-center gap-2 px-2 py-1 text-[10px] hover:bg-gx-cyan/20 hover:text-gx-cyan rounded"
@@ -584,7 +618,12 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
               onClick={() => {
                 const ids = tabsBelow.map((t) => parseNumericId(t.id)).filter((id): id is number => id !== null);
                 if (ids.length > 0) {
-                  tabService.closeTabs(ids);
+                  const store = useStore.getState();
+                  if (typeof store.closeLiveTabs === 'function') {
+                    void store.closeLiveTabs(ids, `Close ${ids.length} tabs below`);
+                  } else {
+                    tabService.closeTabs(ids);
+                  }
                   const { parsedQuery, searchResults, setSearchResults } = useStore.getState();
                   if (parsedQuery && isSearchActive(parsedQuery)) {
                     const closedIdSet = new Set(ids.map(String));
@@ -676,7 +715,12 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
             else {
               const numericId = parseNumericId(tab.id);
               if (numericId !== null) {
-                tabService.closeTab(numericId);
+                const store = useStore.getState();
+                if (typeof store.closeLiveTabs === 'function') {
+                  void store.closeLiveTabs([numericId], 'Close tab');
+                } else {
+                  tabService.closeTab(numericId);
+                }
                 const { parsedQuery, searchResults, setSearchResults } = useStore.getState();
                 if (parsedQuery && isSearchActive(parsedQuery)) {
                   const filtered = searchResults.filter(r => String(r.tab.id) !== String(numericId));

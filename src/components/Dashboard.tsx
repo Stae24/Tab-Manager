@@ -39,8 +39,7 @@ import { messageService } from '../services/messageService';
 import { Island as IslandType, Tab as TabType, UniversalId, LiveItem, VaultItem } from '../types/index';
 import { ErrorBoundary } from './ErrorBoundary';
 import { logger } from '../utils/logger';
-import { MoveTabCommand } from '../store/commands/MoveTabCommand';
-import { MoveIslandCommand } from '../store/commands/MoveIslandCommand';
+import { HistoryToast } from './HistoryToast';
 import { PointerPositionProvider } from '../contexts/PointerPositionContext';
 import {
   DND_ACTIVATION_DISTANCE,
@@ -139,6 +138,7 @@ export const Dashboard: React.FC = () => {
   const transferDialogTab = useStore(state => state.transferDialogTab);
   const closeTransferDialog = useStore(state => state.closeTransferDialog);
   const executeCommand = useStore(state => state.executeCommand);
+  const isCommandRunning = useStore(state => state.isCommandRunning ?? false);
   const addPendingOperation = useStore(state => state.addPendingOperation);
   const removePendingOperation = useStore(state => state.removePendingOperation);
   const clearPendingOperations = useStore(state => state.clearPendingOperations);
@@ -244,7 +244,12 @@ export const Dashboard: React.FC = () => {
     const numericId = parseNumericId(tabId);
     if (numericId !== null) {
       try {
-        await closeTab(numericId);
+        const store = useStore.getState();
+        if (typeof store.closeLiveTabs === 'function') {
+          await store.closeLiveTabs([numericId], 'Close tab');
+        } else {
+          await closeTab(numericId);
+        }
       } catch (error) {
         logger.error('Dashboard', 'Failed to close tab:', error);
         return;
@@ -263,7 +268,12 @@ export const Dashboard: React.FC = () => {
       const tabIds = island.tabs.map(t => parseNumericId(t.id)).filter((id): id is number => id !== null);
       if (tabIds.length > 0) {
         try {
-          await closeTabs(tabIds);
+          const store = useStore.getState();
+          if (typeof store.closeLiveIsland === 'function') {
+            await store.closeLiveIsland(islandId);
+          } else {
+            await closeTabs(tabIds);
+          }
         } catch (error) {
           logger.error('Dashboard', 'Failed to close island tabs:', error);
           return;
@@ -455,6 +465,21 @@ export const Dashboard: React.FC = () => {
 
         if (groupId) {
           logger.info('Dashboard', `Created island ${groupId} for tab: ${tabId}`);
+          const store = useStore.getState();
+          if (typeof store.recordHistory === 'function') {
+            store.recordHistory(
+              {
+                type: 'group-tabs',
+                payload: {
+                  tabIds: [tabId],
+                  group: { title: '', color: 'blue', collapsed: false },
+                  groupId,
+                },
+              },
+              'Create group',
+              { notable: true }
+            );
+          }
         } else {
           logger.error('Dashboard', `createIsland returned null for tab: ${tabId}`);
         }
@@ -544,30 +569,36 @@ export const Dashboard: React.FC = () => {
           const numericGroupId = parseNumericId(targetItem.id);
           if (numericGroupId !== null && dragStartInfo) {
             addPendingOperation(numericGroupId);
-            const command = new MoveIslandCommand({
-              islandId: numericGroupId,
-              fromIndex: dragStartInfo.index,
-              toIndex: browserIndex,
-              fromWindowId: dragStartInfo.windowId,
-              toWindowId: dragStartInfo.windowId
+            await executeCommand({
+              type: 'move-island',
+              payload: {
+                islandId: numericGroupId,
+                fromIndex: dragStartInfo.index,
+                toIndex: browserIndex,
+                fromWindowId: dragStartInfo.windowId,
+                toWindowId: dragStartInfo.windowId
+              }
             });
-            await executeCommand(command);
           }
         } else {
           const tabId = parseNumericId(activeId);
           if (tabId !== null && dragStartInfo) {
             addPendingOperation(tabId);
             const toGroupId = targetIslandId ? parseNumericId(targetIslandId) : -1;
-            const command = new MoveTabCommand({
-              tabId,
-              fromIndex: dragStartInfo.index,
-              toIndex: browserIndex,
-              fromGroupId: dragStartInfo.groupId,
-              toGroupId: toGroupId ?? -1,
-              fromWindowId: dragStartInfo.windowId,
-              toWindowId: dragStartInfo.windowId
+            const dragTab = dragData?.type === 'tab' ? dragData.tab : null;
+            await executeCommand({
+              type: 'move-tab',
+              payload: {
+                tabId,
+                fromIndex: dragStartInfo.index,
+                toIndex: browserIndex,
+                fromGroupId: dragStartInfo.groupId,
+                toGroupId: toGroupId ?? -1,
+                fromWindowId: dragStartInfo.windowId,
+                toWindowId: dragStartInfo.windowId,
+                fingerprint: dragTab?.url ? { url: dragTab.url, title: dragTab.title } : undefined
+              }
             });
-            await executeCommand(command);
           }
         }
 
@@ -619,7 +650,7 @@ export const Dashboard: React.FC = () => {
       <Sidebar />
       <ErrorBoundary name="Tactical Interface">
         <DndContext
-          sensors={isRenaming ? [] : sensors}
+          sensors={isRenaming || isCommandRunning ? [] : sensors}
           collisionDetection={collisionDetection}
           measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
           modifiers={[]}
@@ -718,6 +749,7 @@ export const Dashboard: React.FC = () => {
         bytesAvailable={quotaExceededPending?.bytesAvailable ?? 0}
         onAction={handleQuotaExceededAction}
       />
+      <HistoryToast />
     </div>
   );
 };

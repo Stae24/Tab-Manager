@@ -1,22 +1,21 @@
-import { Command } from './types';
+import { Command, CommandRecord, MoveTabParams } from './types';
 import { tabService } from '../../services/tabService';
 import { logger } from '../../utils/logger';
 
-export interface MoveTabParams {
-  tabId: number;
-  fromIndex: number;
-  toIndex: number;
-  fromGroupId: number;
-  toGroupId: number;
-  fromWindowId: number;
-  toWindowId: number;
-}
+export type { MoveTabParams } from './types';
 
 export class MoveTabCommand implements Command {
   constructor(
     private params: MoveTabParams,
     public label: string = 'Move Tab'
   ) { }
+
+  toRecord(): CommandRecord {
+    return {
+      type: 'move-tab',
+      payload: { ...this.params },
+    };
+  }
 
   async execute() {
     await tabService.moveTab(this.params.tabId, this.params.toIndex, this.params.toWindowId);
@@ -26,7 +25,7 @@ export class MoveTabCommand implements Command {
       try {
         await tabService.ungroupTab(this.params.tabId);
       } catch (e) {
-        logger.warn('MoveTabCommand', 'Failed to ungroup tab:', e);
+        logger.warn('[MoveTabCommand] Failed to ungroup tab:', e);
       }
     }
   }
@@ -39,7 +38,7 @@ export class MoveTabCommand implements Command {
       try {
         await tabService.ungroupTab(this.params.tabId);
       } catch (e) {
-        logger.warn('MoveTabCommand', 'Failed to ungroup tab in undo:', e);
+        logger.warn('[MoveTabCommand] Failed to ungroup tab in undo:', e);
       }
     }
   }

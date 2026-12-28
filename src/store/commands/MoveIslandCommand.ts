@@ -1,19 +1,20 @@
-import { Command } from './types';
+import { Command, CommandRecord, MoveIslandParams } from './types';
 import { tabService } from '../../services/tabService';
 
-export interface MoveIslandParams {
-  islandId: number;
-  fromIndex: number;
-  toIndex: number;
-  fromWindowId: number;
-  toWindowId: number;
-}
+export type { MoveIslandParams } from './types';
 
 export class MoveIslandCommand implements Command {
   constructor(
     private params: MoveIslandParams,
     public label: string = 'Move Island'
   ) {}
+
+  toRecord(): CommandRecord {
+    return {
+      type: 'move-island',
+      payload: { ...this.params },
+    };
+  }
 
   async execute() {
     await tabService.moveIsland(this.params.islandId, this.params.toIndex, this.params.toWindowId);

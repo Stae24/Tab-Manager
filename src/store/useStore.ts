@@ -218,6 +218,12 @@ const init = async () => {
     await quotaService.logQuotaDetails();
   }
 
+  try {
+    await state.initHistory();
+  } catch (error) {
+    logger.warn('Store', 'Failed to load undo history:', error);
+  }
+
   settingsService.watchSettings(async (changes, area) => {
     const { setAppearanceSettings, setShowVault, setDividerPosition, setSettingsPanelWidth } = useStore.getState();
     if (area === 'sync') {

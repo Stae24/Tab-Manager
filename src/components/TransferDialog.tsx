@@ -1397,7 +1397,7 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
                     : `This replaces your empty vault with ${describeCounts(sourceStats.groups, sourceStats.tabs)} from this import.`}
                 </p>
                 <p className="mt-2 text-[11px] leading-relaxed text-gx-muted">
-                  This cannot be undone unless you back up the current vault first. Use "Backup Current Vault" to download a copy, then choose "Replace vault" when the backup is saved.
+                  This replaces the current vault. You can undo it, but use "Backup Current Vault" to download a copy first if you want a separate backup.
                 </p>
               </div>
             </div>
