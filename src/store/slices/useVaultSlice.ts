@@ -323,13 +323,23 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
         return { success: false, error: disableResult.error || 'SYNC_FAILED' };
       }
 
-      const newQuota = await quotaService.getVaultQuota();
-      set({ vaultQuota: newQuota, lastVaultTimestamp: Date.now() });
+      try {
+        const newQuota = await quotaService.getVaultQuota();
+        set({ vaultQuota: newQuota, lastVaultTimestamp: Date.now() });
+      } catch (error) {
+        logger.warn('VaultSlice', 'persistVault: Failed to refresh vault quota after fallback to local:', error);
+        set({ lastVaultTimestamp: Date.now() });
+      }
       return result;
     }
 
-    const newQuota = await quotaService.getVaultQuota();
-    set({ vaultQuota: newQuota, lastVaultTimestamp: Date.now() });
+    try {
+      const newQuota = await quotaService.getVaultQuota();
+      set({ vaultQuota: newQuota, lastVaultTimestamp: Date.now() });
+    } catch (error) {
+      logger.warn('VaultSlice', 'persistVault: Failed to refresh vault quota after save:', error);
+      set({ lastVaultTimestamp: Date.now() });
+    }
 
     if (!result.success && result.error === 'QUOTA_EXCEEDED') {
       set({ quotaExceededPending: result });
@@ -615,6 +625,28 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
     const { vault, appearanceSettings, persistVault, effectiveSyncEnabled } = get();
     const previousVault = vault;
     const savedAt = Date.now();
+
+    const restorePreviousVault = async () => {
+      set({ vault: previousVault });
+      try {
+        const restoreSyncEnabled = get().effectiveSyncEnabled;
+        if (!restoreSyncEnabled) {
+          await vaultService.disableVaultSync(previousVault);
+          return;
+        }
+        const restoreResult = await vaultService.saveVault(previousVault, { syncEnabled: true });
+        if (!restoreResult?.success || restoreResult.fallbackToLocal) {
+          await vaultService.disableVaultSync(previousVault);
+        }
+      } catch (error) {
+        logger.error('VaultSlice', 'replaceVault: Failed to restore the previous vault in storage:', error);
+        try {
+          await vaultService.disableVaultSync(previousVault);
+        } catch (fallbackError) {
+          logger.error('VaultSlice', 'replaceVault: Local fallback restore failed:', fallbackError);
+        }
+      }
+    };
     const {
       items: newVault,
       addedGroups: replacedGroups,
@@ -660,7 +692,11 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
           };
         }
 
-        set({ vaultQuota: { ...(await quotaService.getVaultQuota()), warningLevel: 'none' as const } });
+        try {
+          set({ vaultQuota: { ...(await quotaService.getVaultQuota()), warningLevel: 'none' as const } });
+        } catch (error) {
+          logger.warn('VaultSlice', 'replaceVault: Failed to refresh vault quota after switching to local:', error);
+        }
       } else {
         logger.warn('VaultSlice', 'replaceVault: Quota exceeded, cannot replace the vault');
         return { success: false, replacedGroups: 0, replacedTabs: 0, error: 'QUOTA_EXCEEDED' };
@@ -674,7 +710,7 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
       const result = await persistVault(newVault, freshSettings.vaultSyncEnabled, previousVault);
 
       if (!result.success) {
-        set({ vault: previousVault });
+        await restorePreviousVault();
         logger.error('VaultSlice', `replaceVault: Persistence failed with error ${result.error}. Rolled back.`);
         return {
           success: false,
@@ -684,7 +720,7 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
         };
       }
     } catch (error) {
-      set({ vault: previousVault });
+      await restorePreviousVault();
       logger.error('VaultSlice', 'replaceVault: Persistence threw an error. Rolled back.', error);
       return { success: false, replacedGroups: 0, replacedTabs: 0, error: 'SYNC_FAILED' };
     }
