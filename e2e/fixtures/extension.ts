@@ -23,7 +23,7 @@ export const test = base.extend<ExtensionFixtures>({
     const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'tab-manager-e2e-'));
     const context = await chromium.launchPersistentContext(userDataDir, {
       channel: 'chromium',
-      headless: process.env.PW_HEADLESS === '1',
+      headless: process.env.PW_HEADLESS !== '0',
       args: [
         `--disable-extensions-except=${extensionPath}`,
         `--load-extension=${extensionPath}`,
