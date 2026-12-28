@@ -88,4 +88,54 @@ describe('createCollisionDetection', () => {
     expect(result).toEqual([{ id: 'fallback' }]);
     expect(closestCornersMock).toHaveBeenCalledTimes(1);
   });
+
+  it('prefers an expanded proximity gap when the pointer is inside its rect', () => {
+    const detect = createCollisionDetection(['live-bottom']);
+    const rects = new Map([
+      ['live-bottom', rect(0, 500, 100, 600)],
+      ['live-gap-1', rect(0, 100, 100, 148)],
+      ['live-group-2', rect(0, 148, 100, 240)],
+    ]);
+
+    const result = detect(makeArgs({ pointerCoordinates: { x: 50, y: 120 }, rects }));
+
+    expect(result).toEqual([{ id: 'live-gap-1', data: { value: 0 } }]);
+    expect(closestCornersMock).not.toHaveBeenCalled();
+  });
+
+  it('matches an expanded proximity gap when pointer is in the tabGap seam above it', () => {
+    const detect = createCollisionDetection(['live-bottom'], () => 20);
+    const rects = new Map([
+      ['live-bottom', rect(0, 500, 100, 600)],
+      ['live-gap-1', rect(0, 100, 100, 156)],
+      ['live-group-1', rect(0, 0, 100, 100)],
+    ]);
+
+    const result = detect(makeArgs({ pointerCoordinates: { x: 50, y: 90 }, rects }));
+
+    expect(result).toEqual([{ id: 'live-gap-1', data: { value: 0 } }]);
+    expect(closestCornersMock).not.toHaveBeenCalled();
+  });
+
+  it('filters out collapsed proximity gaps before calling closestCorners', () => {
+    const detect = createCollisionDetection([]);
+    const rects = new Map([
+      ['live-gap-1', rect(0, 100, 100, 100)], // height === 0
+      ['live-group-2', rect(0, 100, 100, 200)],
+    ]);
+    const droppableContainers = [
+      { id: 'live-gap-1' },
+      { id: 'live-group-2' },
+    ];
+
+    detect({
+      droppableRects: rects,
+      droppableContainers,
+      pointerCoordinates: { x: 50, y: 120 },
+    } as unknown as Parameters<ReturnType<typeof createCollisionDetection>>[0]);
+
+    expect(closestCornersMock).toHaveBeenCalledTimes(1);
+    const passedArgs = closestCornersMock.mock.calls[0][0] as { droppableContainers: Array<{ id: string }> };
+    expect(passedArgs.droppableContainers.map((c) => c.id)).toEqual(['live-group-2']);
+  });
 });

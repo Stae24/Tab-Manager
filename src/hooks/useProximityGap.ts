@@ -7,6 +7,7 @@ import {
   PROXIMITY_THRESHOLD_UP_REM,
   PROXIMITY_THRESHOLD_DOWN_REM,
   PROXIMITY_HYSTERESIS_PX,
+  PROXIMITY_GAP_TOP_MARGIN_PX,
 } from '../constants';
 import { isVaultId, isLiveId } from '../store/utils';
 import { useStore } from '../store/useStore';
@@ -32,6 +33,9 @@ export const useProximityGap = (gapId: string, active: Active | null, isDragging
   }, [setNodeRef]);
 
   const setGapState = useCallback((nextExpanded: boolean, nextHeight: number) => {
+    if (isExpandedRef.current === nextExpanded && expandedHeightRef.current === nextHeight) {
+      return;
+    }
     isExpandedRef.current = nextExpanded;
     expandedHeightRef.current = nextHeight;
     setExpanded(nextExpanded);
@@ -134,7 +138,10 @@ export const useProximityGap = (gapId: string, active: Active | null, isDragging
     const pointerY = pointerPosition.y;
     const distance = pointerY - gapRect.top;
 
-    const enterUp = PROXIMITY_THRESHOLD_UP_REM * baseRem;
+    // Visual seam between the previous island's paddingBottom (tabGap) and the next island's top edge.
+    // Cover the full visual gap above gapRect.top plus a tight band below it so dragging into the next
+    // group's first tab never pops open the gap above it.
+    const enterUp = Math.max(tabGap + PROXIMITY_GAP_TOP_MARGIN_PX, PROXIMITY_THRESHOLD_UP_REM * baseRem);
     const enterDown = PROXIMITY_THRESHOLD_DOWN_REM * baseRem;
 
     const wasExpanded = isExpandedRef.current;

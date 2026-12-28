@@ -358,4 +358,76 @@ test.describe('Drag and drop', () => {
     // At most one transition into the group (no ping-ponging back and forth)
     expect(flips).toBeLessThanOrEqual(1);
   });
+
+  test('68 drags a tab from Group A into the proximity gap between Group A and Group B without hijacking drops into Group B', async ({ context, serviceWorker, dashboard }) => {
+    await serviceWorker.evaluate(async () => {
+      const current = await chrome.storage.sync.get(['appearanceSettings']);
+      await chrome.storage.sync.set({
+        appearanceSettings: {
+          ...(current.appearanceSettings ?? {}),
+          tabGap: 20,
+        },
+      });
+    });
+    await dashboard.reload();
+
+    await createTabPage(context, 'E2E Gap Src 1');
+    await createTabPage(context, 'E2E Gap Src 2');
+    await createTabPage(context, 'E2E Gap Dst 1');
+    await waitForTitle(dashboard, 'E2E Gap Src 1');
+    await waitForTitle(dashboard, 'E2E Gap Src 2');
+    await waitForTitle(dashboard, 'E2E Gap Dst 1');
+
+    const src1 = await chromeTabByTitle(serviceWorker, 'E2E Gap Src 1');
+    const src2 = await chromeTabByTitle(serviceWorker, 'E2E Gap Src 2');
+    const dst1 = await chromeTabByTitle(serviceWorker, 'E2E Gap Dst 1');
+    if (src1.id === undefined || src2.id === undefined || dst1.id === undefined) {
+      throw new Error('Missing tab ids');
+    }
+
+    const groupAId = await groupRealTabs(serviceWorker, [src1.id, src2.id], 'E2E Gap Group A');
+    const groupBId = await groupRealTabs(serviceWorker, [dst1.id], 'E2E Gap Group B');
+    await waitForTitle(dashboard, 'E2E Gap Group A');
+    await waitForTitle(dashboard, 'E2E Gap Group B');
+
+    // 1) Drag Src 1 onto Dst 1 (first tab inside Group B) — must land inside Group B, not get hijacked by gap
+    await dragTo(
+      dashboard,
+      cardForTitle(dashboard, 'E2E Gap Src 1'),
+      cardForTitle(dashboard, 'E2E Gap Dst 1')
+    );
+
+    await expect.poll(async () => {
+      const tabs = await getChromeTabs(serviceWorker);
+      return tabs.find((tab) => tab.id === src1.id)?.groupId;
+    }, { timeout: 10_000 }).toBe(groupBId);
+
+    // 2) Drag Src 2 into the seam between Group A and Group B — should become ungrouped between them
+    const src2Card = cardForTitle(dashboard, 'E2E Gap Src 2');
+    const groupBHeader = groupHeaderForTitle(dashboard, 'E2E Gap Group B');
+    const src2Box = await src2Card.boundingBox();
+    const groupBBox = await groupBHeader.boundingBox();
+    if (!src2Box || !groupBBox) throw new Error('Missing bounding boxes for gap drag');
+
+    const seamX = groupBBox.x + groupBBox.width / 2;
+    const seamY = groupBBox.y - 10; // middle of the 20px tabGap seam above Group B
+
+    await dashboard.mouse.move(src2Box.x + src2Box.width / 2, src2Box.y + src2Box.height / 2);
+    await dashboard.mouse.down();
+    await dashboard.mouse.move(src2Box.x + src2Box.width / 2, src2Box.y + src2Box.height / 2 + 12, { steps: 4 });
+    await dashboard.mouse.move(seamX, seamY, { steps: 14 });
+    await dashboard.waitForTimeout(250);
+    await dashboard.mouse.up();
+
+    await expect.poll(async () => {
+      const tabs = await getChromeTabs(serviceWorker);
+      return tabs.find((tab) => tab.id === src2.id)?.groupId;
+    }, { timeout: 10_000 }).toBe(-1);
+
+    const finalTabs = await getChromeTabs(serviceWorker);
+    expect(finalTabs.find((tab) => tab.id === src1.id)?.groupId).toBe(groupBId);
+    expect(finalTabs.find((tab) => tab.id === src2.id)?.groupId).toBe(-1);
+    expect(finalTabs.find((tab) => tab.id === dst1.id)?.groupId).toBe(groupBId);
+    expect(groupAId).not.toBe(groupBId);
+  });
 });

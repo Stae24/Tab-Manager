@@ -45,7 +45,8 @@ import {
   DND_ACTIVATION_DISTANCE,
   DIVIDER_POSITION_MIN,
   DIVIDER_POSITION_MAX,
-  DROP_ANIMATION_DURATION_DEFAULT_MS
+  DROP_ANIMATION_DURATION_DEFAULT_MS,
+  TAB_GAP_DEFAULT
 } from '../constants';
 
 type DragData =
@@ -107,7 +108,10 @@ export const Dashboard: React.FC = () => {
   const appearanceSettings = useStore(state => state.appearanceSettings);
 
   const collisionDetection = useMemo<CollisionDetection>(() => {
-    return createCollisionDetection(BOTTOM_ZONES);
+    return createCollisionDetection(
+      BOTTOM_ZONES,
+      () => useStore.getState().appearanceSettings.tabGap ?? TAB_GAP_DEFAULT
+    );
   }, []);
 
   const effectiveSyncEnabled = useStore(state => state.effectiveSyncEnabled);
