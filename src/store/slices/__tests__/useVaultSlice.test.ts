@@ -24,6 +24,9 @@ vi.mock('../../../services/tabService', () => ({
     closeTab: vi.fn(),
     createTab: vi.fn(),
     createIsland: vi.fn(),
+    discardTabWhenReady: vi.fn().mockResolvedValue(true),
+    pinTab: vi.fn().mockResolvedValue(undefined),
+    muteTab: vi.fn().mockResolvedValue(undefined),
     getCurrentWindowTabs: vi.fn(),
     getCurrentWindowGroups: vi.fn(),
     getLiveTabsAndGroups: vi.fn(),
@@ -509,6 +512,36 @@ describe('useVaultSlice', () => {
       await store.getState().restoreFromVault('vault-tab-1');
 
       expect(tabService.createTab).toHaveBeenCalled();
+    });
+
+    it('discards restored frozen tabs only after the group is created', async () => {
+      const order: string[] = [];
+      const vaultIsland: VaultItem = {
+        id: 'vault-group-1',
+        title: 'Frozen Group',
+        color: 'blue',
+        collapsed: false,
+        tabs: [createMockVaultTab({ url: 'https://example.com', wasFrozen: true })],
+        savedAt: Date.now(),
+        originalId: 1,
+      };
+      store = createTestStore({ vault: [vaultIsland] });
+      vi.mocked(tabService.getCurrentWindowTabs).mockResolvedValue([]);
+      vi.mocked(tabService.getCurrentWindowGroups).mockResolvedValue([]);
+      vi.mocked(tabService.createTab).mockResolvedValue({ id: 1 } as chrome.tabs.Tab);
+      vi.mocked(tabService.createIsland).mockImplementation(async () => {
+        order.push('createIsland');
+        return 1;
+      });
+      vi.mocked(tabService.discardTabWhenReady).mockImplementation(async () => {
+        order.push('discardTabWhenReady');
+        return true;
+      });
+
+      await store.getState().restoreFromVault('vault-group-1');
+
+      expect(tabService.discardTabWhenReady).toHaveBeenCalledWith(1);
+      expect(order).toEqual(['createIsland', 'discardTabWhenReady']);
     });
 
     it('calculates insertion index with groups', async () => {

@@ -28,6 +28,48 @@ const withRetry = async <T>(fn: () => Promise<T>, label: string, maxAttempts = M
   throw lastError;
 };
 
+const DISCARD_TAB_COMMIT_TIMEOUT_MS = 15000;
+
+function isTabUrlCommitted(tab: chrome.tabs.Tab): boolean {
+  return !tab.pendingUrl && typeof tab.url === 'string' && tab.url.length > 0 && tab.url !== 'about:blank';
+}
+
+function waitForTabUrlCommit(tabId: number, timeoutMs: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (committed: boolean): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      chrome.tabs.onUpdated?.removeListener(listener);
+      resolve(committed);
+    };
+    const listener = (
+      updatedTabId: number,
+      _changeInfo: chrome.tabs.OnUpdatedInfo,
+      tab: chrome.tabs.Tab
+    ): void => {
+      if (updatedTabId === tabId && isTabUrlCommitted(tab)) {
+        finish(true);
+      }
+    };
+
+    const timer = setTimeout(() => finish(false), timeoutMs);
+
+    if (typeof chrome.tabs.onUpdated?.addListener !== 'function') {
+      finish(false);
+      return;
+    }
+
+    chrome.tabs.onUpdated.addListener(listener);
+    chrome.tabs.get(tabId)
+      .then((tab) => {
+        if (isTabUrlCommitted(tab)) finish(true);
+      })
+      .catch(() => finish(false));
+  });
+}
+
 export const tabService = {
   getSearchTabs: async (scope: 'current' | 'all'): Promise<chrome.tabs.Tab[]> => {
     return chrome.tabs.query(scope === 'all' ? {} : { currentWindow: true });
@@ -324,6 +366,27 @@ export const tabService = {
     } catch (error) {
       logger.error('[tabService] discardTab: Failed to discard tab:', tabId, error);
       throw error;
+    }
+  },
+
+  discardTabWhenReady: async (tabId: number, timeoutMs: number = DISCARD_TAB_COMMIT_TIMEOUT_MS): Promise<boolean> => {
+    try {
+      const tab = await chrome.tabs.get(tabId);
+      if (tab.discarded) return true;
+
+      if (!isTabUrlCommitted(tab)) {
+        const committed = await waitForTabUrlCommit(tabId, timeoutMs);
+        if (!committed) {
+          logger.warn('TabService', `discardTabWhenReady: Tab ${tabId} did not commit a URL before timeout; leaving it loaded.`);
+          return false;
+        }
+      }
+
+      const discardedTab = await chrome.tabs.discard(tabId);
+      return !!discardedTab;
+    } catch (error) {
+      logger.warn('TabService', `discardTabWhenReady: Could not discard tab ${tabId}:`, error);
+      return false;
     }
   },
 

@@ -14,7 +14,12 @@ import { isTransferGroup, type TransferItem, type TransferTab } from '../../util
 
 import type { StoreState } from '../types';
 
-async function applyRestorationHints(tabId: number, vaultTab: VaultTab, settings: AppearanceSettings): Promise<void> {
+async function applyRestorationHints(
+  tabId: number,
+  vaultTab: VaultTab,
+  settings: AppearanceSettings,
+  options: { includeFrozen?: boolean } = {}
+): Promise<void> {
   try {
     if (settings.restorePinnedState && vaultTab.wasPinned) {
       await tabService.pinTab(tabId);
@@ -22,8 +27,8 @@ async function applyRestorationHints(tabId: number, vaultTab: VaultTab, settings
     if (settings.restoreMutedState && vaultTab.wasMuted) {
       await tabService.muteTab(tabId);
     }
-    if (settings.restoreFrozenState && vaultTab.wasFrozen) {
-      await tabService.discardTab(tabId);
+    if (options.includeFrozen !== false && settings.restoreFrozenState && vaultTab.wasFrozen) {
+      await tabService.discardTabWhenReady(tabId);
     }
   } catch (error) {
     logger.warn('VaultSlice', `Failed to apply restoration hints for tab ${tabId}:`, error);
@@ -603,15 +608,22 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
     if ('tabs' in item && Array.isArray(item.tabs)) {
       const vaultIsland = item as VaultIsland;
       const newIds: number[] = [];
+      const frozenTabIds: number[] = [];
       for (const t of vaultIsland.tabs) {
         const nt = await tabService.createTab({ url: t.url, active: false, index: insertionIndex + newIds.length });
         if (nt.id) {
           newIds.push(nt.id);
-          await applyRestorationHints(nt.id, t, appearanceSettings);
+          if (appearanceSettings.restoreFrozenState && t.wasFrozen) {
+            frozenTabIds.push(nt.id);
+          }
+          await applyRestorationHints(nt.id, t, appearanceSettings, { includeFrozen: false });
         }
       }
       if (newIds.length > 0) {
         await tabService.createIsland(newIds, vaultIsland.title, vaultIsland.color as chrome.tabGroups.Color);
+      }
+      if (frozenTabIds.length > 0) {
+        await Promise.all(frozenTabIds.map((tabId) => tabService.discardTabWhenReady(tabId)));
       }
     } else {
       const vaultTab = item as VaultTab;

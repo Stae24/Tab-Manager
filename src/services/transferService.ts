@@ -44,6 +44,11 @@ interface SeedTab {
   tab: TransferTab;
 }
 
+interface PendingDiscard {
+  tabId: number;
+  title: string;
+}
+
 function createCounters(): WindowRunCounters {
   return {
     failedTabs: 0,
@@ -101,7 +106,8 @@ async function applyPostCreateHints(
   tabId: number,
   tab: TransferTab,
   includePin: boolean,
-  counters: WindowRunCounters
+  counters: WindowRunCounters,
+  pendingDiscards: PendingDiscard[]
 ): Promise<void> {
   if (includePin && tab.pinned) {
     try {
@@ -122,12 +128,7 @@ async function applyPostCreateHints(
   }
 
   if (tab.discarded) {
-    try {
-      await tabService.discardTab(tabId);
-    } catch (error) {
-      counters.discardFailures += 1;
-      logger.warn('TransferService', 'Could not discard imported tab:', error);
-    }
+    pendingDiscards.push({ tabId, title: tab.title });
   }
 }
 
@@ -139,7 +140,8 @@ interface CreateTabOutcome {
 async function createImportedTab(
   windowId: number,
   tab: TransferTab,
-  counters: WindowRunCounters
+  counters: WindowRunCounters,
+  pendingDiscards: PendingDiscard[]
 ): Promise<CreateTabOutcome> {
   try {
     const created = await tabService.createTab({
@@ -154,7 +156,7 @@ async function createImportedTab(
       return { tabId: null, added: false };
     }
 
-    await applyPostCreateHints(created.id, tab, false, counters);
+    await applyPostCreateHints(created.id, tab, false, counters, pendingDiscards);
     return { tabId: created.id, added: true };
   } catch (error) {
     counters.failedTabs += 1;
@@ -194,6 +196,7 @@ export const transferService = {
     }
 
     const counters = createCounters();
+    const pendingDiscards: PendingDiscard[] = [];
     let windowId: number | null = null;
     let seedPosition: SeedTab | null = null;
     let seedTabId: number | null = null;
@@ -219,7 +222,7 @@ export const transferService = {
         tab: firstTab.tab
       };
       addedTabs += 1;
-      await applyPostCreateHints(seedTabId, firstTab.tab, true, counters);
+      await applyPostCreateHints(seedTabId, firstTab.tab, true, counters, pendingDiscards);
     } else {
       if (typeof options.windowId !== 'number' || !Number.isInteger(options.windowId) || options.windowId <= 0) {
         return buildEmptyResult(plan, ['The current browser window is no longer available.']);
@@ -235,7 +238,7 @@ export const transferService = {
           continue;
         }
 
-        const outcome = await createImportedTab(windowId, step.tab, counters);
+        const outcome = await createImportedTab(windowId, step.tab, counters, pendingDiscards);
         if (outcome.added) {
           addedTabs += 1;
         }
@@ -257,7 +260,7 @@ export const transferService = {
           continue;
         }
 
-        const outcome = await createImportedTab(windowId, tab, counters);
+        const outcome = await createImportedTab(windowId, tab, counters, pendingDiscards);
         if (outcome.added && outcome.tabId !== null) {
           addedTabs += 1;
           groupTabIds.push(outcome.tabId);
@@ -298,6 +301,18 @@ export const transferService = {
           logger.warn('TransferService', `Could not collapse imported group "${step.title}":`, error);
         }
       }
+    }
+
+    if (pendingDiscards.length > 0) {
+      const discardResults = await Promise.allSettled(
+        pendingDiscards.map(({ tabId }) => tabService.discardTabWhenReady(tabId))
+      );
+      discardResults.forEach((result, index) => {
+        if (result.status === 'rejected' || !result.value) {
+          counters.discardFailures += 1;
+          logger.warn('TransferService', `Could not discard imported tab "${pendingDiscards[index].title}":`, result.status === 'rejected' ? result.reason : 'Tab URL did not commit in time');
+        }
+      });
     }
 
     const partial = addedTabs < plan.totalTabs || addedGroups < plan.totalGroups;

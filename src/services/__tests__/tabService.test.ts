@@ -10,6 +10,7 @@ const mockTabsDiscard = vi.fn();
 const mockTabsRemove = vi.fn();
 const mockTabsUpdate = vi.fn();
 const mockTabsDuplicate = vi.fn();
+const mockTabsOnUpdated = { addListener: vi.fn(), removeListener: vi.fn() };
 const mockTabGroupsQuery = vi.fn();
 const mockTabGroupsMove = vi.fn();
 const mockTabGroupsUpdate = vi.fn();
@@ -30,6 +31,7 @@ vi.stubGlobal('chrome', {
     remove: mockTabsRemove,
     update: mockTabsUpdate,
     duplicate: mockTabsDuplicate,
+    onUpdated: mockTabsOnUpdated,
   },
   tabGroups: {
     query: mockTabGroupsQuery,
@@ -467,6 +469,55 @@ describe('tabService', () => {
       await tabService.discardTab(1);
 
       expect(mockTabsDiscard).toHaveBeenCalledWith(1);
+    });
+  });
+
+  describe('discardTabWhenReady', () => {
+    it('discards immediately when the tab URL is already committed', async () => {
+      mockTabsGet.mockResolvedValue({ id: 1, url: 'https://example.com' });
+      mockTabsDiscard.mockResolvedValue({ id: 1 });
+
+      const result = await tabService.discardTabWhenReady(1);
+
+      expect(result).toBe(true);
+      expect(mockTabsDiscard).toHaveBeenCalledWith(1);
+    });
+
+    it('waits for the tab URL to commit before discarding', async () => {
+      mockTabsGet.mockResolvedValue({ id: 1, url: 'about:blank' });
+      mockTabsDiscard.mockResolvedValue({ id: 1 });
+
+      const promise = tabService.discardTabWhenReady(1);
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(mockTabsDiscard).not.toHaveBeenCalled();
+      const listener = mockTabsOnUpdated.addListener.mock.calls[0]?.[0] as (
+        tabId: number,
+        changeInfo: chrome.tabs.OnUpdatedInfo,
+        tab: chrome.tabs.Tab
+      ) => void;
+      listener(1, { url: 'https://example.com' }, { id: 1, url: 'https://example.com' } as chrome.tabs.Tab);
+
+      expect(await promise).toBe(true);
+      expect(mockTabsDiscard).toHaveBeenCalledWith(1);
+      expect(mockTabsOnUpdated.removeListener).toHaveBeenCalled();
+    });
+
+    it('leaves the tab loaded when the URL does not commit before timeout', async () => {
+      vi.useFakeTimers();
+      try {
+        mockTabsGet.mockResolvedValue({ id: 1, url: 'about:blank' });
+        mockTabsDiscard.mockResolvedValue({ id: 1 });
+
+        const promise = tabService.discardTabWhenReady(1, 100);
+        await vi.advanceTimersByTimeAsync(100);
+
+        expect(await promise).toBe(false);
+        expect(mockTabsDiscard).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 
