@@ -17,7 +17,6 @@ xvfb-run -a npm run test:e2e      # headless Linux / CI
 - `e2e/fixtures/extension.ts` — loads `dist/` and exposes `context`, `serviceWorker`, `extensionId`, `dashboard`
 - `e2e/helpers.ts` — seeding, cards, import/download helpers
 - `playwright.config.ts` — single worker, 60s timeout, failure traces/screenshots/videos
-- `docs/e2e-plan.md` — the 50 planned scenarios
 - `e2e/**` is excluded from Vitest in `vitest.config.ts`
 
 ## Architecture
@@ -79,7 +78,7 @@ xvfb-run -a npx playwright test e2e/<file>.spec.ts -g "<title>" --reporter=line
 ## Adding tests
 
 - One user-visible behavior per test; seed via helpers; don’t depend on order.
-- Keep numbering/titles consistent and update `docs/e2e-plan.md`.
+- Keep test titles clear and consistent with existing files.
 - Verify:
   ```bash
   npm run test:fail-only
