@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
@@ -23,6 +23,7 @@ const mockStore = {
   islands: [] as LiveItem[],
   vault: [] as VaultItem[],
   importToVault: vi.fn(),
+  replaceVault: vi.fn(),
   appearanceSettings: defaultAppearanceSettings,
   syncLiveTabs: vi.fn(),
 };
@@ -80,10 +81,11 @@ const validExport = JSON.stringify({
 
 describe('TransferDialog', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     mockStore.islands = [liveTab];
     mockStore.vault = [vaultTab];
     mockStore.importToVault.mockResolvedValue({ success: true, addedGroups: 0, addedTabs: 1, skippedDuplicates: 0 });
+    mockStore.replaceVault.mockResolvedValue({ success: true, replacedGroups: 0, replacedTabs: 1 });
     transferFilesMock.copyTextToClipboard.mockResolvedValue(true);
     transferServiceMock.captureCurrentWindowId.mockResolvedValue(1);
   });
@@ -240,6 +242,377 @@ describe('TransferDialog', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent(
       'There is not enough storage space to add this import. Your vault was not changed.'
+    );
+  });
+
+  const openReplacePreview = async (exportText: string = validExport) => {
+    fireEvent.change(screen.getByLabelText('Paste shared export'), { target: { value: exportText } });
+    await userEvent.click(screen.getByRole('button', { name: /Preview pasted text/ }));
+  };
+
+  const chooseReplaceDestination = async () => {
+    await userEvent.click(screen.getByRole('radio', { name: /Replace vault/ }));
+  };
+
+  const openReplaceConfirm = async () => {
+    await chooseReplaceDestination();
+    await userEvent.click(screen.getByRole('button', { name: 'Replace vault...' }));
+  };
+
+  it('shows replace vault as a destination option that is not selected by default', async () => {
+    render(<TransferDialog initialTab="import" onClose={vi.fn()} />);
+    await openReplacePreview();
+
+    expect(screen.getByRole('radio', { name: /Replace vault/ })).not.toBeChecked();
+    expect(screen.getByRole('radio', { name: /Add to vault/ })).toBeChecked();
+    expect(screen.getByRole('button', { name: /Add to vault/ })).toBeEnabled();
+  });
+
+  it('asks for confirmation before replacing and lets the user cancel', async () => {
+    const onClose = vi.fn();
+    render(<TransferDialog initialTab="import" onClose={onClose} />);
+    await openReplacePreview();
+
+    await openReplaceConfirm();
+
+    const confirmDialog = screen.getByRole('alertdialog');
+    expect(confirmDialog).toHaveTextContent('Replace the vault?');
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    expect(mockStore.replaceVault).not.toHaveBeenCalled();
+    expect(mockStore.importToVault).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(mockStore.replaceVault).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Replace vault...' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Replace vault...' })).toHaveFocus();
+    expect(screen.getByRole('radio', { name: /Replace vault/ })).toBeChecked();
+  });
+
+  it('closes only the replace confirmation on Escape', async () => {
+    const onClose = vi.fn();
+    render(<TransferDialog initialTab="import" onClose={onClose} />);
+    await openReplacePreview();
+
+    await openReplaceConfirm();
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+
+    await userEvent.keyboard('{Escape}');
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('replaces the vault after confirmation without downloading a backup', async () => {
+    render(<TransferDialog initialTab="import" onClose={vi.fn()} />);
+    await openReplacePreview();
+
+    await openReplaceConfirm();
+    await userEvent.click(screen.getByRole('button', { name: 'Replace vault' }));
+
+    expect(mockStore.replaceVault).toHaveBeenCalledWith([
+      expect.objectContaining({ title: 'Imported', url: 'https://imported.test' }),
+    ]);
+    expect(mockStore.importToVault).not.toHaveBeenCalled();
+    expect(transferFilesMock.downloadTextFile).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.getByText('Vault replaced')).toBeInTheDocument();
+    expect(screen.getByText('Replaced your vault with 1 tab.')).toBeInTheDocument();
+  });
+
+  it('backs up the current vault without closing the confirmation or replacing it', async () => {
+    render(<TransferDialog initialTab="import" onClose={vi.fn()} />);
+    await openReplacePreview();
+    await openReplaceConfirm();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Backup Current Vault' }));
+
+    expect(transferFilesMock.downloadTextFile).toHaveBeenCalledTimes(1);
+    expect(mockStore.replaceVault).not.toHaveBeenCalled();
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+
+    const [content, fileName, mime] = transferFilesMock.downloadTextFile.mock.calls[0];
+    const backup = JSON.parse(content as string);
+    expect(backup.vault.items).toEqual([
+      expect.objectContaining({ title: 'Saved', url: 'https://saved.test' }),
+    ]);
+    expect(fileName).toMatch(/^vault-\d{4}-\d{2}-\d{2}\.tabmanager\.json$/);
+    expect(mime).toBe('application/json');
+    expect(screen.getByText(
+      `Downloaded ${fileName}. Check your downloads before you replace the vault.`
+    )).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Replace vault' }));
+    expect(mockStore.replaceVault).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Vault replaced')).toBeInTheDocument();
+    expect(screen.queryByText(/The previous vault was downloaded/)).not.toBeInTheDocument();
+  });
+
+  it('shows a backup download error inside the confirmation without replacing', async () => {
+    transferFilesMock.downloadTextFile.mockImplementationOnce(() => {
+      throw new Error('download blocked');
+    });
+    render(<TransferDialog initialTab="import" onClose={vi.fn()} />);
+    await openReplacePreview();
+    await openReplaceConfirm();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Backup Current Vault' }));
+
+    expect(mockStore.replaceVault).not.toHaveBeenCalled();
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The vault backup file could not be downloaded. Check that downloads are allowed and try again. Your vault was not changed.'
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Replace vault' }));
+    expect(mockStore.replaceVault).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Vault replaced')).toBeInTheDocument();
+  });
+
+  it('lets the user try the backup again after a blocked download', async () => {
+    transferFilesMock.downloadTextFile.mockImplementationOnce(() => {
+      throw new Error('download blocked');
+    });
+    render(<TransferDialog initialTab="import" onClose={vi.fn()} />);
+    await openReplacePreview();
+    await openReplaceConfirm();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Backup Current Vault' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The vault backup file could not be downloaded. Check that downloads are allowed and try again. Your vault was not changed.'
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Backup Current Vault' }));
+
+    expect(transferFilesMock.downloadTextFile).toHaveBeenCalledTimes(2);
+    expect(mockStore.replaceVault).not.toHaveBeenCalled();
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText(
+      /Downloaded vault-\d{4}-\d{2}-\d{2}\.tabmanager\.json\. Check your downloads before you replace the vault\./
+    )).toBeInTheDocument();
+  });
+
+  it('shows an error and stays on the preview when replacing the vault fails', async () => {
+    mockStore.replaceVault.mockResolvedValue({
+      success: false,
+      replacedGroups: 0,
+      replacedTabs: 0,
+      error: 'SYNC_FAILED',
+    });
+    render(<TransferDialog initialTab="import" onClose={vi.fn()} />);
+    await openReplacePreview();
+
+    await openReplaceConfirm();
+    await userEvent.click(screen.getByRole('button', { name: 'Replace vault' }));
+
+    expect(mockStore.replaceVault).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.queryByText('Vault replaced')).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The vault could not be replaced. Your vault was not changed.'
+    );
+  });
+
+  it('hides skip existing when replacing and resets replace when switching destination', async () => {
+    const duplicateExport = JSON.stringify({
+      format: 'tab-manager-transfer',
+      version: 1,
+      exportedAt: '',
+      vault: { items: [{ title: 'Duplicate', url: 'https://saved.test' }] },
+    });
+    render(<TransferDialog initialTab="import" onClose={vi.fn()} />);
+    await openReplacePreview(duplicateExport);
+
+    expect(screen.getByRole('checkbox', { name: /already in the vault/ })).toBeInTheDocument();
+    await chooseReplaceDestination();
+    expect(screen.queryByRole('checkbox', { name: /already in the vault/ })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('radio', { name: /Open in new window/ }));
+    expect(screen.getByRole('radio', { name: /Replace vault/ })).not.toBeChecked();
+    expect(screen.getByRole('radio', { name: /Open in new window/ })).toBeChecked();
+
+    await userEvent.click(screen.getByRole('radio', { name: /Add to vault/ }));
+    expect(screen.getByRole('radio', { name: /Replace vault/ })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /already in the vault/ })).toBeInTheDocument();
+  });
+
+  it('resets replace after the confirmation is closed and unchecks on a new import', async () => {
+    render(<TransferDialog initialTab="import" onClose={vi.fn()} />);
+    await openReplacePreview();
+
+    await openReplaceConfirm();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await userEvent.click(screen.getByRole('button', { name: /Change/ }));
+    await openReplacePreview();
+    expect(screen.getByRole('radio', { name: /Replace vault/ })).not.toBeChecked();
+    expect(screen.getByRole('radio', { name: /Add to vault/ })).toBeChecked();
+  });
+
+  it('locks the confirmation while the vault is being replaced', async () => {
+    let resolveReplace: ((value: { success: boolean; replacedGroups: number; replacedTabs: number }) => void) | undefined;
+    mockStore.replaceVault.mockImplementation(
+      () => new Promise((resolve) => { resolveReplace = resolve; })
+    );
+    const onClose = vi.fn();
+    render(<TransferDialog initialTab="import" onClose={onClose} />);
+    await openReplacePreview();
+
+    await openReplaceConfirm();
+    await userEvent.click(screen.getByRole('button', { name: 'Replace vault' }));
+
+    expect(screen.getByRole('button', { name: 'Replacing...' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Backup Current Vault' })).toBeDisabled();
+
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    const confirmDialog = screen.getByRole('alertdialog');
+    fireEvent.mouseDown(confirmDialog.parentElement as Element);
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+
+    await act(async () => {
+      resolveReplace?.({ success: true, replacedGroups: 0, replacedTabs: 1 });
+    });
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.getByText('Vault replaced')).toBeInTheDocument();
+  });
+
+  it('ignores a second replace click before state updates lock the buttons', async () => {
+    let resolveReplace: ((value: { success: boolean; replacedGroups: number; replacedTabs: number }) => void) | undefined;
+    mockStore.replaceVault.mockImplementation(
+      () => new Promise((resolve) => { resolveReplace = resolve; })
+    );
+    render(<TransferDialog initialTab="import" onClose={vi.fn()} />);
+    await openReplacePreview();
+
+    await openReplaceConfirm();
+    const confirmButton = screen.getByRole('button', { name: 'Replace vault' });
+
+    act(() => {
+      confirmButton.click();
+      confirmButton.click();
+    });
+
+    expect(mockStore.replaceVault).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveReplace?.({ success: true, replacedGroups: 0, replacedTabs: 1 });
+    });
+    expect(screen.getByText('Vault replaced')).toBeInTheDocument();
+  });
+
+    it('can back up repeatedly and uses the latest vault state on each click', async () => {
+    render(<TransferDialog initialTab="import" onClose={vi.fn()} />);
+    await openReplacePreview();
+    await openReplaceConfirm();
+
+    mockStore.vault = [
+      ...mockStore.vault,
+      {
+        id: 'vault-tab-2',
+        title: 'Added later',
+        url: 'https://later.test',
+        favicon: '',
+        savedAt: 2,
+        originalId: 2,
+      },
+    ];
+    await userEvent.click(screen.getByRole('button', { name: 'Backup Current Vault' }));
+
+    mockStore.vault = [
+      ...mockStore.vault,
+      {
+        id: 'vault-tab-3',
+        title: 'Added third',
+        url: 'https://third.test',
+        favicon: '',
+        savedAt: 3,
+        originalId: 3,
+      },
+    ];
+    await userEvent.click(screen.getByRole('button', { name: 'Backup Current Vault' }));
+
+    expect(transferFilesMock.downloadTextFile).toHaveBeenCalledTimes(2);
+    expect(mockStore.replaceVault).not.toHaveBeenCalled();
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    const first = JSON.parse(transferFilesMock.downloadTextFile.mock.calls[0][0] as string);
+    const second = JSON.parse(transferFilesMock.downloadTextFile.mock.calls[1][0] as string);
+    expect(first.vault.items.map((item: { url: string }) => item.url)).toEqual([
+      'https://saved.test',
+      'https://later.test',
+    ]);
+    expect(second.vault.items.map((item: { url: string }) => item.url)).toEqual([
+      'https://saved.test',
+      'https://later.test',
+      'https://third.test',
+    ]);
+  });
+
+  it('handles replacing an empty vault and backs up an empty vault file', async () => {
+    mockStore.vault = [];
+    render(<TransferDialog initialTab="import" onClose={vi.fn()} />);
+    await openReplacePreview();
+    await openReplaceConfirm();
+
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(
+      'This replaces your empty vault with 1 tab from this import.'
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Backup Current Vault' }));
+
+    expect(transferFilesMock.downloadTextFile).toHaveBeenCalledTimes(1);
+    expect(mockStore.replaceVault).not.toHaveBeenCalled();
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    const [content] = transferFilesMock.downloadTextFile.mock.calls[0];
+    expect(JSON.parse(content as string).vault.items).toEqual([]);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Replace vault' }));
+    expect(mockStore.replaceVault).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Vault replaced')).toBeInTheDocument();
+  });
+
+  it('can retry replacing the vault after a failed replace', async () => {
+    mockStore.replaceVault
+      .mockResolvedValueOnce({ success: false, replacedGroups: 0, replacedTabs: 0, error: 'SYNC_FAILED' })
+      .mockResolvedValueOnce({ success: true, replacedGroups: 0, replacedTabs: 1 });
+    render(<TransferDialog initialTab="import" onClose={vi.fn()} />);
+    await openReplacePreview();
+
+    await openReplaceConfirm();
+    await userEvent.click(screen.getByRole('button', { name: 'Replace vault' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The vault could not be replaced. Your vault was not changed.'
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Replace vault...' }));
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Replace vault' }));
+
+    expect(mockStore.replaceVault).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Vault replaced')).toBeInTheDocument();
+  });
+
+  it('shows a clear error when the import is empty for replace', async () => {
+    mockStore.replaceVault.mockResolvedValue({
+      success: false,
+      replacedGroups: 0,
+      replacedTabs: 0,
+      error: 'EMPTY_IMPORT',
+    });
+    render(<TransferDialog initialTab="import" onClose={vi.fn()} />);
+    await openReplacePreview();
+
+    await openReplaceConfirm();
+    await userEvent.click(screen.getByRole('button', { name: 'Replace vault' }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'This import has no items to put in the vault. Your vault was not changed.'
     );
   });
 });

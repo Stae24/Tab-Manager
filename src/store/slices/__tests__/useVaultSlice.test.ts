@@ -1220,6 +1220,182 @@ describe('useVaultSlice', () => {
     });
   });
 
+  describe('replaceVault', () => {
+    const replaceItems: TransferItem[] = [
+      { title: 'Loose Tab', url: 'https://new.test' },
+      {
+        title: 'Imported Group',
+        color: 'blue',
+        collapsed: true,
+        tabs: [
+          { title: 'A', url: 'https://a.test', pinned: true },
+          { title: 'B', url: 'https://b.test', discarded: true },
+        ],
+      },
+    ];
+
+    it('replaces existing vault items and persists the new vault', async () => {
+      const existing = createMockVaultItem({ id: 'vault-old', url: 'https://old.test' });
+      store = createTestStore({ vault: [existing] });
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota());
+      vi.mocked(vaultService.saveVault).mockResolvedValue({ success: true });
+
+      const result = await store.getState().replaceVault(replaceItems);
+
+      expect(result).toEqual({ success: true, replacedGroups: 1, replacedTabs: 3 });
+      const vault = store.getState().vault;
+      expect(vault).toHaveLength(2);
+      expect(vault.some((item) => item.id === 'vault-old')).toBe(false);
+      expect(vault[0]).toMatchObject({ title: 'Loose Tab', url: 'https://new.test' });
+      const group = vault[1] as Extract<VaultItem, { tabs: unknown[] }>;
+      expect(group).toMatchObject({ title: 'Imported Group', color: 'blue', collapsed: true });
+      expect(group.tabs.map((tab) => tab.url)).toEqual(['https://a.test', 'https://b.test']);
+      expect(vaultService.saveVault).toHaveBeenCalledWith(
+        vault,
+        expect.objectContaining({ syncEnabled: true })
+      );
+    });
+
+    it('keeps imported tabs even when their URLs exist in the old vault', async () => {
+      const existing = createMockVaultTab({ id: 'vault-old', url: 'https://new.test' });
+      store = createTestStore({ vault: [existing] });
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota());
+      vi.mocked(vaultService.saveVault).mockResolvedValue({ success: true });
+
+      const result = await store.getState().replaceVault(replaceItems);
+
+      expect(result).toEqual({ success: true, replacedGroups: 1, replacedTabs: 3 });
+      expect(store.getState().vault.some((item) => item.id === 'vault-old')).toBe(false);
+      expect(store.getState().vault[0]).toMatchObject({ title: 'Loose Tab', url: 'https://new.test' });
+    });
+
+    it('refuses to replace the vault with an empty import', async () => {
+      const existing = createMockVaultItem({ id: 'vault-old' });
+      store = createTestStore({ vault: [existing] });
+
+      const result = await store.getState().replaceVault([]);
+
+      expect(result).toEqual({ success: false, replacedGroups: 0, replacedTabs: 0, error: 'EMPTY_IMPORT' });
+      expect(store.getState().vault).toEqual([existing]);
+      expect(vaultService.saveVault).not.toHaveBeenCalled();
+    });
+
+    it('returns QUOTA_EXCEEDED and keeps the old vault when sync is off', async () => {
+      const existing = createMockVaultItem({ id: 'vault-old' });
+      store = createTestStore({
+        vault: [existing],
+        effectiveSyncEnabled: true,
+        appearanceSettings: { ...defaultAppearanceSettings, vaultSyncEnabled: false },
+      });
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota({ total: 100, available: 0, percentage: 1 }));
+
+      const result = await store.getState().replaceVault(replaceItems);
+
+      expect(result).toEqual({ success: false, replacedGroups: 0, replacedTabs: 0, error: 'QUOTA_EXCEEDED' });
+      expect(store.getState().vault).toEqual([existing]);
+      expect(vaultService.saveVault).not.toHaveBeenCalled();
+    });
+
+    it('switches to local storage and replaces the vault when quota is exceeded with sync on', async () => {
+      const existing = createMockVaultItem({ id: 'vault-old' });
+      store = createTestStore({ vault: [existing] });
+      vi.mocked(quotaService.getVaultQuota)
+        .mockResolvedValueOnce(createMockQuota({ total: 100, available: 0, percentage: 1 }))
+        .mockResolvedValue(createMockQuota());
+      vi.mocked(vaultService.disableVaultSync).mockResolvedValue({ success: true });
+      vi.mocked(vaultService.saveVault).mockResolvedValue({ success: true });
+
+      const result = await store.getState().replaceVault(replaceItems);
+
+      expect(result).toEqual({ success: true, replacedGroups: 1, replacedTabs: 3 });
+      expect(store.getState().effectiveSyncEnabled).toBe(false);
+      expect(store.getState().appearanceSettings.vaultSyncEnabled).toBe(false);
+      expect(vaultService.disableVaultSync).toHaveBeenCalled();
+      expect(store.getState().vault.some((item) => item.id === 'vault-old')).toBe(false);
+    });
+
+    it('keeps the old vault when disabling sync fails after quota exhaustion', async () => {
+      const existing = createMockVaultItem({ id: 'vault-old' });
+      store = createTestStore({ vault: [existing] });
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota({ total: 100, available: 0, percentage: 1 }));
+      vi.mocked(vaultService.disableVaultSync).mockResolvedValue({ success: false, error: 'SYNC_FAILED' });
+
+      const result = await store.getState().replaceVault(replaceItems);
+
+      expect(result).toEqual({ success: false, replacedGroups: 0, replacedTabs: 0, error: 'SYNC_FAILED' });
+      expect(store.getState().vault).toEqual([existing]);
+      expect(vaultService.saveVault).not.toHaveBeenCalled();
+    });
+
+    it('rolls back to the old vault when persistence fails', async () => {
+      const existing = createMockVaultItem({ id: 'vault-old' });
+      store = createTestStore({ vault: [existing] });
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota());
+      vi.mocked(vaultService.saveVault).mockResolvedValue({ success: false, error: 'SYNC_FAILED' });
+
+      const result = await store.getState().replaceVault(replaceItems);
+
+      expect(result).toEqual({ success: false, replacedGroups: 0, replacedTabs: 0, error: 'SYNC_FAILED' });
+      expect(store.getState().vault).toEqual([existing]);
+    });
+
+    it('rolls back to the old vault when saving throws', async () => {
+      const existing = createMockVaultItem({ id: 'vault-old' });
+      store = createTestStore({ vault: [existing] });
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota());
+      vi.mocked(vaultService.saveVault).mockRejectedValue(new Error('storage failed'));
+
+      const result = await store.getState().replaceVault(replaceItems);
+
+      expect(result).toEqual({ success: false, replacedGroups: 0, replacedTabs: 0, error: 'SYNC_FAILED' });
+      expect(store.getState().vault).toEqual([existing]);
+    });
+
+    it('keeps pinned and muted hints but skips frozen hints by default', async () => {
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota());
+      vi.mocked(vaultService.saveVault).mockResolvedValue({ success: true });
+
+      await store.getState().replaceVault([
+        { title: 'Hints', url: 'https://hints.test', pinned: true, muted: true, discarded: true },
+      ]);
+
+      const tab = store.getState().vault[0] as VaultTab;
+      expect(tab.wasPinned).toBe(true);
+      expect(tab.wasMuted).toBe(true);
+      expect(tab.wasFrozen).toBeUndefined();
+    });
+
+    it('keeps frozen hints when restoreFrozenState is on', async () => {
+      store = createTestStore({
+        appearanceSettings: { ...defaultAppearanceSettings, restoreFrozenState: true },
+      });
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota());
+      vi.mocked(vaultService.saveVault).mockResolvedValue({ success: true });
+
+      await store.getState().replaceVault([
+        { title: 'Frozen', url: 'https://frozen.test', discarded: true },
+      ]);
+
+      expect((store.getState().vault[0] as VaultTab).wasFrozen).toBe(true);
+    });
+
+    it('replaces the vault with a group that has no tabs', async () => {
+      const existing = createMockVaultItem({ id: 'vault-old' });
+      store = createTestStore({ vault: [existing] });
+      vi.mocked(quotaService.getVaultQuota).mockResolvedValue(createMockQuota());
+      vi.mocked(vaultService.saveVault).mockResolvedValue({ success: true });
+
+      const result = await store.getState().replaceVault([
+        { title: 'Empty Group', color: 'red', tabs: [] },
+      ]);
+
+      expect(result).toEqual({ success: true, replacedGroups: 1, replacedTabs: 0 });
+      const vault = store.getState().vault;
+      expect(vault).toHaveLength(1);
+      expect(vault[0]).toMatchObject({ title: 'Empty Group', color: 'red', tabs: [] });
+    });
+  });
+
   describe('deleteEmptyVaultGroups', () => {
     it('removes empty groups and keeps non-empty groups and loose tabs', async () => {
       const emptyGroup = { id: 'vault-group-empty-1', title: 'Empty', color: 'blue', collapsed: false, tabs: [], savedAt: 1, originalId: 1 };

@@ -23,7 +23,7 @@ import { useStore } from '../store/useStore';
 import { DIALOG_PADDING_DEFAULT } from '../constants';
 import type { VaultItem, VaultTab } from '../types/index';
 import type { TransferDialogTab } from '../store/slices/useUISlice';
-import type { VaultImportResult } from '../store/slices/useVaultSlice';
+import type { VaultImportResult, VaultReplaceResult } from '../store/slices/useVaultSlice';
 import { transferService, type WindowImportResult } from '../services/transferService';
 import {
   MAX_TRANSFER_BYTES,
@@ -64,16 +64,18 @@ interface TransferDialogProps {
 }
 
 type ImportStage = 'input' | 'preview' | 'result';
-type ImportDestination = 'vault' | 'current-window' | 'new-window';
+type ImportDestination = 'vault' | 'replace-vault' | 'current-window' | 'new-window';
 
 type ImportOutcome =
   | { kind: 'vault'; result: VaultImportResult }
-  | { kind: 'window'; destination: Exclude<ImportDestination, 'vault'>; result: WindowImportResult };
+  | { kind: 'replace'; result: VaultReplaceResult }
+  | { kind: 'window'; destination: Exclude<ImportDestination, 'vault' | 'replace-vault'>; result: WindowImportResult };
 
 const PREVIEW_ITEM_LIMIT = 30;
 const MAX_PASTE_QUICK_BYTES = 1024 * 1024;
 const importDestinationDescriptions: Record<ImportDestination, string> = {
   vault: 'Save without opening any tabs.',
+  'replace-vault': 'Delete the vault and use this import instead. You will confirm first.',
   'current-window': 'Append after the tabs already open.',
   'new-window': 'Build a separate, focused window.'
 };
@@ -118,6 +120,18 @@ function formatVaultError(error?: string): string {
   }
 }
 
+function formatVaultReplaceError(error?: string): string {
+  switch (error) {
+    case 'QUOTA_EXCEEDED':
+      return 'There is not enough storage space to replace your vault. Your vault was not changed.';
+    case 'EMPTY_IMPORT':
+      return 'This import has no items to put in the vault. Your vault was not changed.';
+    case 'SYNC_FAILED':
+    default:
+      return 'The vault could not be replaced. Your vault was not changed.';
+  }
+}
+
 function collectVaultUrls(vault: VaultItem[]): string[] {
   const urls: string[] = [];
   for (const item of vault) {
@@ -131,6 +145,9 @@ function collectVaultUrls(vault: VaultItem[]): string[] {
 }
 
 function getOutcomeNotes(outcome: ImportOutcome): string[] {
+  if (outcome.kind === 'replace') {
+    return [];
+  }
   if (outcome.kind === 'vault') {
     const notes: string[] = [];
     if (outcome.result.skippedDuplicates > 0) {
@@ -216,17 +233,21 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
   const islands = useStore((state) => state.islands);
   const vault = useStore((state) => state.vault);
   const importToVault = useStore((state) => state.importToVault);
+  const replaceVault = useStore((state) => state.replaceVault);
   const restorePinnedState = useStore((state) => state.appearanceSettings.restorePinnedState);
   const restoreMutedState = useStore((state) => state.appearanceSettings.restoreMutedState);
   const restoreFrozenState = useStore((state) => state.appearanceSettings.restoreFrozenState);
   const dialogPadding = useStore((state) => state.appearanceSettings.dialogPadding) ?? DIALOG_PADDING_DEFAULT;
 
   const panelRef = useRef<HTMLDivElement>(null);
+  const confirmPanelRef = useRef<HTMLDivElement>(null);
+  const confirmCancelRef = useRef<HTMLButtonElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const copyResetTimerRef = useRef<number | null>(null);
   const copyRequestRef = useRef(0);
   const fileReadRequestRef = useRef(0);
   const targetWindowPromiseRef = useRef<Promise<number | null> | null>(null);
+  const importInFlightRef = useRef(false);
 
   const [activeTab, setActiveTab] = useState<TransferDialogTab>(initialTab);
 
@@ -251,6 +272,8 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
   const [parsedImport, setParsedImport] = useState<ParsedTransfer | null>(null);
   const [importDestination, setImportDestination] = useState<ImportDestination>('vault');
   const [skipExisting, setSkipExisting] = useState(false);
+  const [showReplaceConfirm, setShowReplaceConfirm] = useState(false);
+  const [backupStatus, setBackupStatus] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [isReadingFile, setIsReadingFile] = useState(false);
@@ -306,17 +329,25 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
 
   const remainingVaultTabs = parsedImport ? parsedImport.stats.tabs - (skipExisting ? duplicateCount : 0) : 0;
   const canImportVault = parsedImport
-    ? (skipExisting ? remainingVaultTabs > 0 || emptyGroupCount > 0 : importItems.length > 0)
+    ? importDestination === 'replace-vault'
+      ? importItems.length > 0
+      : (skipExisting ? remainingVaultTabs > 0 || emptyGroupCount > 0 : importItems.length > 0)
     : false;
   const canImportWindow = windowPlan.totalTabs > 0;
-  const canImport = importDestination === 'vault' ? canImportVault : canImportWindow;
+  const canImport = importDestination === 'vault' || importDestination === 'replace-vault' ? canImportVault : canImportWindow;
 
   const previewNotes = useMemo(() => {
     if (!parsedImport) return [];
 
     const notes = parsedImport.issues.map((issue) => issue.message);
 
-    if (importDestination === 'vault') {
+    if (importDestination === 'vault' || importDestination === 'replace-vault') {
+      if (importDestination === 'replace-vault') {
+        notes.push(vaultHasContent
+          ? `Your vault will be replaced. ${describeCounts(vaultCounts.groups, vaultCounts.tabs)} currently saved will be removed.`
+          : 'Your vault is empty. This import will become the new vault.');
+        return notes;
+      }
       if (skipExisting && duplicateCount > 0) {
         notes.push(`${plural(duplicateCount, 'tab', 'tabs')} already in the vault will be skipped.`);
       }
@@ -333,7 +364,7 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
       notes.push(`${plural(windowPlan.extractedPinnedTabs, 'pinned tab will', 'pinned tabs will')} open outside ${windowPlan.extractedPinnedTabs === 1 ? 'its group' : 'their groups'}.`);
     }
     return notes;
-  }, [parsedImport, importDestination, skipExisting, duplicateCount, windowPlan]);
+  }, [parsedImport, importDestination, skipExisting, duplicateCount, windowPlan, vaultHasContent, vaultCounts]);
 
   const isLocked = isImporting || isReadingFile;
 
@@ -347,6 +378,15 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
       previousFocus?.focus();
     };
   }, []);
+
+  useEffect(() => {
+    if (!showReplaceConfirm) return;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    confirmCancelRef.current?.focus();
+    return () => {
+      previousFocus?.focus();
+    };
+  }, [showReplaceConfirm]);
 
   const resetExportFeedback = () => {
     copyRequestRef.current += 1;
@@ -438,6 +478,8 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
     setParsedImport(parsed.value);
     setImportDestination('vault');
     setSkipExisting(false);
+    setShowReplaceConfirm(false);
+    setBackupStatus(null);
     setImportStage('preview');
     targetWindowPromiseRef.current = transferService.captureCurrentWindowId();
     return true;
@@ -486,6 +528,8 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
     setParsedImport(null);
     setImportError(null);
     setImportOutcome(null);
+    setShowReplaceConfirm(false);
+    setBackupStatus(null);
     targetWindowPromiseRef.current = null;
   };
 
@@ -496,6 +540,8 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
     setParsedImport(null);
     setImportDestination('vault');
     setSkipExisting(false);
+    setShowReplaceConfirm(false);
+    setBackupStatus(null);
     setInputError(null);
     setImportError(null);
     setImportOutcome(null);
@@ -507,15 +553,47 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
     }
   };
 
-  const handleConfirmImport = async () => {
-    if (!parsedImport || !canImport || isImporting) return;
+  const handleBackupCurrentVault = () => {
+    if (isImporting) return;
+    const fileName = getTransferFileName('vault', TRANSFER_FILE_SUFFIX);
+    try {
+      const currentVault = useStore.getState().vault;
+      const backupDocument = buildTransferDocument({ vault: currentVault });
+      downloadTextFile(serializeTransferDocument(backupDocument), fileName, TRANSFER_JSON_MIME);
+      setBackupStatus({
+        kind: 'success',
+        message: `Downloaded ${fileName}. Check your downloads before you replace the vault.`
+      });
+    } catch (error) {
+      logger.error('TransferDialog', 'Failed to download vault backup before replace:', error);
+      setBackupStatus({
+        kind: 'error',
+        message: 'The vault backup file could not be downloaded. Check that downloads are allowed and try again. Your vault was not changed.'
+      });
+    }
+  };
 
+  const executeImport = async () => {
+    if (!parsedImport || !canImport || isImporting || importInFlightRef.current) return;
+
+    importInFlightRef.current = true;
     setIsImporting(true);
     setImportError(null);
     const items = getTransferItems(parsedImport.document);
 
     try {
-      if (importDestination === 'vault') {
+      if (importDestination === 'vault' || importDestination === 'replace-vault') {
+        if (importDestination === 'replace-vault') {
+          const replaceResult = await replaceVault(items);
+          if (!replaceResult.success) {
+            setImportError(formatVaultReplaceError(replaceResult.error));
+            return;
+          }
+          setImportOutcome({ kind: 'replace', result: replaceResult });
+          setImportStage('result');
+          return;
+        }
+
         const vaultResult = await importToVault(items, { skipExisting });
         if (!vaultResult.success) {
           setImportError(formatVaultError(vaultResult.error));
@@ -558,12 +636,40 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
       logger.error('TransferDialog', 'Import failed unexpectedly:', error);
       setImportError('The import could not be completed. No existing tabs or vault entries were changed.');
     } finally {
+      importInFlightRef.current = false;
       setIsImporting(false);
+      setShowReplaceConfirm(false);
+      setBackupStatus(null);
     }
+  };
+
+  const handleConfirmImport = () => {
+    if (!parsedImport || !canImport || isImporting) return;
+    if (importDestination === 'replace-vault') {
+      setImportError(null);
+      setBackupStatus(null);
+      setShowReplaceConfirm(true);
+      return;
+    }
+    void executeImport();
+  };
+
+  const handleCancelReplaceConfirm = () => {
+    if (isImporting) return;
+    setShowReplaceConfirm(false);
+    setBackupStatus(null);
   };
 
   const handleOverlayKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape') {
+      if (showReplaceConfirm) {
+        event.preventDefault();
+        if (!isImporting) {
+          setShowReplaceConfirm(false);
+          setBackupStatus(null);
+        }
+        return;
+      }
       if (!isLocked) {
         event.preventDefault();
         onClose();
@@ -571,9 +677,11 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
       return;
     }
 
-    if (event.key !== 'Tab' || !panelRef.current) return;
+    if (event.key !== 'Tab') return;
+    const container = showReplaceConfirm ? confirmPanelRef.current : panelRef.current;
+    if (!container) return;
 
-    const focusable = Array.from(panelRef.current.querySelectorAll<HTMLElement>(
+    const focusable = Array.from(container.querySelectorAll<HTMLElement>(
       'button:not([disabled]), [href], input:not([disabled]):not([type="file"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
     )).filter((element) => element.getAttribute('aria-hidden') !== 'true');
 
@@ -586,7 +694,7 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
     const last = focusable[focusable.length - 1];
     const activeElement = document.activeElement;
 
-    if (event.shiftKey && (activeElement === first || activeElement === panelRef.current)) {
+    if (event.shiftKey && (activeElement === first || activeElement === container)) {
       event.preventDefault();
       last.focus();
     } else if (!event.shiftKey && activeElement === last) {
@@ -818,7 +926,7 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
       )}
 
       <p className="text-[10px] leading-relaxed text-gx-subtle">
-        Imports never replace what you already have. Files and pasted text are checked before anything is added.
+        Imports add to what you already have unless you choose to replace your vault. Files and pasted text are checked before anything is added.
       </p>
     </div>
   );
@@ -832,6 +940,7 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
       icon: React.ElementType;
     }> = [
       { value: 'vault', label: 'Add to vault', icon: Save },
+      { value: 'replace-vault', label: 'Replace vault', icon: AlertTriangle },
       { value: 'current-window', label: 'Add to current window', icon: AppWindow },
       { value: 'new-window', label: 'Open in new window', icon: Upload }
     ];
@@ -865,18 +974,23 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
 
         <div>
           <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-gx-muted">Where should it go?</div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {destinationOptions.map((option) => {
               const Icon = option.icon;
               const selected = importDestination === option.value;
+              const isReplace = option.value === 'replace-vault';
               return (
                 <label
                   key={option.value}
                   className={cn(
                     'flex cursor-pointer items-start gap-2 rounded-lg border p-3 transition-colors',
-                    selected
-                      ? 'border-gx-accent bg-gx-accent/10'
-                      : 'border-gx-border bg-gx-dark/20 hover:border-gx-accent/40',
+                    isReplace
+                      ? selected
+                        ? 'border-red-500/40 bg-red-500/10'
+                        : 'border-gx-border bg-gx-dark/20 hover:border-red-500/40 hover:bg-red-500/5'
+                      : selected
+                        ? 'border-gx-accent bg-gx-accent/10'
+                        : 'border-gx-border bg-gx-dark/20 hover:border-gx-accent/40',
                     isImporting && 'cursor-wait opacity-60'
                   )}
                 >
@@ -888,13 +1002,33 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
                     disabled={isImporting}
                     onChange={() => {
                       setImportDestination(option.value);
+                      setShowReplaceConfirm(false);
+                      setBackupStatus(null);
                       setImportError(null);
                     }}
-                    className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 accent-gx-accent"
+                    className={cn(
+                      'mt-0.5 h-3.5 w-3.5 flex-shrink-0',
+                      isReplace ? 'accent-gx-red' : 'accent-gx-accent'
+                    )}
                   />
                   <span className="min-w-0">
-                    <span className="flex items-center gap-1.5 text-xs font-bold text-gx-text">
-                      <Icon size={13} className="flex-shrink-0 text-gx-muted" />
+                    <span className={cn(
+                      'flex items-center gap-1.5 text-xs font-bold',
+                      isReplace && selected ? 'text-red-300' : 'text-gx-text'
+                    )}>
+                      <Icon
+                        size={13}
+                        className={cn(
+                          'flex-shrink-0',
+                          isReplace
+                            ? selected
+                              ? 'text-red-400'
+                              : 'text-red-400/80'
+                            : selected
+                              ? 'text-gx-accent'
+                              : 'text-gx-muted'
+                        )}
+                      />
                       <span>{option.label}</span>
                     </span>
                     <span className="mt-0.5 block text-[10px] leading-relaxed text-gx-muted">
@@ -925,7 +1059,7 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
           </label>
         )}
 
-        {importDestination !== 'vault' && (
+        {importDestination !== 'vault' && importDestination !== 'replace-vault' && (
           <div className="rounded-lg border border-gx-border bg-gx-dark/20 px-3 py-2 text-[10px] leading-relaxed text-gx-muted">
             {importDestination === 'current-window'
               ? 'The destination window is remembered from when this preview opened.'
@@ -952,11 +1086,15 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
 
     const windowOutcome = importOutcome.kind === 'window' ? importOutcome : null;
     const vaultOutcome = importOutcome.kind === 'vault' ? importOutcome : null;
+    const replaceOutcome = importOutcome.kind === 'replace' ? importOutcome : null;
     const hasIssues = importOutcome.kind === 'window' && importOutcome.result.partial;
     const notes = getOutcomeNotes(importOutcome);
 
     let summary = '';
-    if (vaultOutcome) {
+    if (replaceOutcome) {
+      const { replacedGroups, replacedTabs } = replaceOutcome.result;
+      summary = `Replaced your vault with ${describeCounts(replacedGroups, replacedTabs)}.`;
+    } else if (vaultOutcome) {
       const { addedGroups, addedTabs } = vaultOutcome.result;
       summary = addedGroups + addedTabs > 0
         ? `Added ${describeCounts(addedGroups, addedTabs)} to your vault.`
@@ -980,7 +1118,7 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
             : <CheckCircle2 size={24} />}
         </div>
         <h3 className="text-base font-bold text-gx-text">
-          {hasIssues ? 'Imported with issues' : 'Import complete'}
+          {hasIssues ? 'Imported with issues' : replaceOutcome ? 'Vault replaced' : 'Import complete'}
         </h3>
         <p className="mt-1 max-w-md text-xs leading-relaxed text-gx-muted">{summary}</p>
         {windowOutcome?.destination === 'new-window' && windowOutcome.result.addedTabs > 0 && (
@@ -1066,18 +1204,29 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
           </button>
           <button
             type="button"
-            onClick={() => { void handleConfirmImport(); }}
+            onClick={handleConfirmImport}
             disabled={!canImport || isImporting}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-gx-accent px-3 py-2.5 text-xs font-bold text-gx-dark transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+            className={cn(
+              'inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-40',
+              importDestination === 'replace-vault'
+                ? 'border border-red-500/40 bg-red-500/15 text-red-300 transition-colors hover:bg-red-500/25'
+                : 'bg-gx-accent text-gx-dark transition-opacity hover:opacity-90'
+            )}
           >
-            {isImporting ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}
+            {isImporting
+              ? <Loader2 size={15} className="animate-spin" />
+              : importDestination === 'replace-vault'
+                ? <AlertTriangle size={15} />
+                : <Upload size={15} />}
             {isImporting
               ? 'Importing...'
-              : importDestination === 'vault'
-                ? 'Add to vault'
-                : importDestination === 'current-window'
-                  ? 'Add to current window'
-                  : 'Open in new window'}
+              : importDestination === 'replace-vault'
+                ? 'Replace vault...'
+                : importDestination === 'vault'
+                  ? 'Add to vault'
+                  : importDestination === 'current-window'
+                    ? 'Add to current window'
+                    : 'Open in new window'}
           </button>
         </div>
       );
@@ -1113,6 +1262,7 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
     <div
       className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-2 backdrop-blur-sm sm:p-4"
       onMouseDown={(event) => {
+        if (showReplaceConfirm) return;
         if (event.target === event.currentTarget && !isLocked) onClose();
       }}
       onKeyDown={handleOverlayKeyDown}
@@ -1211,6 +1361,94 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
           </div>
         )}
       </div>
+
+      {showReplaceConfirm && parsedImport && sourceStats && (
+        <div
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-black/70 p-2 backdrop-blur-sm sm:p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !isImporting) {
+              setShowReplaceConfirm(false);
+              setBackupStatus(null);
+            }
+          }}
+          onDragOver={(event) => {
+            if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+          }}
+          onDrop={(event) => event.preventDefault()}
+        >
+          <div
+            ref={confirmPanelRef}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="transfer-replace-title"
+            aria-describedby="transfer-replace-description"
+            tabIndex={-1}
+            className="w-full max-w-md rounded-xl border border-red-500/30 bg-gx-gray p-4 text-gx-text shadow-2xl outline-none"
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-red-500/15 text-red-400">
+                <AlertTriangle size={18} />
+              </div>
+              <div className="min-w-0">
+                <h3 id="transfer-replace-title" className="text-sm font-bold text-gx-text">Replace the vault?</h3>
+                <p id="transfer-replace-description" className="mt-1 text-[11px] leading-relaxed text-gx-muted">
+                  {vaultHasContent
+                    ? `This deletes ${describeCounts(vaultCounts.groups, vaultCounts.tabs)} currently saved in your vault and replaces them with ${describeCounts(sourceStats.groups, sourceStats.tabs)} from this import.`
+                    : `This replaces your empty vault with ${describeCounts(sourceStats.groups, sourceStats.tabs)} from this import.`}
+                </p>
+                <p className="mt-2 text-[11px] leading-relaxed text-gx-muted">
+                  This cannot be undone unless you back up the current vault first. Use "Backup Current Vault" to download a copy, then choose "Replace vault" when the backup is saved.
+                </p>
+              </div>
+            </div>
+            {backupStatus && (
+              <div
+                role={backupStatus.kind === 'error' ? 'alert' : 'status'}
+                className={cn(
+                  'mt-3 flex items-start gap-2 rounded-lg border p-2.5 text-[11px] leading-relaxed',
+                  backupStatus.kind === 'error'
+                    ? 'border-gx-red/30 bg-gx-red/10 text-gx-text'
+                    : 'border-green-500/30 bg-green-500/10 text-green-300'
+                )}
+              >
+                {backupStatus.kind === 'error'
+                  ? <AlertTriangle size={14} className="mt-0.5 flex-shrink-0 text-gx-red" />
+                  : <CheckCircle2 size={14} className="mt-0.5 flex-shrink-0" />}
+                <span className="min-w-0 break-words">{backupStatus.message}</span>
+              </div>
+            )}
+            <div className="mt-4 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={handleBackupCurrentVault}
+                disabled={isImporting}
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-gx-accent px-3 py-2.5 text-xs font-bold text-gx-dark transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Download size={15} />
+                Backup Current Vault
+              </button>
+              <button
+                type="button"
+                onClick={() => { void executeImport(); }}
+                disabled={isImporting}
+                className="inline-flex items-center justify-center gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2.5 text-xs font-bold text-red-300 transition-colors hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {isImporting ? <Loader2 size={15} className="animate-spin" /> : <AlertTriangle size={15} />}
+                {isImporting ? 'Replacing...' : 'Replace vault'}
+              </button>
+              <button
+                ref={confirmCancelRef}
+                type="button"
+                onClick={handleCancelReplaceConfirm}
+                disabled={isImporting}
+                className="inline-flex items-center justify-center rounded-lg border border-gx-border bg-gx-gray px-3 py-2.5 text-xs font-bold text-gx-text transition-colors hover:border-gx-accent/40 hover:bg-gx-accent/10 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

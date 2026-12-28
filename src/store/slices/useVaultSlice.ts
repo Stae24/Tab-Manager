@@ -110,6 +110,13 @@ export interface VaultImportResult {
   error?: string;
 }
 
+export interface VaultReplaceResult {
+  success: boolean;
+  replacedGroups: number;
+  replacedTabs: number;
+  error?: string;
+}
+
 let vaultImportSequence = 0;
 
 function createVaultImportId(kind: 'group' | 'tab'): string {
@@ -137,6 +144,80 @@ function toImportedVaultTab(tab: TransferTab, savedAt: number, includeFrozen: bo
   return vaultTab;
 }
 
+interface BuiltImportedVaultItems {
+  items: VaultItem[];
+  addedGroups: number;
+  addedTabs: number;
+  skippedDuplicates: number;
+}
+
+function buildImportedVaultItems(
+  items: TransferItem[],
+  existingUrls: Set<string>,
+  skipExisting: boolean,
+  savedAt: number,
+  includeFrozen: boolean
+): BuiltImportedVaultItems {
+  const importedItems: VaultItem[] = [];
+  let addedGroups = 0;
+  let addedTabs = 0;
+  let skippedDuplicates = 0;
+
+  for (const item of items) {
+    if (isTransferGroup(item)) {
+      const importedTabs: VaultTab[] = [];
+
+      for (const tab of item.tabs) {
+        const key = normalizeConnectionUrl(tab.url);
+        if (skipExisting && key && existingUrls.has(key)) {
+          skippedDuplicates += 1;
+          continue;
+        }
+
+        if (skipExisting && key) {
+          existingUrls.add(key);
+        }
+
+        importedTabs.push(toImportedVaultTab(tab, savedAt, includeFrozen));
+      }
+
+      if (item.tabs.length > 0 && importedTabs.length === 0) {
+        continue;
+      }
+
+      const importedGroup: VaultIsland = {
+        id: createVaultImportId('group'),
+        title: item.title,
+        color: item.color,
+        collapsed: item.collapsed === true,
+        tabs: importedTabs,
+        savedAt,
+        originalId: -1
+      };
+
+      importedItems.push(importedGroup);
+      addedGroups += 1;
+      addedTabs += importedTabs.length;
+      continue;
+    }
+
+    const key = normalizeConnectionUrl(item.url);
+    if (skipExisting && key && existingUrls.has(key)) {
+      skippedDuplicates += 1;
+      continue;
+    }
+
+    if (skipExisting && key) {
+      existingUrls.add(key);
+    }
+
+    importedItems.push(toImportedVaultTab(item, savedAt, includeFrozen));
+    addedTabs += 1;
+  }
+
+  return { items: importedItems, addedGroups, addedTabs, skippedDuplicates };
+}
+
 export interface VaultSlice {
   vault: VaultItem[];
   vaultQuota: VaultQuotaInfo | null;
@@ -151,6 +232,7 @@ export interface VaultSlice {
   moveToVault: (id: UniversalId) => Promise<void>;
   saveToVault: (item: LiveItem) => Promise<void>;
   importToVault: (items: TransferItem[], options?: { skipExisting?: boolean }) => Promise<VaultImportResult>;
+  replaceVault: (items: TransferItem[]) => Promise<VaultReplaceResult>;
   restoreFromVault: (id: UniversalId) => void;
   removeFromVault: (id: UniversalId) => Promise<void>;
   unsaveVaultTabsByUrl: (url: string) => Promise<void>;
@@ -450,62 +532,18 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
       }
     }
 
-    const importedItems: VaultItem[] = [];
-    let addedGroups = 0;
-    let addedTabs = 0;
-    let skippedDuplicates = 0;
-
-    for (const item of items) {
-      if (isTransferGroup(item)) {
-        const importedTabs: VaultTab[] = [];
-
-        for (const tab of item.tabs) {
-          const key = normalizeConnectionUrl(tab.url);
-          if (skipExisting && key && existingUrls.has(key)) {
-            skippedDuplicates += 1;
-            continue;
-          }
-
-          if (skipExisting && key) {
-            existingUrls.add(key);
-          }
-
-          importedTabs.push(toImportedVaultTab(tab, savedAt, appearanceSettings.restoreFrozenState));
-        }
-
-        if (item.tabs.length > 0 && importedTabs.length === 0) {
-          continue;
-        }
-
-        const importedGroup: VaultIsland = {
-          id: createVaultImportId('group'),
-          title: item.title,
-          color: item.color,
-          collapsed: item.collapsed === true,
-          tabs: importedTabs,
-          savedAt,
-          originalId: -1
-        };
-
-        importedItems.push(importedGroup);
-        addedGroups += 1;
-        addedTabs += importedTabs.length;
-        continue;
-      }
-
-      const key = normalizeConnectionUrl(item.url);
-      if (skipExisting && key && existingUrls.has(key)) {
-        skippedDuplicates += 1;
-        continue;
-      }
-
-      if (skipExisting && key) {
-        existingUrls.add(key);
-      }
-
-      importedItems.push(toImportedVaultTab(item, savedAt, appearanceSettings.restoreFrozenState));
-      addedTabs += 1;
-    }
+    const {
+      items: importedItems,
+      addedGroups,
+      addedTabs,
+      skippedDuplicates
+    } = buildImportedVaultItems(
+      items,
+      existingUrls,
+      skipExisting,
+      savedAt,
+      appearanceSettings.restoreFrozenState
+    );
 
     if (importedItems.length === 0) {
       return { success: true, addedGroups: 0, addedTabs: 0, skippedDuplicates };
@@ -571,6 +609,88 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
 
     logger.info('VaultSlice', `importToVault: Added ${addedGroups} groups and ${addedTabs} tabs`);
     return { success: true, addedGroups, addedTabs, skippedDuplicates };
+  },
+
+  replaceVault: async (items) => {
+    const { vault, appearanceSettings, persistVault, effectiveSyncEnabled } = get();
+    const previousVault = vault;
+    const savedAt = Date.now();
+    const {
+      items: newVault,
+      addedGroups: replacedGroups,
+      addedTabs: replacedTabs
+    } = buildImportedVaultItems(
+      items,
+      new Set<string>(),
+      false,
+      savedAt,
+      appearanceSettings.restoreFrozenState
+    );
+
+    if (newVault.length === 0) {
+      logger.warn('VaultSlice', 'replaceVault: Refusing to replace the vault with an empty import');
+      return { success: false, replacedGroups: 0, replacedTabs: 0, error: 'EMPTY_IMPORT' };
+    }
+
+    const quotaCheck = await checkQuotaBeforeVaultChange(newVault, effectiveSyncEnabled);
+
+    if (!quotaCheck.allowed) {
+      if (appearanceSettings.vaultSyncEnabled) {
+        logger.info('VaultSlice', 'replaceVault: Auto-switching to local storage due to quota');
+        const updated = { ...appearanceSettings, vaultSyncEnabled: false };
+        set({ appearanceSettings: updated, effectiveSyncEnabled: false, showSyncDisabledWarning: true });
+
+        try {
+          await settingsService.saveSettings({ appearanceSettings: updated });
+        } catch (error) {
+          logger.error('VaultSlice', 'Failed to save settings after auto-switch to local:', error);
+          const freshSettings = await settingsService.loadSettings();
+          if (freshSettings.appearanceSettings && isAppearanceSettings(freshSettings.appearanceSettings)) {
+            set({ appearanceSettings: freshSettings.appearanceSettings });
+          }
+        }
+
+        const disableResult = await vaultService.disableVaultSync(newVault);
+        if (!disableResult.success) {
+          return {
+            success: false,
+            replacedGroups: 0,
+            replacedTabs: 0,
+            error: disableResult.error || 'SYNC_FAILED'
+          };
+        }
+
+        set({ vaultQuota: { ...(await quotaService.getVaultQuota()), warningLevel: 'none' as const } });
+      } else {
+        logger.warn('VaultSlice', 'replaceVault: Quota exceeded, cannot replace the vault');
+        return { success: false, replacedGroups: 0, replacedTabs: 0, error: 'QUOTA_EXCEEDED' };
+      }
+    }
+
+    set({ vault: newVault });
+
+    try {
+      const { appearanceSettings: freshSettings } = get();
+      const result = await persistVault(newVault, freshSettings.vaultSyncEnabled, previousVault);
+
+      if (!result.success) {
+        set({ vault: previousVault });
+        logger.error('VaultSlice', `replaceVault: Persistence failed with error ${result.error}. Rolled back.`);
+        return {
+          success: false,
+          replacedGroups: 0,
+          replacedTabs: 0,
+          error: result.error || 'SYNC_FAILED'
+        };
+      }
+    } catch (error) {
+      set({ vault: previousVault });
+      logger.error('VaultSlice', 'replaceVault: Persistence threw an error. Rolled back.', error);
+      return { success: false, replacedGroups: 0, replacedTabs: 0, error: 'SYNC_FAILED' };
+    }
+
+    logger.info('VaultSlice', `replaceVault: Replaced vault with ${replacedGroups} groups and ${replacedTabs} tabs`);
+    return { success: true, replacedGroups, replacedTabs };
   },
 
   restoreFromVault: async (id) => {
