@@ -25,7 +25,7 @@ Fixtures: `context`, `serviceWorker`, `extensionId`, `dashboard`; helpers in `e2
 
 - **Scope locators.** `Delete Duplicates` exists in both panels — scope to `#vault-dropzone`. Use `exact: true` for generic button names like `FREEZE`.
 - **Group titles include the tab count** (`E2E Island2`). Match by substring/regex, not exact.
-- **Settings sections start collapsed**; click the tab then section header before interacting.
+- **Settings sections start collapsed**; click the tab then section header before interacting. Open the panel via `button:has(svg.lucide-settings)` (it has no accessible name). The panel has no Escape handler — close via backdrop or close button.
 - **Search debounces (100ms).** Before executing `/delete`, `/freeze`, `/save`, wait for `Execute on N tabs` with `N > 0`.
 - **`/freeze` skips the active tab**; create another tab after the target or wait until it is inactive.
 - **Transfer destination radios** are selected via `input[name="transfer-import-destination"][value="..."]`.
@@ -35,6 +35,8 @@ Fixtures: `context`, `serviceWorker`, `extensionId`, `dashboard`; helpers in `e2
 - `data:` URLs are rejected as transfer imports — use `https://...` URLs in import tests.
 - Export filenames follow the source: `live-…`, `vault-…`, or `all-…`. Use Playwright download events (`getDownloadText`).
 - Replace-vault requires selecting the radio, clicking `Replace vault...`, then confirming in the `alertdialog`.
+- Skip-existing import disables **Add to vault** if every imported tab is a duplicate; include at least one new tab to submit.
+- For theme-persistence assertions, read the synced `appearanceSettings.theme` via the service worker instead of relying on the DOM dark class.
 
 ## Debugging
 
