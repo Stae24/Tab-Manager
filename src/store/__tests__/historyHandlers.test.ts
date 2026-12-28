@@ -369,6 +369,102 @@ describe('command handlers', () => {
     expect(order).toEqual([]);
   });
 
+  it('returns tab and group ID remaps when recreating closed tabs', async () => {
+    const group = { key: 'live-group-9', title: 'Work', color: 'blue', collapsed: false };
+    const entries: TabRestoreEntry[] = [
+      { snapshot: { title: 'One', url: 'https://one.test', group }, currentTabId: null, historyTabId: 5 },
+      { snapshot: { title: 'Two', url: 'https://two.test', group }, currentTabId: null, historyTabId: 6 },
+    ];
+    const record: CommandRecord = { type: 'close-tabs', payload: { tabs: entries } };
+
+    const result = await executeRecord(record, 'backward', createVaultContext([]).ctx);
+    expect(result.ok).toBe(true);
+    expect(result.idRemap).toEqual({ 'tab:5': '501', 'tab:6': '502', 'group:9': '77' });
+    expect(entries[0].historyTabId).toBe(501);
+    expect(entries[0].snapshot.group?.key).toBe('live-group-77');
+    expect(entries[1].snapshot.group?.key).toBe('live-group-77');
+  });
+
+  it('returns a group ID remap when redoing group-tabs', async () => {
+    tabService.createIsland.mockResolvedValueOnce(77);
+    const record: CommandRecord = {
+      type: 'group-tabs',
+      payload: {
+        tabIds: [1, 2],
+        group: { title: 'Work', color: 'blue', collapsed: false },
+        groupId: 8,
+      },
+    };
+
+    const result = await executeRecord(record, 'forward', createVaultContext([]).ctx);
+    expect(result.ok).toBe(true);
+    expect(result.idRemap).toEqual({ 'group:8': '77' });
+    expect(record.payload.groupId).toBe(77);
+  });
+
+  it('remaps group IDs when restoring ungrouped tabs', async () => {
+    const record: CommandRecord = {
+      type: 'ungroup-tabs',
+      payload: {
+        tabs: [
+          { tabId: 1, groupKey: 'live-group-8', group: { title: 'Work', color: 'blue', collapsed: false }, groupId: 8 },
+          { tabId: 2, groupKey: 'live-group-8', group: { title: 'Work', color: 'blue', collapsed: false }, groupId: 8 },
+        ],
+      },
+    };
+
+    const result = await executeRecord(record, 'backward', createVaultContext([]).ctx);
+    expect(result.ok).toBe(true);
+    expect(result.idRemap).toEqual({ 'group:8': '77' });
+    expect(record.payload.tabs[0].groupId).toBe(77);
+    expect(record.payload.tabs[0].groupKey).toBe('live-group-77');
+  });
+
+  it('rolls back a tab move when regrouping fails', async () => {
+    tabService.groupTab
+      .mockRejectedValueOnce(new Error('group failed'))
+      .mockResolvedValueOnce(undefined);
+    const record: CommandRecord = {
+      type: 'move-tab',
+      payload: {
+        tabId: 4,
+        fromIndex: 1,
+        toIndex: 3,
+        fromGroupId: 10,
+        toGroupId: 20,
+        fromWindowId: 1,
+        toWindowId: 1,
+      },
+    };
+
+    const result = await executeRecord(record, 'forward', createVaultContext([]).ctx);
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain('group failed');
+    expect(tabService.moveTab).toHaveBeenNthCalledWith(1, 4, 3, 1);
+    expect(tabService.moveTab).toHaveBeenNthCalledWith(2, 4, 1, 1);
+    expect(tabService.groupTab).toHaveBeenNthCalledWith(1, 4, 20);
+    expect(tabService.groupTab).toHaveBeenNthCalledWith(2, 4, 10);
+  });
+
+  it('rolls back completed steps when a later batch step fails', async () => {
+    tabService.moveIsland.mockRejectedValueOnce(new Error('island failed'));
+    const record: CommandRecord = {
+      type: 'batch',
+      payload: {
+        steps: [
+          { type: 'move-tab', payload: { tabId: 4, fromIndex: 1, toIndex: 3, fromGroupId: -1, toGroupId: -1, fromWindowId: 1, toWindowId: 1 } },
+          { type: 'move-island', payload: { islandId: 5, fromIndex: 0, toIndex: 1, fromWindowId: 1, toWindowId: 1 } },
+        ],
+      },
+    };
+
+    const result = await executeRecord(record, 'forward', createVaultContext([]).ctx);
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain('island failed');
+    expect(tabService.moveTab).toHaveBeenNthCalledWith(1, 4, 3, 1);
+    expect(tabService.moveTab).toHaveBeenNthCalledWith(2, 4, 1, 1);
+  });
+
   it('applyVaultDiff applies order-only changes', () => {
     const a = makeVaultTab('a', 'A');
     const b = makeVaultTab('b', 'B');

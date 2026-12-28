@@ -299,4 +299,40 @@ test.describe('Undo and redo', () => {
       return groups.length === 2 && groups[0] >= 0 && groups[0] === groups[1];
     }, { timeout: 10_000 }).toBe(true);
   });
+
+  test('91 undoing after a restored tab remaps earlier steps to its new ID', async ({ context, serviceWorker, dashboard }) => {
+    const tabPage = await createTabPage(context, 'E2E Remap Pin');
+    const tabUrl = tabPage.url();
+    await waitForTitle(dashboard, 'E2E Remap Pin');
+    const original = await waitForTab(serviceWorker, (tab) => tab.url === tabUrl);
+
+    await rightClickCardAction(dashboard, 'E2E Remap Pin', 'PIN');
+    await expect.poll(async () => {
+      const tab = (await getChromeTabs(serviceWorker)).find((item) => item.url === tabUrl);
+      return tab?.pinned;
+    }, { timeout: 10_000 }).toBe(true);
+
+    await closeLiveTabFromCard(dashboard, 'E2E Remap Pin');
+    await expect.poll(async () => {
+      return (await getChromeTabs(serviceWorker)).some((tab) => tab.url === tabUrl);
+    }, { timeout: 10_000 }).toBe(false);
+
+    const undoButton = dashboard.getByTestId('sidebar-undo');
+    await expect(undoButton).toBeEnabled({ timeout: 10_000 });
+    await undoButton.click();
+
+    const restored = await waitForTab(serviceWorker, (tab) => tab.url === tabUrl);
+    expect(restored.id).not.toBe(original.id);
+    expect(restored.pinned).toBe(true);
+    await expect(dashboard.getByTestId('history-toast')).toContainText('Undo: Close tab', { timeout: 10_000 });
+
+    await expect(undoButton).toBeEnabled({ timeout: 10_000 });
+    await undoButton.click();
+    await expect.poll(async () => {
+      const tab = (await getChromeTabs(serviceWorker)).find((item) => item.url === tabUrl);
+      return tab?.pinned;
+    }, { timeout: 10_000 }).toBe(false);
+    await expect(dashboard.getByTestId('history-toast')).toContainText('Undo: Pin tab', { timeout: 10_000 });
+    await expect(undoButton).toBeDisabled({ timeout: 10_000 });
+  });
 });

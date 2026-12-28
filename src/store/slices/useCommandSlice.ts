@@ -8,6 +8,7 @@ import {
   HistoryToastState,
 } from '../commands/types';
 import { executeRecord } from '../commands/handlers';
+import { remapCommandRecord } from '../commands/remap';
 import { StoreState } from '../types';
 import { logger } from '../../utils/logger';
 import {
@@ -108,6 +109,11 @@ function summarizeWarnings(result: CommandResult): string {
   return `${warnings[0]} (+${warnings.length - 1} more)`;
 }
 
+function remapEntry(entry: HistoryEntry, remap: Record<string, string> | undefined): HistoryEntry {
+  if (remap) remapCommandRecord(entry.command, remap);
+  return entry;
+}
+
 export const createCommandSlice: StateCreator<StoreState, [], [], CommandSlice> = (set, get) => {
   const context = {
     get: () => get(),
@@ -158,16 +164,21 @@ export const createCommandSlice: StateCreator<StoreState, [], [], CommandSlice> 
       return { moved: false, result };
     }
 
+    const remap = result.idRemap;
+    if (remap) remapCommandRecord(entry.command, remap);
+
     set((current) => {
       if (area === 'undo') {
-        const undoStack = current.undoStack.slice(0, -1);
-        const redoStack = result.skipped ? current.redoStack : [entry, ...current.redoStack];
+        const undoStack = current.undoStack.slice(0, -1).map((item) => remapEntry(item, remap));
+        const redoBase = result.skipped ? current.redoStack : [entry, ...current.redoStack];
+        const redoStack = redoBase.map((item) => remapEntry(item, remap));
         return { undoStack, redoStack };
       }
-      const redoStack = current.redoStack.slice(1);
-      const undoStack = result.skipped
+      const redoStack = current.redoStack.slice(1).map((item) => remapEntry(item, remap));
+      const undoBase = result.skipped
         ? current.undoStack
         : [...current.undoStack, entry].slice(-UNDO_STACK_LIMIT);
+      const undoStack = undoBase.map((item) => remapEntry(item, remap));
       return { undoStack, redoStack };
     });
 
@@ -266,6 +277,10 @@ export const createCommandSlice: StateCreator<StoreState, [], [], CommandSlice> 
           return result;
         }
 
+        if (result.idRemap) {
+          get().undoStack.forEach((item) => remapCommandRecord(item.command, result.idRemap));
+          remapCommandRecord(entry.command, result.idRemap);
+        }
         if (legacy) legacyCommands.set(entry.id, legacy);
         pushEntry(entry);
 

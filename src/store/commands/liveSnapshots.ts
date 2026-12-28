@@ -37,7 +37,11 @@ export function createTabRestoreEntry(
   group?: TabRestoreSnapshot['group'],
   currentTabId: number | null = null
 ): TabRestoreEntry {
-  return { snapshot: createTabSnapshot(tab, group), currentTabId };
+  return {
+    snapshot: createTabSnapshot(tab, group),
+    currentTabId,
+    historyTabId: currentTabId ?? parseTabNumericId(tab.id),
+  };
 }
 
 export function snapshotsForLiveTabs(
@@ -93,6 +97,7 @@ export function createVaultTabRestoreEntry(
       group: group ?? null,
     },
     currentTabId,
+    historyTabId: currentTabId,
   };
 }
 

@@ -30,11 +30,6 @@ const LIVE_COMMAND_TYPES = new Set<CommandRecord['type']>([
   'order-live',
 ]);
 
-const KNOWN_TYPES = new Set<CommandRecord['type']>([
-  ...LIVE_COMMAND_TYPES,
-  'vault-diff',
-  'batch',
-]);
 
 let queue: Promise<unknown> = Promise.resolve();
 let cachedWindowId: number | null = null;
@@ -65,15 +60,223 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
-export function isCommandRecord(value: unknown): value is CommandRecord {
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isInteger(value: unknown): value is number {
+  return isFiniteNumber(value) && Number.isInteger(value);
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return isInteger(value) && value >= 0;
+}
+
+function isPositiveId(value: unknown): value is number {
+  return isInteger(value) && value > 0;
+}
+
+function isUniversalId(value: unknown): boolean {
+  return (typeof value === 'string' && value.length > 0) || isFiniteNumber(value);
+}
+
+function isOptionalNumber(value: unknown): boolean {
+  return value === undefined || isFiniteNumber(value);
+}
+
+function isOptionalBoolean(value: unknown): boolean {
+  return value === undefined || typeof value === 'boolean';
+}
+
+function isOptionalString(value: unknown): boolean {
+  return value === undefined || typeof value === 'string';
+}
+
+function isOptionalFingerprint(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (!isRecord(value)) return false;
+  return isOptionalString(value.url) && isOptionalString(value.title);
+}
+
+function isGroupDescriptor(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.title === 'string' &&
+    typeof value.color === 'string' &&
+    isOptionalBoolean(value.collapsed)
+  );
+}
+
+function isSnapshotGroup(value: unknown): boolean {
+  return isRecord(value) && typeof value.key === 'string' && isGroupDescriptor(value);
+}
+
+function isTabRestoreSnapshot(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.title === 'string' &&
+    typeof value.url === 'string' &&
+    isOptionalString(value.favicon) &&
+    isOptionalBoolean(value.pinned) &&
+    isOptionalBoolean(value.muted) &&
+    isOptionalBoolean(value.discarded) &&
+    isOptionalBoolean(value.active) &&
+    isOptionalNumber(value.index) &&
+    isOptionalNumber(value.windowId) &&
+    (value.group === undefined || value.group === null || isSnapshotGroup(value.group))
+  );
+}
+
+function isTabRestoreEntry(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return (
+    isTabRestoreSnapshot(value.snapshot) &&
+    (value.currentTabId === null || isFiniteNumber(value.currentTabId)) &&
+    (value.historyTabId === undefined || value.historyTabId === null || isFiniteNumber(value.historyTabId))
+  );
+}
+
+function isVaultTabItem(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return (
+    isUniversalId(value.id) &&
+    typeof value.title === 'string' &&
+    typeof value.url === 'string' &&
+    typeof value.favicon === 'string' &&
+    isFiniteNumber(value.savedAt) &&
+    isUniversalId(value.originalId) &&
+    isOptionalBoolean(value.wasPinned) &&
+    isOptionalBoolean(value.wasMuted) &&
+    isOptionalBoolean(value.wasFrozen)
+  );
+}
+
+function isVaultIslandItem(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return (
+    isUniversalId(value.id) &&
+    typeof value.title === 'string' &&
+    typeof value.color === 'string' &&
+    typeof value.collapsed === 'boolean' &&
+    Array.isArray(value.tabs) &&
+    value.tabs.every(isVaultTabItem) &&
+    isFiniteNumber(value.savedAt) &&
+    isUniversalId(value.originalId)
+  );
+}
+
+function isVaultItem(value: unknown): boolean {
+  return isVaultTabItem(value) || isVaultIslandItem(value);
+}
+
+function isVaultDiffPayload(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  if (!Array.isArray(value.added) || !value.added.every(isVaultItem)) return false;
+  if (!Array.isArray(value.removed)) return false;
+  const removedValid = value.removed.every((entry) =>
+    isRecord(entry) && isVaultItem(entry.item) && isNonNegativeInteger(entry.index)
+  );
+  if (!removedValid) return false;
+  if (!Array.isArray(value.changed)) return false;
+  const changedValid = value.changed.every((entry) =>
+    isRecord(entry) && isVaultItem(entry.before) && isVaultItem(entry.after)
+  );
+  if (!changedValid) return false;
+  const orderValid = (order: unknown): boolean =>
+    order === undefined || (Array.isArray(order) && order.every((id) => typeof id === 'string'));
+  return orderValid(value.orderBefore) && orderValid(value.orderAfter);
+}
+
+function isNumberArray(value: unknown): value is number[] {
+  return Array.isArray(value) && value.every((id) => isPositiveId(id));
+}
+
+function isUngroupEntry(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return (
+    isPositiveId(value.tabId) &&
+    isOptionalString(value.groupKey) &&
+    (value.group === null || isGroupDescriptor(value.group)) &&
+    (value.groupId === undefined || value.groupId === null || isPositiveId(value.groupId))
+  );
+}
+
+export function isCommandRecord(value: unknown, depth = 0): value is CommandRecord {
+  if (depth > 10) return false;
   if (!isRecord(value)) return false;
   if (typeof value.type !== 'string' || !isRecord(value.payload)) return false;
-  if (!KNOWN_TYPES.has(value.type as CommandRecord['type'])) return false;
-  if (value.type === 'batch') {
-    const steps = (value.payload as { steps?: unknown }).steps;
-    return Array.isArray(steps) && steps.every(isCommandRecord);
+  const payload = value.payload;
+
+  switch (value.type) {
+    case 'move-tab':
+      return (
+        isPositiveId(payload.tabId) &&
+        isNonNegativeInteger(payload.fromIndex) &&
+        isNonNegativeInteger(payload.toIndex) &&
+        isInteger(payload.fromGroupId) &&
+        isInteger(payload.toGroupId) &&
+        isInteger(payload.fromWindowId) &&
+        isInteger(payload.toWindowId) &&
+        isOptionalFingerprint(payload.fingerprint)
+      );
+    case 'move-island':
+      return (
+        isPositiveId(payload.islandId) &&
+        isNonNegativeInteger(payload.fromIndex) &&
+        isNonNegativeInteger(payload.toIndex) &&
+        isInteger(payload.fromWindowId) &&
+        isInteger(payload.toWindowId)
+      );
+    case 'vault-diff':
+      return isVaultDiffPayload(payload);
+    case 'close-tabs':
+    case 'add-tabs':
+      return Array.isArray(payload.tabs) && payload.tabs.every(isTabRestoreEntry);
+    case 'tab-property':
+      return (
+        isPositiveId(payload.tabId) &&
+        (payload.property === 'pinned' || payload.property === 'muted') &&
+        typeof payload.before === 'boolean' &&
+        typeof payload.after === 'boolean' &&
+        isOptionalFingerprint(payload.fingerprint)
+      );
+    case 'freeze-tabs':
+      return isNumberArray(payload.tabIds);
+    case 'group-tabs':
+      return (
+        isNumberArray(payload.tabIds) &&
+        isGroupDescriptor(payload.group) &&
+        (payload.groupId === null || isPositiveId(payload.groupId))
+      );
+    case 'ungroup-tabs':
+      return Array.isArray(payload.tabs) && payload.tabs.every(isUngroupEntry);
+    case 'rename-group':
+      return (
+        isPositiveId(payload.groupId) &&
+        typeof payload.before === 'string' &&
+        typeof payload.after === 'string'
+      );
+    case 'collapse-group':
+      return (
+        isPositiveId(payload.groupId) &&
+        typeof payload.before === 'boolean' &&
+        typeof payload.after === 'boolean'
+      );
+    case 'order-live':
+      return (
+        Array.isArray(payload.before) &&
+        payload.before.every((id) => typeof id === 'string') &&
+        Array.isArray(payload.after) &&
+        payload.after.every((id) => typeof id === 'string')
+      );
+    case 'batch':
+      return (
+        Array.isArray(payload.steps) &&
+        payload.steps.every((step) => isCommandRecord(step, depth + 1))
+      );
+    default:
+      return false;
   }
-  return true;
 }
 
 function isValidEntry(value: unknown): value is HistoryEntry {

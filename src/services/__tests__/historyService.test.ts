@@ -76,6 +76,37 @@ describe('historyService', () => {
     expect(isCommandRecord({ type: 'batch', payload: { steps: [moveCommand] } })).toBe(true);
   });
 
+  it('rejects known command types whose payload does not match the expected shape', () => {
+    expect(isCommandRecord({ type: 'close-tabs', payload: {} })).toBe(false);
+    expect(isCommandRecord({ type: 'close-tabs', payload: { tabs: [{ snapshot: {}, currentTabId: null }] } })).toBe(false);
+    expect(isCommandRecord({ type: 'tab-property', payload: { tabId: 1, property: 'other', before: false, after: true } })).toBe(false);
+    expect(isCommandRecord({ type: 'freeze-tabs', payload: { tabIds: ['1'] } })).toBe(false);
+    expect(isCommandRecord({ type: 'group-tabs', payload: { tabIds: [1], group: { title: 'Work', color: 'blue' }, groupId: 'bad' } })).toBe(false);
+    expect(isCommandRecord({ type: 'order-live', payload: { before: ['live-tab-1'], after: [1] } })).toBe(false);
+    expect(isCommandRecord({ type: 'vault-diff', payload: { added: [{ id: 'x' }], removed: [], changed: [] } })).toBe(false);
+    expect(isCommandRecord({ type: 'batch', payload: { steps: [{ type: 'close-tabs', payload: {} }] } })).toBe(false);
+    expect(isCommandRecord({
+      type: 'close-tabs',
+      payload: { tabs: [{ snapshot: { title: 'One', url: 'https://one.test' }, currentTabId: null }] },
+    })).toBe(true);
+  });
+
+  it('drops stored entries with malformed known command payloads', async () => {
+    const key = `${HISTORY_STORAGE_PREFIX}6`;
+    storageMock.data[key] = {
+      version: 1,
+      undo: [
+        makeEntry('good', Date.now()),
+        makeEntry('broken-payload', Date.now(), { type: 'close-tabs', payload: {} } as unknown as CommandRecord),
+        makeEntry('broken-batch', Date.now(), { type: 'batch', payload: { steps: [{ type: 'vault-diff', payload: [] }] } } as unknown as CommandRecord),
+      ],
+      redo: [],
+    };
+
+    const loaded = await loadHistory(6);
+    expect(loaded.undo.map((entry) => entry.id)).toEqual(['good']);
+  });
+
   it('saves and loads history for one window', async () => {
     const entries = [makeEntry('a', Date.now() - 1000), makeEntry('b', Date.now())];
     await saveHistory(entries, [], 7);

@@ -2,14 +2,25 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Tab } from '../../types';
 import type { SearchContext } from '../types';
 
-const { tabServiceMock } = vi.hoisted(() => ({
+const { tabServiceMock, recordHistoryMock } = vi.hoisted(() => ({
   tabServiceMock: {
     consolidateAndGroupTabs: vi.fn(),
     ungroupTab: vi.fn(),
+    getTab: vi.fn(),
+    getTabGroup: vi.fn(),
   },
+  recordHistoryMock: vi.fn(),
 }));
 
 vi.mock('../../services/tabService', () => ({ tabService: tabServiceMock }));
+vi.mock('../../store/useStore', () => ({
+  useStore: {
+    getState: () => ({
+      islands: [],
+      recordHistory: recordHistoryMock,
+    }),
+  },
+}));
 
 import { executeCommand } from '../commands';
 
@@ -117,5 +128,49 @@ describe('ungroup command', () => {
     const result = await executeCommand('ungroup', [makeTab('live-tab-1')], context);
 
     expect(result).toEqual({ success: false, affectedCount: 0, error: 'ungroup failed' });
+  });
+
+  it('records ungrouped tabs from other windows using Chrome group info', async () => {
+    tabServiceMock.ungroupTab.mockResolvedValue(undefined);
+    tabServiceMock.getTab.mockResolvedValue({
+      id: 3,
+      title: 'Other',
+      url: 'https://other.test',
+      favIconUrl: '',
+      pinned: false,
+      mutedInfo: { muted: false },
+      discarded: false,
+      active: false,
+      index: 0,
+      windowId: 2,
+      groupId: 9,
+    });
+    tabServiceMock.getTabGroup.mockResolvedValue({
+      id: 9,
+      title: 'Work',
+      color: 'blue',
+      collapsed: false,
+    });
+
+    const result = await executeCommand('ungroup', [makeTab('live-tab-3')], context);
+
+    expect(result).toEqual({ success: true, affectedCount: 1 });
+    expect(recordHistoryMock).toHaveBeenCalledWith(
+      {
+        type: 'ungroup-tabs',
+        payload: {
+          tabs: [
+            {
+              tabId: 3,
+              groupKey: 'live-group-9',
+              group: { title: 'Work', color: 'blue', collapsed: false },
+              groupId: 9,
+            },
+          ],
+        },
+      },
+      'Ungroup tab',
+      { notable: false }
+    );
   });
 });

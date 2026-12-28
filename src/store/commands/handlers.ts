@@ -2,6 +2,7 @@ import { tabService } from '../../services/tabService';
 import { logger } from '../../utils/logger';
 import { parseNumericId } from '../utils';
 import { applyVaultDiff } from './vaultDiff';
+import { remapCommandRecord } from './remap';
 import {
   CommandContext,
   CommandFingerprint,
@@ -29,11 +30,20 @@ async function validateTabExists(tabId: number, fingerprint?: CommandFingerprint
   }
 }
 
+function parseLiveGroupId(key: string | undefined): number | null {
+  if (!key) return null;
+  const match = /^live-group-(\d+)$/.exec(key);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
 async function closeTabEntries(entries: TabRestoreEntry[]): Promise<{ warnings: string[]; closed: number }> {
   const warnings: string[] = [];
   let closed = 0;
   for (const entry of entries) {
     if (entry.currentTabId === null) continue;
+    entry.historyTabId = entry.currentTabId;
     try {
       await tabService.closeTab(entry.currentTabId);
       entry.currentTabId = null;
@@ -45,10 +55,19 @@ async function closeTabEntries(entries: TabRestoreEntry[]): Promise<{ warnings: 
   return { warnings, closed };
 }
 
-async function recreateTabEntries(entries: TabRestoreEntry[]): Promise<{ warnings: string[]; created: number }> {
+async function recreateTabEntries(entries: TabRestoreEntry[]): Promise<{
+  warnings: string[];
+  created: number;
+  idRemap: Record<string, string>;
+}> {
   const warnings: string[] = [];
+  const idRemap: Record<string, string> = {};
   let created = 0;
-  const groupBuckets = new Map<string, { group: NonNullable<TabRestoreEntry['snapshot']['group']>; tabIds: number[] }>();
+  const groupBuckets = new Map<string, {
+    group: NonNullable<TabRestoreEntry['snapshot']['group']>;
+    originalKey: string;
+    tabIds: number[];
+  }>();
 
   for (const entry of entries) {
     if (entry.currentTabId !== null) continue;
@@ -67,7 +86,12 @@ async function recreateTabEntries(entries: TabRestoreEntry[]): Promise<{ warning
         warnings.push(`Could not restore tab "${snapshot.title || snapshot.url}".`);
         continue;
       }
+      const previousId = typeof entry.historyTabId === 'number' ? entry.historyTabId : null;
+      if (previousId !== null && previousId !== createdTab.id) {
+        idRemap[`tab:${previousId}`] = String(createdTab.id);
+      }
       entry.currentTabId = createdTab.id;
+      entry.historyTabId = createdTab.id;
       created += 1;
       if (snapshot.muted) {
         try {
@@ -78,7 +102,11 @@ async function recreateTabEntries(entries: TabRestoreEntry[]): Promise<{ warning
       }
       if (snapshot.group) {
         const key = snapshot.group.key || `${snapshot.group.title}|${snapshot.group.color}`;
-        const bucket = groupBuckets.get(key) ?? { group: snapshot.group, tabIds: [] };
+        const bucket = groupBuckets.get(key) ?? {
+          group: snapshot.group,
+          originalKey: snapshot.group.key || key,
+          tabIds: [],
+        };
         bucket.tabIds.push(createdTab.id);
         groupBuckets.set(key, bucket);
       }
@@ -105,15 +133,28 @@ async function recreateTabEntries(entries: TabRestoreEntry[]): Promise<{ warning
       );
       if (groupId === null) {
         warnings.push(`Could not restore group "${bucket.group.title || 'Untitled Group'}".`);
-      } else if (bucket.group.collapsed) {
-        await tabService.updateTabGroupCollapse(groupId, true);
+      } else {
+        const oldGroupId = parseLiveGroupId(bucket.originalKey) ?? parseLiveGroupId(bucket.group.key);
+        if (oldGroupId !== null && oldGroupId !== groupId) {
+          idRemap[`group:${oldGroupId}`] = String(groupId);
+        }
+        const nextKey = `live-group-${groupId}`;
+        for (const entry of entries) {
+          const group = entry.snapshot.group;
+          if (group && (group.key === bucket.originalKey || group.key === bucket.group.key)) {
+            entry.snapshot.group = { ...group, key: nextKey };
+          }
+        }
+        if (bucket.group.collapsed) {
+          await tabService.updateTabGroupCollapse(groupId, true);
+        }
       }
     } catch (error) {
       warnings.push(`Could not restore group "${bucket.group.title || 'Untitled Group'}": ${errorMessage(error)}`);
     }
   }
 
-  return { warnings, created };
+  return { warnings, created, idRemap };
 }
 
 async function handleMoveTab(record: Extract<CommandRecord, { type: 'move-tab' }>, direction: Direction): Promise<CommandResult> {
@@ -126,9 +167,14 @@ async function handleMoveTab(record: Extract<CommandRecord, { type: 'move-tab' }
   const targetIndex = direction === 'forward' ? p.toIndex : p.fromIndex;
   const targetGroupId = direction === 'forward' ? p.toGroupId : p.fromGroupId;
   const targetWindowId = direction === 'forward' ? p.toWindowId : p.fromWindowId;
+  const previousIndex = direction === 'forward' ? p.fromIndex : p.toIndex;
+  const previousGroupId = direction === 'forward' ? p.fromGroupId : p.toGroupId;
+  const previousWindowId = direction === 'forward' ? p.fromWindowId : p.toWindowId;
+  let moved = false;
 
   try {
     await tabService.moveTab(p.tabId, targetIndex, targetWindowId);
+    moved = true;
     if (targetGroupId !== -1) {
       await tabService.groupTab(p.tabId, targetGroupId);
     } else {
@@ -140,6 +186,22 @@ async function handleMoveTab(record: Extract<CommandRecord, { type: 'move-tab' }
     }
     return { ok: true };
   } catch (error) {
+    if (moved) {
+      try {
+        await tabService.moveTab(p.tabId, previousIndex, previousWindowId);
+        if (previousGroupId !== -1) {
+          await tabService.groupTab(p.tabId, previousGroupId);
+        } else {
+          try {
+            await tabService.ungroupTab(p.tabId);
+          } catch (rollbackError) {
+            logger.warn('[MoveTabHandler] Failed to restore ungrouped state:', rollbackError);
+          }
+        }
+      } catch (rollbackError) {
+        logger.warn('[MoveTabHandler] Rollback failed:', rollbackError);
+      }
+    }
     return { ok: false, error: errorMessage(error) };
   }
 }
@@ -200,11 +262,11 @@ async function handleCloseTabs(record: Extract<CommandRecord, { type: 'close-tab
   if (alreadyOpen.length === entries.length) {
     return { ok: true, skipped: true, warnings: ['Tabs are already open.'] };
   }
-  const { warnings, created } = await recreateTabEntries(entries);
+  const { warnings, created, idRemap } = await recreateTabEntries(entries);
   if (created === 0) {
     return { ok: true, skipped: true, warnings: warnings.length > 0 ? warnings : ['No tabs could be restored.'] };
   }
-  return { ok: true, warnings };
+  return { ok: true, warnings, idRemap: Object.keys(idRemap).length > 0 ? idRemap : undefined };
 }
 
 async function handleAddTabs(record: Extract<CommandRecord, { type: 'add-tabs' }>, direction: Direction): Promise<CommandResult> {
@@ -223,11 +285,11 @@ async function handleAddTabs(record: Extract<CommandRecord, { type: 'add-tabs' }
   if (alreadyOpen.length === entries.length) {
     return { ok: true, skipped: true, warnings: ['Tabs are already open.'] };
   }
-  const { warnings, created } = await recreateTabEntries(entries);
+  const { warnings, created, idRemap } = await recreateTabEntries(entries);
   if (created === 0) {
     return { ok: true, skipped: true, warnings: warnings.length > 0 ? warnings : ['No tabs could be restored.'] };
   }
-  return { ok: true, warnings };
+  return { ok: true, warnings, idRemap: Object.keys(idRemap).length > 0 ? idRemap : undefined };
 }
 
 async function handleTabProperty(record: Extract<CommandRecord, { type: 'tab-property' }>, direction: Direction): Promise<CommandResult> {
@@ -300,6 +362,7 @@ async function handleGroupTabs(record: Extract<CommandRecord, { type: 'group-tab
   const p = record.payload;
   if (direction === 'forward') {
     try {
+      const previousGroupId = typeof p.groupId === 'number' ? p.groupId : null;
       const groupId = await tabService.createIsland(
         p.tabIds,
         p.group.title,
@@ -309,12 +372,20 @@ async function handleGroupTabs(record: Extract<CommandRecord, { type: 'group-tab
         return { ok: true, skipped: true, warnings: ['None of these tabs are available to group.'] };
       }
       p.groupId = groupId;
+      const idRemap: Record<string, string> = {};
+      if (previousGroupId !== null && previousGroupId !== groupId) {
+        idRemap[`group:${previousGroupId}`] = String(groupId);
+      }
       try {
         await applyGroupDescriptor(groupId, p.group);
       } catch (error) {
-        return { ok: true, warnings: [`Group created but not fully styled: ${errorMessage(error)}`] };
+        return {
+          ok: true,
+          warnings: [`Group created but not fully styled: ${errorMessage(error)}`],
+          idRemap: Object.keys(idRemap).length > 0 ? idRemap : undefined,
+        };
       }
-      return { ok: true };
+      return { ok: true, idRemap: Object.keys(idRemap).length > 0 ? idRemap : undefined };
     } catch (error) {
       return { ok: false, error: errorMessage(error) };
     }
@@ -330,7 +401,6 @@ async function handleGroupTabs(record: Extract<CommandRecord, { type: 'group-tab
       warnings.push(`Tab ${tabId} could not be ungrouped: ${errorMessage(error)}`);
     }
   }
-  p.groupId = null;
   if (ungrouped === 0) return { ok: true, skipped: true, warnings };
   return { ok: true, warnings };
 }
@@ -355,12 +425,28 @@ async function handleUngroupTabs(record: Extract<CommandRecord, { type: 'ungroup
     return { ok: true, warnings };
   }
 
-  const buckets = new Map<string, { group: GroupDescriptor; tabIds: number[] }>();
+  const buckets = new Map<string, {
+    group: GroupDescriptor;
+    tabIds: number[];
+    entries: typeof entries;
+    oldGroupId: number | null;
+  }>();
   entries.forEach((entry) => {
     if (!entry.group) return;
     const key = entry.groupKey || `${entry.group.title}|${entry.group.color}`;
-    const bucket = buckets.get(key) ?? { group: entry.group, tabIds: [] };
+    const bucket = buckets.get(key) ?? {
+      group: entry.group,
+      tabIds: [],
+      entries: [],
+      oldGroupId: typeof entry.groupId === 'number'
+        ? entry.groupId
+        : parseLiveGroupId(entry.groupKey),
+    };
     bucket.tabIds.push(entry.tabId);
+    bucket.entries.push(entry);
+    if (bucket.oldGroupId === null && typeof entry.groupId === 'number') {
+      bucket.oldGroupId = entry.groupId;
+    }
     buckets.set(key, bucket);
   });
 
@@ -369,6 +455,7 @@ async function handleUngroupTabs(record: Extract<CommandRecord, { type: 'ungroup
   }
 
   const warnings: string[] = [];
+  const idRemap: Record<string, string> = {};
   let restored = 0;
   for (const bucket of buckets.values()) {
     try {
@@ -382,13 +469,22 @@ async function handleUngroupTabs(record: Extract<CommandRecord, { type: 'ungroup
         continue;
       }
       restored += 1;
+      if (bucket.oldGroupId !== null && bucket.oldGroupId !== groupId) {
+        idRemap[`group:${bucket.oldGroupId}`] = String(groupId);
+      }
+      bucket.entries.forEach((entry) => {
+        entry.groupId = groupId;
+        if (entry.groupKey && parseLiveGroupId(entry.groupKey) !== null) {
+          entry.groupKey = `live-group-${groupId}`;
+        }
+      });
       await applyGroupDescriptor(groupId, bucket.group);
     } catch (error) {
       warnings.push(`Group "${bucket.group.title || 'Untitled Group'}" could not be restored: ${errorMessage(error)}`);
     }
   }
   if (restored === 0) return { ok: true, skipped: true, warnings };
-  return { ok: true, warnings };
+  return { ok: true, warnings, idRemap: Object.keys(idRemap).length > 0 ? idRemap : undefined };
 }
 
 async function handleRenameGroup(record: Extract<CommandRecord, { type: 'rename-group' }>, direction: Direction): Promise<CommandResult> {
@@ -461,17 +557,42 @@ async function handleOrderLive(record: Extract<CommandRecord, { type: 'order-liv
   return { ok: true, warnings };
 }
 
+async function rollbackSteps(
+  steps: CommandRecord[],
+  direction: Direction,
+  ctx: CommandContext
+): Promise<string[]> {
+  const warnings: string[] = [];
+  const inverse: Direction = direction === 'forward' ? 'backward' : 'forward';
+  for (const step of [...steps].reverse()) {
+    const result = await executeRecord(step, inverse, ctx);
+    if (!result.ok) {
+      warnings.push(`Could not roll back a completed step: ${result.error || 'Unknown error'}`);
+    }
+  }
+  return warnings;
+}
+
 async function handleBatch(record: Extract<CommandRecord, { type: 'batch' }>, direction: Direction, ctx: CommandContext): Promise<CommandResult> {
-  const steps = direction === 'forward' ? record.payload.steps : [...record.payload.steps].reverse();
+  const steps = direction === 'forward' ? [...record.payload.steps] : [...record.payload.steps].reverse();
   const warnings: string[] = [];
   const idRemap: Record<string, string> = {};
+  const completed: CommandRecord[] = [];
   let anyChanged = false;
 
-  for (const step of steps) {
+  for (let index = 0; index < steps.length; index += 1) {
+    const step = steps[index];
     const result = await executeRecord(step, direction, ctx);
     if (result.warnings) warnings.push(...result.warnings);
-    if (result.idRemap) Object.assign(idRemap, result.idRemap);
+    if (result.idRemap) {
+      Object.assign(idRemap, result.idRemap);
+      for (let next = index + 1; next < steps.length; next += 1) {
+        remapCommandRecord(steps[next], result.idRemap);
+      }
+    }
     if (!result.ok) {
+      const rollbackWarnings = await rollbackSteps(completed, direction, ctx);
+      warnings.push(...rollbackWarnings);
       return {
         ok: false,
         error: result.error || 'A step in this action failed.',
@@ -479,7 +600,10 @@ async function handleBatch(record: Extract<CommandRecord, { type: 'batch' }>, di
         idRemap: Object.keys(idRemap).length > 0 ? idRemap : undefined,
       };
     }
-    if (!result.skipped) anyChanged = true;
+    if (!result.skipped) {
+      anyChanged = true;
+      completed.push(step);
+    }
   }
 
   return {

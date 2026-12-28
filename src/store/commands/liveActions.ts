@@ -67,6 +67,7 @@ async function fetchMissingTab(tabId: number): Promise<TabRestoreEntry | null> {
         group,
       },
       currentTabId: null,
+      historyTabId: tabId,
     };
   } catch {
     return null;
@@ -114,6 +115,57 @@ export async function buildRestoreEntries(
 
 function uniqueIds(tabIds: number[]): number[] {
   return Array.from(new Set(tabIds.filter((id) => Number.isFinite(id) && id > 0)));
+}
+
+function groupIdFromKey(key: string | undefined): number | null {
+  if (!key) return null;
+  const match = /^live-group-(\d+)$/.exec(key);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+export async function buildUngroupEntries(
+  islands: LiveItem[],
+  tabIds: number[]
+): Promise<UngroupEntry[]> {
+  const ids = uniqueIds(tabIds);
+  const entries: UngroupEntry[] = [];
+  const seen = new Set<number>();
+
+  for (const item of islands) {
+    if (!isIsland(item)) continue;
+    const numericGroupId = parseNumericId(item.id);
+    const groupKey = String(item.id);
+    const group = groupDescriptorFromIsland(item);
+    for (const tab of item.tabs) {
+      const numericId = parseNumericId(tab.id);
+      if (numericId !== null && ids.includes(numericId) && !seen.has(numericId)) {
+        seen.add(numericId);
+        entries.push({ tabId: numericId, groupKey, group, groupId: numericGroupId });
+      }
+    }
+  }
+
+  for (const tabId of ids) {
+    if (seen.has(tabId)) continue;
+    const entry = await fetchMissingTab(tabId);
+    const snapshotGroup = entry?.snapshot.group;
+    if (!snapshotGroup) continue;
+    seen.add(tabId);
+    entries.push({
+      tabId,
+      groupKey: snapshotGroup.key,
+      group: {
+        title: snapshotGroup.title,
+        color: snapshotGroup.color,
+        collapsed: snapshotGroup.collapsed === true,
+      },
+      groupId: groupIdFromKey(snapshotGroup.key),
+    });
+  }
+
+  return entries;
 }
 
 async function resolveGroupDescriptor(groupId: number | undefined): Promise<GroupDescriptor> {
@@ -256,21 +308,7 @@ export async function ungroupLiveTabs(
   const ids = uniqueIds(tabIds);
   if (ids.length === 0) return;
   const state = get();
-  const entries: UngroupEntry[] = [];
-
-  for (const item of state.islands) {
-    if (!isIsland(item)) continue;
-    for (const tab of item.tabs) {
-      const numericId = parseNumericId(tab.id);
-      if (numericId !== null && ids.includes(numericId)) {
-        entries.push({
-          tabId: numericId,
-          groupKey: String(item.id),
-          group: groupDescriptorFromIsland(item),
-        });
-      }
-    }
-  }
+  const entries = await buildUngroupEntries(state.islands, ids);
 
   if (entries.length === 0) return;
 

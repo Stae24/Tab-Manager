@@ -54,6 +54,7 @@ export interface TabRestoreSnapshot {
 export interface TabRestoreEntry {
   snapshot: TabRestoreSnapshot;
   currentTabId: number | null;
+  historyTabId?: number | null;
 }
 
 export interface VaultDiffChange {
@@ -84,6 +85,7 @@ export interface UngroupEntry {
   tabId: number;
   groupKey?: string;
   group: GroupDescriptor | null;
+  groupId?: number | null;
 }
 
 export type CommandRecord =

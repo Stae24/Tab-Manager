@@ -5,10 +5,8 @@ import { useStore } from '../../store/useStore';
 import { findItemInList } from '../../store/utils';
 import { tabService } from '../../services/tabService';
 import { logger } from '../../utils/logger';
-import { isIsland } from '../../store/utils';
-import { groupDescriptorFromIsland } from '../../store/commands/liveSnapshots';
-import type { CommandRecord, GroupDescriptor, UngroupEntry } from '../../store/commands/types';
-import { buildRestoreEntries } from '../../store/commands/liveActions';
+import type { CommandRecord, GroupDescriptor } from '../../store/commands/types';
+import { buildRestoreEntries, buildUngroupEntries } from '../../store/commands/liveActions';
 
 function recordHistorySafe(record: CommandRecord, label: string, notable: boolean): void {
   try {
@@ -219,18 +217,10 @@ const ungroupCommand: CommandFunction = async (
 
   try {
     const store = useStore.getState();
-    const entries: UngroupEntry[] = [];
-    if (Array.isArray(store.islands)) {
-      for (const item of store.islands) {
-        if (!isIsland(item)) continue;
-        for (const tab of item.tabs) {
-          const numericId = parseNumericId(tab.id);
-          if (numericId !== null && tabIds.includes(numericId)) {
-            entries.push({ tabId: numericId, groupKey: String(item.id), group: groupDescriptorFromIsland(item) });
-          }
-        }
-      }
-    }
+    const entries = await buildUngroupEntries(
+      Array.isArray(store.islands) ? store.islands : [],
+      tabIds
+    );
     await tabService.ungroupTab(tabIds);
     if (entries.length > 0) {
       recordHistorySafe(
