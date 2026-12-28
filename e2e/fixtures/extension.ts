@@ -1,13 +1,21 @@
-import { test as base, chromium, expect, type BrowserContext, type Page } from '@playwright/test';
+import { test as base, chromium, expect, type BrowserContext, type Page, type Worker } from '@playwright/test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
 export type ExtensionFixtures = {
   context: BrowserContext;
+  serviceWorker: Worker;
   extensionId: string;
   dashboard: Page;
 };
+
+export async function openDashboard(context: BrowserContext, extensionId: string): Promise<Page> {
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${extensionId}/index.html`);
+  await page.waitForLoadState('domcontentloaded');
+  return page;
+}
 
 export const test = base.extend<ExtensionFixtures>({
   context: async ({}, use) => {
@@ -30,20 +38,20 @@ export const test = base.extend<ExtensionFixtures>({
     }
   },
 
-  extensionId: async ({ context }, use) => {
+  serviceWorker: async ({ context }, use) => {
     let [serviceWorker] = context.serviceWorkers();
     if (!serviceWorker) {
       serviceWorker = await context.waitForEvent('serviceworker', { timeout: 15_000 });
     }
-    const extensionId = new URL(serviceWorker.url()).host;
-    await use(extensionId);
+    await use(serviceWorker);
+  },
+
+  extensionId: async ({ serviceWorker }, use) => {
+    await use(new URL(serviceWorker.url()).host);
   },
 
   dashboard: async ({ context, extensionId }, use) => {
-    const page = await context.newPage();
-    await page.goto(`chrome-extension://${extensionId}/index.html`);
-    await page.waitForLoadState('domcontentloaded');
-
+    const page = await openDashboard(context, extensionId);
     try {
       await use(page);
     } finally {
