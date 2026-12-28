@@ -111,6 +111,49 @@ describe('AppearanceSettingsPanel', () => {
         expect(screen.queryByText(/color themes/i)).toBeNull();
     });
 
+    it('renders horizontal padding sliders under Panel Spacing and updates settings', () => {
+        render(<AppearanceSettingsPanel isOpen={true} onClose={mockOnClose} />);
+
+        fireEvent.click(screen.getByRole('button', { name: /layout/i }));
+        fireEvent.click(screen.getByText('Panel Spacing'));
+
+        const listLabel = screen.getByText('List Padding Left/Right');
+        const listSlider = listLabel.closest('.space-y-2')?.querySelector('input[type="range"]') as HTMLInputElement;
+        fireEvent.change(listSlider, { target: { value: '20' } });
+        expect(mockSetAppearanceSettings).toHaveBeenCalledWith({ panelListPaddingX: 20 });
+
+        const groupLabel = screen.getByText('Group Tab Padding Left/Right');
+        const groupSlider = groupLabel.closest('.space-y-2')?.querySelector('input[type="range"]') as HTMLInputElement;
+        fireEvent.change(groupSlider, { target: { value: '12' } });
+        expect(mockSetAppearanceSettings).toHaveBeenCalledWith({ groupTabPaddingX: 12 });
+    });
+
+    it('renders menus and dialogs sliders and updates context menu settings', () => {
+        render(<AppearanceSettingsPanel isOpen={true} onClose={mockOnClose} />);
+
+        fireEvent.click(screen.getByRole('button', { name: /layout/i }));
+        fireEvent.click(screen.getByText('Menus & Dialogs'));
+
+        const label = screen.getByText('Item Padding Left/Right');
+        const slider = label.closest('.space-y-2')?.querySelector('input[type="range"]') as HTMLInputElement;
+        fireEvent.change(slider, { target: { value: '12' } });
+        expect(mockSetAppearanceSettings).toHaveBeenCalledWith({ contextMenuItemPaddingX: 12 });
+
+        const dialogLabel = screen.getByText('Dialog Padding');
+        const dialogSlider = dialogLabel.closest('.space-y-2')?.querySelector('input[type="range"]') as HTMLInputElement;
+        fireEvent.change(dialogSlider, { target: { value: '24' } });
+        expect(mockSetAppearanceSettings).toHaveBeenCalledWith({ dialogPadding: 24 });
+    });
+
+    it('makes horizontal padding settings discoverable via search', () => {
+        render(<AppearanceSettingsPanel isOpen={true} onClose={mockOnClose} />);
+
+        const searchInput = screen.getByPlaceholderText(/search settings/i);
+        fireEvent.change(searchInput, { target: { value: 'horizontal' } });
+        expect(screen.getByText('List Padding Left/Right')).toBeTruthy();
+        expect(screen.getByText('Group Tab Padding Left/Right')).toBeTruthy();
+    });
+
     it('should handle closing', () => {
         vi.useFakeTimers();
         try {

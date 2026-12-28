@@ -7,6 +7,7 @@ interface FaviconProps {
   src?: string;
   url?: string;
   className?: string;
+  style?: React.CSSProperties;
   onLoad?: () => void;
   source?: FaviconSource;
   fallback?: FaviconFallback;
@@ -105,6 +106,7 @@ export const Favicon: React.FC<FaviconProps> = ({
   src, 
   url, 
   className, 
+  style,
   onLoad,
   source = 'google',
   fallback = 'duckduckgo',
@@ -172,6 +174,7 @@ export const Favicon: React.FC<FaviconProps> = ({
           "text-gray-500 transition-opacity duration-300 opacity-100",
           className
         )} 
+        style={style}
         size={16} 
       />
     );
@@ -182,6 +185,7 @@ export const Favicon: React.FC<FaviconProps> = ({
       src={finalSrc}
       alt=""
       className={cn("transition-opacity duration-300", isLoaded ? "opacity-100" : "opacity-0", className)}
+      style={style}
       onLoad={handleLoad}
       onError={handleError}
       loading="lazy"

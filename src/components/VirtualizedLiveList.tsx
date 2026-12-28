@@ -6,7 +6,8 @@ import { Island } from './Island';
 import { TabCard } from './TabCard';
 import { DroppableGap } from './DroppableGap';
 import { cn } from '../utils/cn';
-import { VIRTUAL_ROW_GAP_PX } from '../constants';
+import { useStore } from '../store/useStore';
+import { VIRTUAL_ROW_GAP_PX, DROPZONE_PADDING_DEFAULT } from '../constants';
 import { Island as IslandType, Tab as TabType, LiveItem, UniversalId, DashboardRow } from '../types';
 
 interface VirtualizedLiveListProps {
@@ -54,6 +55,7 @@ export const VirtualizedLiveList: React.FC<VirtualizedLiveListProps> = ({
     isBottomOver,
     showDebugOverlays,
 }) => {
+    const dropzonePadding = useStore((s) => s.appearanceSettings.dropzonePadding) ?? DROPZONE_PADDING_DEFAULT;
     const wrapperRef = useRef<HTMLDivElement>(null);
     const [bottomNode, setBottomNode] = useState<HTMLElement | null>(null);
     const [isShortContent, setIsShortContent] = useState(false);
@@ -221,13 +223,14 @@ export const VirtualizedLiveList: React.FC<VirtualizedLiveListProps> = ({
                 ref={setCreateRef}
                 id="new-island-dropzone"
                 className={cn(
-                    "p-10 border-2 border-dashed border-gx-gray/50 rounded-2xl flex flex-col items-center justify-center gap-3 transition-all group flex-shrink-0 cursor-pointer",
+                    "border-2 border-dashed border-gx-gray/50 rounded-2xl flex flex-col items-center justify-center gap-3 transition-all group flex-shrink-0 cursor-pointer",
                     isShortContent && "mt-auto",
                     isCreatingIsland && "border-gx-cyan bg-gx-cyan/5 shadow-[0_0_20px_rgba(6,182,212,0.3)] animate-pulse-glow",
                     !isCreatingIsland && isCreateOver && !isDraggingGroup && !isDraggingVaultItem && "border-gx-accent bg-gx-accent/10",
                     !isCreatingIsland && !isCreateOver && !(isDraggingGroup || isDraggingVaultItem) && "hover:border-gx-accent/50 hover:bg-gx-accent/5",
                     (isDraggingGroup || isDraggingVaultItem) && "opacity-30 cursor-not-allowed grayscale"
                 )}
+                style={{ padding: dropzonePadding }}
             >
                 <div className={cn(
                     "w-10 h-10 rounded-full flex items-center justify-center transition-all",

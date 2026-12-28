@@ -74,6 +74,22 @@ import {
     PANEL_LIST_PADDING_BOTTOM_MAX,
     PANEL_LIST_PADDING_BOTTOM_DEFAULT,
     PANEL_LIST_PADDING_BOTTOM_STEP,
+    PANEL_LIST_PADDING_X_MIN,
+    PANEL_LIST_PADDING_X_MAX,
+    PANEL_LIST_PADDING_X_DEFAULT,
+    PANEL_LIST_PADDING_X_STEP,
+    GROUP_TAB_PADDING_X_MIN,
+    GROUP_TAB_PADDING_X_MAX,
+    GROUP_TAB_PADDING_X_DEFAULT,
+    GROUP_TAB_PADDING_X_STEP,
+    GROUP_TAB_PADDING_TOP_MIN,
+    GROUP_TAB_PADDING_TOP_MAX,
+    GROUP_TAB_PADDING_TOP_DEFAULT,
+    GROUP_TAB_PADDING_TOP_STEP,
+    GROUP_TAB_PADDING_BOTTOM_MIN,
+    GROUP_TAB_PADDING_BOTTOM_MAX,
+    GROUP_TAB_PADDING_BOTTOM_DEFAULT,
+    GROUP_TAB_PADDING_BOTTOM_STEP,
     SETTINGS_HEADER_PADDING_MIN,
     SETTINGS_HEADER_PADDING_MAX,
     SETTINGS_HEADER_PADDING_DEFAULT,
@@ -110,7 +126,119 @@ import {
     TAB_FAVICON_MARGIN_RIGHT_MAX,
     TAB_FAVICON_MARGIN_RIGHT_DEFAULT,
     TAB_FAVICON_MARGIN_RIGHT_STEP,
+    SEARCH_BAR_BUTTON_GAP_MIN,
+    SEARCH_BAR_BUTTON_GAP_MAX,
+    SEARCH_BAR_BUTTON_GAP_DEFAULT,
+    SEARCH_BAR_BUTTON_GAP_STEP,
+    SEARCH_BAR_SCOPE_GAP_MIN,
+    SEARCH_BAR_SCOPE_GAP_MAX,
+    SEARCH_BAR_SCOPE_GAP_DEFAULT,
+    SEARCH_BAR_SCOPE_GAP_STEP,
+    SEARCH_BAR_PADDING_X_MIN,
+    SEARCH_BAR_PADDING_X_MAX,
+    SEARCH_BAR_PADDING_X_DEFAULT,
+    SEARCH_BAR_PADDING_X_STEP,
+    SEARCH_BAR_PADDING_Y_MIN,
+    SEARCH_BAR_PADDING_Y_MAX,
+    SEARCH_BAR_PADDING_Y_DEFAULT,
+    SEARCH_BAR_PADDING_Y_STEP,
+    SEARCH_BAR_INNER_GAP_MIN,
+    SEARCH_BAR_INNER_GAP_MAX,
+    SEARCH_BAR_INNER_GAP_DEFAULT,
+    SEARCH_BAR_INNER_GAP_STEP,
+    SEARCH_BAR_MIN_WIDTH_MIN,
+    SEARCH_BAR_MIN_WIDTH_MAX,
+    SEARCH_BAR_MIN_WIDTH_DEFAULT,
+    SEARCH_BAR_MIN_WIDTH_STEP,
+    SEARCH_BAR_FONT_SIZE_MIN,
+    SEARCH_BAR_FONT_SIZE_MAX,
+    SEARCH_BAR_FONT_SIZE_DEFAULT,
+    SEARCH_BAR_FONT_SIZE_STEP,
+    SEARCH_BAR_ICON_SIZE_MIN,
+    SEARCH_BAR_ICON_SIZE_MAX,
+    SEARCH_BAR_ICON_SIZE_DEFAULT,
+    SEARCH_BAR_ICON_SIZE_STEP,
+    GROUP_TAB_GAP_MIN,
+    GROUP_TAB_GAP_MAX,
+    GROUP_TAB_GAP_DEFAULT,
+    GROUP_TAB_GAP_STEP,
+    GROUP_HEADER_PADDING_TOP_MIN,
+    GROUP_HEADER_PADDING_TOP_MAX,
+    GROUP_HEADER_PADDING_TOP_STEP,
+    GROUP_HEADER_PADDING_BOTTOM_MIN,
+    GROUP_HEADER_PADDING_BOTTOM_MAX,
+    GROUP_HEADER_PADDING_BOTTOM_STEP,
+    GROUP_HEADER_PADDING_LEFT_MIN,
+    GROUP_HEADER_PADDING_LEFT_MAX,
+    GROUP_HEADER_PADDING_LEFT_STEP,
+    GROUP_HEADER_PADDING_RIGHT_MIN,
+    GROUP_HEADER_PADDING_RIGHT_MAX,
+    GROUP_HEADER_PADDING_RIGHT_STEP,
+    GROUP_HEADER_GAP_MIN,
+    GROUP_HEADER_GAP_MAX,
+    GROUP_HEADER_GAP_DEFAULT,
+    GROUP_HEADER_GAP_STEP,
+    GROUP_BORDER_WIDTH_MIN,
+    GROUP_BORDER_WIDTH_MAX,
+    GROUP_BORDER_WIDTH_DEFAULT,
+    GROUP_BORDER_WIDTH_STEP,
+    TAB_PADDING_MIN,
+    TAB_PADDING_MAX,
+    TAB_PADDING_STEP,
+    TAB_ACTION_BUTTON_GAP_MIN,
+    TAB_ACTION_BUTTON_GAP_MAX,
+    TAB_ACTION_BUTTON_GAP_DEFAULT,
+    TAB_ACTION_BUTTON_GAP_STEP,
+    TAB_FAVICON_DISPLAY_SIZE_MIN,
+    TAB_FAVICON_DISPLAY_SIZE_MAX,
+    TAB_FAVICON_DISPLAY_SIZE_DEFAULT,
+    TAB_FAVICON_DISPLAY_SIZE_STEP,
+    ACTIVE_INDICATOR_WIDTH_MIN,
+    ACTIVE_INDICATOR_WIDTH_MAX,
+    ACTIVE_INDICATOR_WIDTH_DEFAULT,
+    ACTIVE_INDICATOR_WIDTH_STEP,
+    ACTIVE_INDICATOR_HEIGHT_MIN,
+    ACTIVE_INDICATOR_HEIGHT_MAX,
+    ACTIVE_INDICATOR_HEIGHT_DEFAULT,
+    ACTIVE_INDICATOR_HEIGHT_STEP,
+    TAB_INDICATOR_ICON_SIZE_MIN,
+    TAB_INDICATOR_ICON_SIZE_MAX,
+    TAB_INDICATOR_ICON_SIZE_DEFAULT,
+    TAB_INDICATOR_ICON_SIZE_STEP,
+    TAB_BORDER_WIDTH_MIN,
+    TAB_BORDER_WIDTH_MAX,
+    TAB_BORDER_WIDTH_DEFAULT,
+    TAB_BORDER_WIDTH_STEP,
+    CONTEXT_MENU_ITEM_PADDING_X_MIN,
+    CONTEXT_MENU_ITEM_PADDING_X_MAX,
+    CONTEXT_MENU_ITEM_PADDING_X_DEFAULT,
+    CONTEXT_MENU_ITEM_PADDING_X_STEP,
+    CONTEXT_MENU_ITEM_PADDING_Y_MIN,
+    CONTEXT_MENU_ITEM_PADDING_Y_MAX,
+    CONTEXT_MENU_ITEM_PADDING_Y_DEFAULT,
+    CONTEXT_MENU_ITEM_PADDING_Y_STEP,
+    CONTEXT_MENU_ITEM_FONT_SIZE_MIN,
+    CONTEXT_MENU_ITEM_FONT_SIZE_MAX,
+    CONTEXT_MENU_ITEM_FONT_SIZE_DEFAULT,
+    CONTEXT_MENU_ITEM_FONT_SIZE_STEP,
+    CONTEXT_MENU_ITEM_GAP_MIN,
+    CONTEXT_MENU_ITEM_GAP_MAX,
+    CONTEXT_MENU_ITEM_GAP_DEFAULT,
+    CONTEXT_MENU_ITEM_GAP_STEP,
+    DIALOG_PADDING_MIN,
+    DIALOG_PADDING_MAX,
+    DIALOG_PADDING_DEFAULT,
+    DIALOG_PADDING_STEP,
+    DROPZONE_PADDING_MIN,
+    DROPZONE_PADDING_MAX,
+    DROPZONE_PADDING_DEFAULT,
+    DROPZONE_PADDING_STEP,
+    EMPTY_STATE_PADDING_MIN,
+    EMPTY_STATE_PADDING_MAX,
+    EMPTY_STATE_PADDING_DEFAULT,
+    EMPTY_STATE_PADDING_STEP,
 } from '../constants';
+import { getGroupHeaderPadding, getTabDensityPadding } from '../utils/spacingHelpers';
 import type { AppearanceSettings, ButtonSize, SidebarLayoutMode, SidebarDockSide } from '../types';
 import type { SettingSection } from './AppearanceSettingsPanel';
 
@@ -144,6 +272,16 @@ export const SETTING_SECTIONS: SettingSection[] = [
             { id: 'tab-indicator-gap', label: 'Indicator Gap', keywords: ['tab', 'indicator', 'gap', 'spacing'] },
             { id: 'tab-favicon-margin-left', label: 'Favicon Margin Left', keywords: ['tab', 'favicon', 'margin', 'left', 'spacing'] },
             { id: 'tab-favicon-margin-right', label: 'Favicon Margin Right', keywords: ['tab', 'favicon', 'margin', 'right', 'spacing'] },
+            { id: 'tab-padding-top', label: 'Tab Padding Top', keywords: ['tab', 'padding', 'top'] },
+            { id: 'tab-padding-bottom', label: 'Tab Padding Bottom', keywords: ['tab', 'padding', 'bottom'] },
+            { id: 'tab-padding-left', label: 'Tab Padding Left', keywords: ['tab', 'padding', 'left'] },
+            { id: 'tab-padding-right', label: 'Tab Padding Right', keywords: ['tab', 'padding', 'right'] },
+            { id: 'tab-action-button-gap', label: 'Tab Action Button Gap', keywords: ['tab', 'action', 'button', 'gap'] },
+            { id: 'tab-favicon-display-size', label: 'Favicon Display Size', keywords: ['tab', 'favicon', 'icon', 'size'] },
+            { id: 'active-indicator-width', label: 'Active Indicator Width', keywords: ['tab', 'active', 'indicator', 'width'] },
+            { id: 'active-indicator-height', label: 'Active Indicator Height', keywords: ['tab', 'active', 'indicator', 'height'] },
+            { id: 'tab-indicator-icon-size', label: 'Indicator Icon Size', keywords: ['tab', 'indicator', 'icon', 'size'] },
+            { id: 'tab-border-width', label: 'Tab Border Width', keywords: ['tab', 'border', 'width'] },
         ],
     },
     {
@@ -210,6 +348,48 @@ export const SETTING_SECTIONS: SettingSection[] = [
             { id: 'panel-list-gap', label: 'Panel List Gap', keywords: ['panel', 'list', 'gap'] },
             { id: 'panel-list-padding-top', label: 'Panel List Padding Top', keywords: ['panel', 'list', 'padding', 'top'] },
             { id: 'panel-list-padding-bottom', label: 'Panel List Padding Bottom', keywords: ['panel', 'list', 'padding', 'bottom'] },
+            { id: 'panel-list-padding-x', label: 'List Padding Left/Right', keywords: ['panel', 'list', 'padding', 'left', 'right', 'horizontal', 'tab', 'group', 'spacing'] },
+            { id: 'group-tab-padding-x', label: 'Group Tab Padding Left/Right', keywords: ['group', 'island', 'tab', 'padding', 'left', 'right', 'horizontal', 'spacing'] },
+            { id: 'group-tab-padding-top', label: 'Group Tab Padding Top', keywords: ['group', 'island', 'tab', 'padding', 'top', 'vertical', 'spacing'] },
+            { id: 'group-tab-padding-bottom', label: 'Group Tab Padding Bottom', keywords: ['group', 'island', 'tab', 'padding', 'bottom', 'vertical', 'spacing'] },
+            { id: 'group-tab-gap', label: 'Group Tab Gap', keywords: ['group', 'island', 'tab', 'gap', 'spacing'] },
+            { id: 'group-header-padding-top', label: 'Group Header Padding Top', keywords: ['group', 'header', 'padding', 'top'] },
+            { id: 'group-header-padding-bottom', label: 'Group Header Padding Bottom', keywords: ['group', 'header', 'padding', 'bottom'] },
+            { id: 'group-header-padding-left', label: 'Group Header Padding Left', keywords: ['group', 'header', 'padding', 'left'] },
+            { id: 'group-header-padding-right', label: 'Group Header Padding Right', keywords: ['group', 'header', 'padding', 'right'] },
+            { id: 'group-header-gap', label: 'Group Header Item Gap', keywords: ['group', 'header', 'item', 'gap'] },
+            { id: 'group-border-width', label: 'Group Border Width', keywords: ['group', 'island', 'border', 'width'] },
+            { id: 'dropzone-padding', label: 'Drop Zone Padding', keywords: ['drop', 'zone', 'dropzone', 'padding'] },
+            { id: 'empty-state-padding', label: 'Empty State Padding', keywords: ['empty', 'state', 'padding'] },
+        ],
+    },
+    {
+        id: 'search-bar',
+        title: 'Search Bar',
+        category: 'layout',
+        icon: SpacingIcon,
+        controls: [
+            { id: 'search-bar-button-gap', label: 'Button Gap', keywords: ['search', 'bar', 'button', 'gap', 'spacing'] },
+            { id: 'search-bar-scope-gap', label: 'Scope Button Gap', keywords: ['search', 'scope', 'button', 'gap', 'current', 'all'] },
+            { id: 'search-bar-padding-x', label: 'Search Bar Padding Left/Right', keywords: ['search', 'bar', 'padding', 'horizontal'] },
+            { id: 'search-bar-padding-y', label: 'Search Bar Padding Top/Bottom', keywords: ['search', 'bar', 'padding', 'vertical'] },
+            { id: 'search-bar-inner-gap', label: 'Search Bar Inner Gap', keywords: ['search', 'bar', 'icon', 'input', 'gap', 'inner'] },
+            { id: 'search-bar-min-width', label: 'Search Bar Min Width', keywords: ['search', 'bar', 'width', 'min'] },
+            { id: 'search-bar-font-size', label: 'Search Bar Font Size', keywords: ['search', 'bar', 'font', 'size'] },
+            { id: 'search-bar-icon-size', label: 'Search Bar Icon Size', keywords: ['search', 'bar', 'icon', 'size'] },
+        ],
+    },
+    {
+        id: 'menus-dialogs',
+        title: 'Menus & Dialogs',
+        category: 'layout',
+        icon: SpacingIcon,
+        controls: [
+            { id: 'context-menu-item-padding-x', label: 'Menu Item Padding Left/Right', keywords: ['context', 'menu', 'item', 'padding', 'horizontal'] },
+            { id: 'context-menu-item-padding-y', label: 'Menu Item Padding Top/Bottom', keywords: ['context', 'menu', 'item', 'padding', 'vertical'] },
+            { id: 'context-menu-item-font-size', label: 'Menu Item Font Size', keywords: ['context', 'menu', 'item', 'font', 'size'] },
+            { id: 'context-menu-item-gap', label: 'Menu Item Icon Gap', keywords: ['context', 'menu', 'item', 'icon', 'gap'] },
+            { id: 'dialog-padding', label: 'Dialog Padding', keywords: ['dialog', 'padding'] },
         ],
     },
     {
@@ -243,6 +423,8 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
     highlightedControl,
 }) => {
     const sidebarWidthMaxPct = appearanceSettings.sidebarWidthMaxPct ?? SIDEBAR_MAX_WIDTH_PCT_DEFAULT;
+    const densityPadding = getTabDensityPadding(appearanceSettings.tabDensity);
+    const groupHeaderDefaults = getGroupHeaderPadding(appearanceSettings.compactGroupHeaders);
     const [sidebarMaxPx, setSidebarMaxPx] = useState(() =>
         typeof window !== 'undefined' ? Math.floor(window.innerWidth * (sidebarWidthMaxPct / 100)) : 1920
     );
@@ -378,6 +560,98 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={TAB_FAVICON_MARGIN_RIGHT_STEP}
                         label="Favicon Margin Right"
                         displayValue={`${appearanceSettings.tabFaviconMarginRight ?? TAB_FAVICON_MARGIN_RIGHT_DEFAULT}px`}
+                    />
+                    <div className="text-[10px] text-gx-muted font-bold tracking-widest uppercase">Tab Padding</div>
+                    <Slider
+                        value={appearanceSettings.tabPaddingTop ?? densityPadding.top}
+                        onChange={(value) => setAppearanceSettings({ tabPaddingTop: value })}
+                        min={TAB_PADDING_MIN}
+                        max={TAB_PADDING_MAX}
+                        step={TAB_PADDING_STEP}
+                        label="Tab Padding Top"
+                        displayValue={`${appearanceSettings.tabPaddingTop ?? densityPadding.top}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.tabPaddingBottom ?? densityPadding.bottom}
+                        onChange={(value) => setAppearanceSettings({ tabPaddingBottom: value })}
+                        min={TAB_PADDING_MIN}
+                        max={TAB_PADDING_MAX}
+                        step={TAB_PADDING_STEP}
+                        label="Tab Padding Bottom"
+                        displayValue={`${appearanceSettings.tabPaddingBottom ?? densityPadding.bottom}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.tabPaddingLeft ?? densityPadding.left}
+                        onChange={(value) => setAppearanceSettings({ tabPaddingLeft: value })}
+                        min={TAB_PADDING_MIN}
+                        max={TAB_PADDING_MAX}
+                        step={TAB_PADDING_STEP}
+                        label="Tab Padding Left"
+                        displayValue={`${appearanceSettings.tabPaddingLeft ?? densityPadding.left}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.tabPaddingRight ?? densityPadding.right}
+                        onChange={(value) => setAppearanceSettings({ tabPaddingRight: value })}
+                        min={TAB_PADDING_MIN}
+                        max={TAB_PADDING_MAX}
+                        step={TAB_PADDING_STEP}
+                        label="Tab Padding Right"
+                        displayValue={`${appearanceSettings.tabPaddingRight ?? densityPadding.right}px`}
+                    />
+                    <div className="text-[10px] text-gx-muted font-bold tracking-widest uppercase">Tab Appearance</div>
+                    <Slider
+                        value={appearanceSettings.tabActionButtonGap ?? TAB_ACTION_BUTTON_GAP_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ tabActionButtonGap: value })}
+                        min={TAB_ACTION_BUTTON_GAP_MIN}
+                        max={TAB_ACTION_BUTTON_GAP_MAX}
+                        step={TAB_ACTION_BUTTON_GAP_STEP}
+                        label="Action Button Gap"
+                        displayValue={`${appearanceSettings.tabActionButtonGap ?? TAB_ACTION_BUTTON_GAP_DEFAULT}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.tabFaviconDisplaySize ?? TAB_FAVICON_DISPLAY_SIZE_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ tabFaviconDisplaySize: value })}
+                        min={TAB_FAVICON_DISPLAY_SIZE_MIN}
+                        max={TAB_FAVICON_DISPLAY_SIZE_MAX}
+                        step={TAB_FAVICON_DISPLAY_SIZE_STEP}
+                        label="Favicon Display Size"
+                        displayValue={`${appearanceSettings.tabFaviconDisplaySize ?? TAB_FAVICON_DISPLAY_SIZE_DEFAULT}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.activeIndicatorWidth ?? ACTIVE_INDICATOR_WIDTH_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ activeIndicatorWidth: value })}
+                        min={ACTIVE_INDICATOR_WIDTH_MIN}
+                        max={ACTIVE_INDICATOR_WIDTH_MAX}
+                        step={ACTIVE_INDICATOR_WIDTH_STEP}
+                        label="Active Indicator Width"
+                        displayValue={`${appearanceSettings.activeIndicatorWidth ?? ACTIVE_INDICATOR_WIDTH_DEFAULT}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.activeIndicatorHeight ?? ACTIVE_INDICATOR_HEIGHT_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ activeIndicatorHeight: value })}
+                        min={ACTIVE_INDICATOR_HEIGHT_MIN}
+                        max={ACTIVE_INDICATOR_HEIGHT_MAX}
+                        step={ACTIVE_INDICATOR_HEIGHT_STEP}
+                        label="Active Indicator Height"
+                        displayValue={`${appearanceSettings.activeIndicatorHeight ?? ACTIVE_INDICATOR_HEIGHT_DEFAULT}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.tabIndicatorIconSize ?? TAB_INDICATOR_ICON_SIZE_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ tabIndicatorIconSize: value })}
+                        min={TAB_INDICATOR_ICON_SIZE_MIN}
+                        max={TAB_INDICATOR_ICON_SIZE_MAX}
+                        step={TAB_INDICATOR_ICON_SIZE_STEP}
+                        label="Indicator Icon Size"
+                        displayValue={`${appearanceSettings.tabIndicatorIconSize ?? TAB_INDICATOR_ICON_SIZE_DEFAULT}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.tabBorderWidth ?? TAB_BORDER_WIDTH_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ tabBorderWidth: value })}
+                        min={TAB_BORDER_WIDTH_MIN}
+                        max={TAB_BORDER_WIDTH_MAX}
+                        step={TAB_BORDER_WIDTH_STEP}
+                        label="Tab Border Width"
+                        displayValue={`${appearanceSettings.tabBorderWidth ?? TAB_BORDER_WIDTH_DEFAULT}px`}
                     />
                 </div>
             </CollapsibleSection>
@@ -677,6 +951,267 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={PANEL_LIST_PADDING_BOTTOM_STEP}
                         label="List Padding Bottom"
                         displayValue={`${appearanceSettings.panelListPaddingBottom ?? PANEL_LIST_PADDING_BOTTOM_DEFAULT}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.panelListPaddingX ?? PANEL_LIST_PADDING_X_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ panelListPaddingX: value })}
+                        min={PANEL_LIST_PADDING_X_MIN}
+                        max={PANEL_LIST_PADDING_X_MAX}
+                        step={PANEL_LIST_PADDING_X_STEP}
+                        label="List Padding Left/Right"
+                        displayValue={`${appearanceSettings.panelListPaddingX ?? PANEL_LIST_PADDING_X_DEFAULT}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.groupTabPaddingX ?? GROUP_TAB_PADDING_X_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ groupTabPaddingX: value })}
+                        min={GROUP_TAB_PADDING_X_MIN}
+                        max={GROUP_TAB_PADDING_X_MAX}
+                        step={GROUP_TAB_PADDING_X_STEP}
+                        label="Group Tab Padding Left/Right"
+                        displayValue={`${appearanceSettings.groupTabPaddingX ?? GROUP_TAB_PADDING_X_DEFAULT}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.groupTabPaddingTop ?? GROUP_TAB_PADDING_TOP_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ groupTabPaddingTop: value })}
+                        min={GROUP_TAB_PADDING_TOP_MIN}
+                        max={GROUP_TAB_PADDING_TOP_MAX}
+                        step={GROUP_TAB_PADDING_TOP_STEP}
+                        label="Group Tab Padding Top"
+                        displayValue={`${appearanceSettings.groupTabPaddingTop ?? GROUP_TAB_PADDING_TOP_DEFAULT}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.groupTabPaddingBottom ?? GROUP_TAB_PADDING_BOTTOM_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ groupTabPaddingBottom: value })}
+                        min={GROUP_TAB_PADDING_BOTTOM_MIN}
+                        max={GROUP_TAB_PADDING_BOTTOM_MAX}
+                        step={GROUP_TAB_PADDING_BOTTOM_STEP}
+                        label="Group Tab Padding Bottom"
+                        displayValue={`${appearanceSettings.groupTabPaddingBottom ?? GROUP_TAB_PADDING_BOTTOM_DEFAULT}px`}
+                    />
+                    <div className="text-[10px] text-gx-muted font-bold tracking-widest uppercase">Group Look</div>
+                    <Slider
+                        value={appearanceSettings.groupTabGap ?? GROUP_TAB_GAP_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ groupTabGap: value })}
+                        min={GROUP_TAB_GAP_MIN}
+                        max={GROUP_TAB_GAP_MAX}
+                        step={GROUP_TAB_GAP_STEP}
+                        label="Group Tab Gap"
+                        displayValue={`${appearanceSettings.groupTabGap ?? GROUP_TAB_GAP_DEFAULT}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.groupBorderWidth ?? GROUP_BORDER_WIDTH_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ groupBorderWidth: value })}
+                        min={GROUP_BORDER_WIDTH_MIN}
+                        max={GROUP_BORDER_WIDTH_MAX}
+                        step={GROUP_BORDER_WIDTH_STEP}
+                        label="Group Border Width"
+                        displayValue={`${appearanceSettings.groupBorderWidth ?? GROUP_BORDER_WIDTH_DEFAULT}px`}
+                    />
+                    <div className="text-[10px] text-gx-muted font-bold tracking-widest uppercase">Group Header Padding</div>
+                    <Slider
+                        value={appearanceSettings.groupHeaderPaddingTop ?? groupHeaderDefaults.top}
+                        onChange={(value) => setAppearanceSettings({ groupHeaderPaddingTop: value })}
+                        min={GROUP_HEADER_PADDING_TOP_MIN}
+                        max={GROUP_HEADER_PADDING_TOP_MAX}
+                        step={GROUP_HEADER_PADDING_TOP_STEP}
+                        label="Header Padding Top"
+                        displayValue={`${appearanceSettings.groupHeaderPaddingTop ?? groupHeaderDefaults.top}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.groupHeaderPaddingBottom ?? groupHeaderDefaults.bottom}
+                        onChange={(value) => setAppearanceSettings({ groupHeaderPaddingBottom: value })}
+                        min={GROUP_HEADER_PADDING_BOTTOM_MIN}
+                        max={GROUP_HEADER_PADDING_BOTTOM_MAX}
+                        step={GROUP_HEADER_PADDING_BOTTOM_STEP}
+                        label="Header Padding Bottom"
+                        displayValue={`${appearanceSettings.groupHeaderPaddingBottom ?? groupHeaderDefaults.bottom}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.groupHeaderPaddingLeft ?? groupHeaderDefaults.left}
+                        onChange={(value) => setAppearanceSettings({ groupHeaderPaddingLeft: value })}
+                        min={GROUP_HEADER_PADDING_LEFT_MIN}
+                        max={GROUP_HEADER_PADDING_LEFT_MAX}
+                        step={GROUP_HEADER_PADDING_LEFT_STEP}
+                        label="Header Padding Left"
+                        displayValue={`${appearanceSettings.groupHeaderPaddingLeft ?? groupHeaderDefaults.left}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.groupHeaderPaddingRight ?? groupHeaderDefaults.right}
+                        onChange={(value) => setAppearanceSettings({ groupHeaderPaddingRight: value })}
+                        min={GROUP_HEADER_PADDING_RIGHT_MIN}
+                        max={GROUP_HEADER_PADDING_RIGHT_MAX}
+                        step={GROUP_HEADER_PADDING_RIGHT_STEP}
+                        label="Header Padding Right"
+                        displayValue={`${appearanceSettings.groupHeaderPaddingRight ?? groupHeaderDefaults.right}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.groupHeaderGap ?? GROUP_HEADER_GAP_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ groupHeaderGap: value })}
+                        min={GROUP_HEADER_GAP_MIN}
+                        max={GROUP_HEADER_GAP_MAX}
+                        step={GROUP_HEADER_GAP_STEP}
+                        label="Header Item Gap"
+                        displayValue={`${appearanceSettings.groupHeaderGap ?? GROUP_HEADER_GAP_DEFAULT}px`}
+                    />
+                    <div className="text-[10px] text-gx-muted font-bold tracking-widest uppercase">Drop Zones & Empty States</div>
+                    <Slider
+                        value={appearanceSettings.dropzonePadding ?? DROPZONE_PADDING_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ dropzonePadding: value })}
+                        min={DROPZONE_PADDING_MIN}
+                        max={DROPZONE_PADDING_MAX}
+                        step={DROPZONE_PADDING_STEP}
+                        label="Drop Zone Padding"
+                        displayValue={`${appearanceSettings.dropzonePadding ?? DROPZONE_PADDING_DEFAULT}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.emptyStatePadding ?? EMPTY_STATE_PADDING_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ emptyStatePadding: value })}
+                        min={EMPTY_STATE_PADDING_MIN}
+                        max={EMPTY_STATE_PADDING_MAX}
+                        step={EMPTY_STATE_PADDING_STEP}
+                        label="Empty State Padding"
+                        displayValue={`${appearanceSettings.emptyStatePadding ?? EMPTY_STATE_PADDING_DEFAULT}px`}
+                    />
+                </div>
+            </CollapsibleSection>
+
+            <CollapsibleSection
+                id="menus-dialogs"
+                title="Menus & Dialogs"
+                icon={SpacingIcon}
+                isExpanded={expandedSections.has('menus-dialogs')}
+                onToggle={() => toggleSection('menus-dialogs')}
+            >
+                <div className="space-y-4">
+                    <div className="text-[10px] text-gx-muted font-bold tracking-widest uppercase">Context Menu Items</div>
+                    <Slider
+                        value={appearanceSettings.contextMenuItemPaddingX ?? CONTEXT_MENU_ITEM_PADDING_X_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ contextMenuItemPaddingX: value })}
+                        min={CONTEXT_MENU_ITEM_PADDING_X_MIN}
+                        max={CONTEXT_MENU_ITEM_PADDING_X_MAX}
+                        step={CONTEXT_MENU_ITEM_PADDING_X_STEP}
+                        label="Item Padding Left/Right"
+                        displayValue={`${appearanceSettings.contextMenuItemPaddingX ?? CONTEXT_MENU_ITEM_PADDING_X_DEFAULT}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.contextMenuItemPaddingY ?? CONTEXT_MENU_ITEM_PADDING_Y_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ contextMenuItemPaddingY: value })}
+                        min={CONTEXT_MENU_ITEM_PADDING_Y_MIN}
+                        max={CONTEXT_MENU_ITEM_PADDING_Y_MAX}
+                        step={CONTEXT_MENU_ITEM_PADDING_Y_STEP}
+                        label="Item Padding Top/Bottom"
+                        displayValue={`${appearanceSettings.contextMenuItemPaddingY ?? CONTEXT_MENU_ITEM_PADDING_Y_DEFAULT}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.contextMenuItemFontSize ?? CONTEXT_MENU_ITEM_FONT_SIZE_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ contextMenuItemFontSize: value })}
+                        min={CONTEXT_MENU_ITEM_FONT_SIZE_MIN}
+                        max={CONTEXT_MENU_ITEM_FONT_SIZE_MAX}
+                        step={CONTEXT_MENU_ITEM_FONT_SIZE_STEP}
+                        label="Item Font Size"
+                        displayValue={`${appearanceSettings.contextMenuItemFontSize ?? CONTEXT_MENU_ITEM_FONT_SIZE_DEFAULT}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.contextMenuItemGap ?? CONTEXT_MENU_ITEM_GAP_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ contextMenuItemGap: value })}
+                        min={CONTEXT_MENU_ITEM_GAP_MIN}
+                        max={CONTEXT_MENU_ITEM_GAP_MAX}
+                        step={CONTEXT_MENU_ITEM_GAP_STEP}
+                        label="Item Icon Gap"
+                        displayValue={`${appearanceSettings.contextMenuItemGap ?? CONTEXT_MENU_ITEM_GAP_DEFAULT}px`}
+                    />
+                    <div className="text-[10px] text-gx-muted font-bold tracking-widest uppercase">Dialogs</div>
+                    <Slider
+                        value={appearanceSettings.dialogPadding ?? DIALOG_PADDING_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ dialogPadding: value })}
+                        min={DIALOG_PADDING_MIN}
+                        max={DIALOG_PADDING_MAX}
+                        step={DIALOG_PADDING_STEP}
+                        label="Dialog Padding"
+                        displayValue={`${appearanceSettings.dialogPadding ?? DIALOG_PADDING_DEFAULT}px`}
+                    />
+                </div>
+            </CollapsibleSection>
+
+            <CollapsibleSection
+                id="search-bar"
+                title="Search Bar"
+                icon={SpacingIcon}
+                isExpanded={expandedSections.has('search-bar')}
+                onToggle={() => toggleSection('search-bar')}
+            >
+                <div className="space-y-4">
+                    <Slider
+                        value={appearanceSettings.searchBarButtonGap ?? SEARCH_BAR_BUTTON_GAP_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ searchBarButtonGap: value })}
+                        min={SEARCH_BAR_BUTTON_GAP_MIN}
+                        max={SEARCH_BAR_BUTTON_GAP_MAX}
+                        step={SEARCH_BAR_BUTTON_GAP_STEP}
+                        label="Button Gap"
+                        displayValue={`${appearanceSettings.searchBarButtonGap ?? SEARCH_BAR_BUTTON_GAP_DEFAULT}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.searchBarScopeGap ?? SEARCH_BAR_SCOPE_GAP_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ searchBarScopeGap: value })}
+                        min={SEARCH_BAR_SCOPE_GAP_MIN}
+                        max={SEARCH_BAR_SCOPE_GAP_MAX}
+                        step={SEARCH_BAR_SCOPE_GAP_STEP}
+                        label="Scope Button Gap"
+                        displayValue={`${appearanceSettings.searchBarScopeGap ?? SEARCH_BAR_SCOPE_GAP_DEFAULT}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.searchBarPaddingX ?? SEARCH_BAR_PADDING_X_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ searchBarPaddingX: value })}
+                        min={SEARCH_BAR_PADDING_X_MIN}
+                        max={SEARCH_BAR_PADDING_X_MAX}
+                        step={SEARCH_BAR_PADDING_X_STEP}
+                        label="Padding Left/Right"
+                        displayValue={`${appearanceSettings.searchBarPaddingX ?? SEARCH_BAR_PADDING_X_DEFAULT}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.searchBarPaddingY ?? SEARCH_BAR_PADDING_Y_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ searchBarPaddingY: value })}
+                        min={SEARCH_BAR_PADDING_Y_MIN}
+                        max={SEARCH_BAR_PADDING_Y_MAX}
+                        step={SEARCH_BAR_PADDING_Y_STEP}
+                        label="Padding Top/Bottom"
+                        displayValue={`${appearanceSettings.searchBarPaddingY ?? SEARCH_BAR_PADDING_Y_DEFAULT}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.searchBarInnerGap ?? SEARCH_BAR_INNER_GAP_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ searchBarInnerGap: value })}
+                        min={SEARCH_BAR_INNER_GAP_MIN}
+                        max={SEARCH_BAR_INNER_GAP_MAX}
+                        step={SEARCH_BAR_INNER_GAP_STEP}
+                        label="Inner Gap"
+                        displayValue={`${appearanceSettings.searchBarInnerGap ?? SEARCH_BAR_INNER_GAP_DEFAULT}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.searchBarMinWidth ?? SEARCH_BAR_MIN_WIDTH_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ searchBarMinWidth: value })}
+                        min={SEARCH_BAR_MIN_WIDTH_MIN}
+                        max={SEARCH_BAR_MIN_WIDTH_MAX}
+                        step={SEARCH_BAR_MIN_WIDTH_STEP}
+                        label="Min Width"
+                        displayValue={`${appearanceSettings.searchBarMinWidth ?? SEARCH_BAR_MIN_WIDTH_DEFAULT}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.searchBarFontSize ?? SEARCH_BAR_FONT_SIZE_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ searchBarFontSize: value })}
+                        min={SEARCH_BAR_FONT_SIZE_MIN}
+                        max={SEARCH_BAR_FONT_SIZE_MAX}
+                        step={SEARCH_BAR_FONT_SIZE_STEP}
+                        label="Font Size"
+                        displayValue={`${appearanceSettings.searchBarFontSize ?? SEARCH_BAR_FONT_SIZE_DEFAULT}px`}
+                    />
+                    <Slider
+                        value={appearanceSettings.searchBarIconSize ?? SEARCH_BAR_ICON_SIZE_DEFAULT}
+                        onChange={(value) => setAppearanceSettings({ searchBarIconSize: value })}
+                        min={SEARCH_BAR_ICON_SIZE_MIN}
+                        max={SEARCH_BAR_ICON_SIZE_MAX}
+                        step={SEARCH_BAR_ICON_SIZE_STEP}
+                        label="Icon Size"
+                        displayValue={`${appearanceSettings.searchBarIconSize ?? SEARCH_BAR_ICON_SIZE_DEFAULT}px`}
                     />
                 </div>
             </CollapsibleSection>

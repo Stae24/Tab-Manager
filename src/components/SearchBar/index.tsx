@@ -4,6 +4,16 @@ import { cn } from '../../utils/cn';
 import { parseQuery } from '../../search/parser';
 import { BANG_REGISTRY, COMMAND_REGISTRY, getAllBangNames, getAllCommandNames } from '../../search/bangRegistry';
 import type { ParsedQuery, AutocompleteSuggestion } from '../../search/types';
+import {
+  SEARCH_BAR_BUTTON_GAP_DEFAULT,
+  SEARCH_BAR_SCOPE_GAP_DEFAULT,
+  SEARCH_BAR_PADDING_X_DEFAULT,
+  SEARCH_BAR_PADDING_Y_DEFAULT,
+  SEARCH_BAR_INNER_GAP_DEFAULT,
+  SEARCH_BAR_MIN_WIDTH_DEFAULT,
+  SEARCH_BAR_FONT_SIZE_DEFAULT,
+  SEARCH_BAR_ICON_SIZE_DEFAULT,
+} from '../../constants';
 
 interface SearchBarProps {
   query: string;
@@ -17,6 +27,14 @@ interface SearchBarProps {
   className?: string;
   compact?: boolean;
   showDebugOverlays?: boolean;
+  searchBarButtonGap?: number;
+  searchBarScopeGap?: number;
+  searchBarPaddingX?: number;
+  searchBarPaddingY?: number;
+  searchBarInnerGap?: number;
+  searchBarMinWidth?: number;
+  searchBarFontSize?: number;
+  searchBarIconSize?: number;
 }
 
 const buildAutocompleteSuggestions = (input: string, cursorPos: number): AutocompleteSuggestion[] => {
@@ -81,6 +99,14 @@ export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>((
     className,
     compact = false,
     showDebugOverlays,
+    searchBarButtonGap,
+    searchBarScopeGap,
+    searchBarPaddingX,
+    searchBarPaddingY,
+    searchBarInnerGap,
+    searchBarMinWidth,
+    searchBarFontSize,
+    searchBarIconSize,
   },
   forwardedRef
 ) => {
@@ -203,19 +229,32 @@ export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>((
     inputRef.current?.focus();
   }, [onQueryChange]);
 
+  const buttonGap = searchBarButtonGap ?? SEARCH_BAR_BUTTON_GAP_DEFAULT;
+  const scopeGap = searchBarScopeGap ?? SEARCH_BAR_SCOPE_GAP_DEFAULT;
+  const paddingX = compact ? 0 : (searchBarPaddingX ?? SEARCH_BAR_PADDING_X_DEFAULT);
+  const paddingY = searchBarPaddingY ?? SEARCH_BAR_PADDING_Y_DEFAULT;
+  const innerGap = searchBarInnerGap ?? SEARCH_BAR_INNER_GAP_DEFAULT;
+  const minWidth = searchBarMinWidth ?? SEARCH_BAR_MIN_WIDTH_DEFAULT;
+  const fontSize = searchBarFontSize ?? SEARCH_BAR_FONT_SIZE_DEFAULT;
+  const iconSize = searchBarIconSize ?? SEARCH_BAR_ICON_SIZE_DEFAULT;
+
   return (
-    <div className={cn('relative flex items-center gap-2 w-full flex-1', showDebugOverlays && 'border-2 border-green-500', className)}>
+    <div
+      className={cn('relative flex items-center w-full flex-1', showDebugOverlays && 'border-2 border-green-500', className)}
+      style={{ gap: buttonGap }}
+    >
       <div
         className={cn(
-          'flex-1 flex items-center gap-2 py-1.5 rounded-lg border transition-all',
-          compact ? '!px-0' : 'px-3',
+          'flex-1 flex items-center rounded-lg border transition-all',
           query
             ? 'border-gx-accent/30 ring-1 ring-gx-accent/10 shadow-[0_0_12px_rgba(127,34,254,0.15)]'
             : 'border-gx-gray/30 hover:border-gx-accent/20'
         )}
+        style={{ gap: innerGap, paddingLeft: paddingX, paddingRight: paddingX, paddingTop: paddingY, paddingBottom: paddingY }}
       >
         <Search
-          className={cn('w-4 h-4 transition-colors', query ? 'text-gx-accent' : 'text-gx-muted')}
+          className={cn('transition-colors shrink-0', query ? 'text-gx-accent' : 'text-gx-muted')}
+          style={{ width: iconSize, height: iconSize }}
         />
         <input
           ref={inputRef}
@@ -229,9 +268,10 @@ export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>((
           onBlur={handleBlur}
           placeholder="Search tabs... (try !audio, !frozen, /delete)"
           className={cn(
-            'flex-1 bg-transparent outline-none text-sm text-gx-text placeholder-gx-muted',
-            'transition-all min-w-48'
+            'flex-1 bg-transparent outline-none text-gx-text placeholder-gx-muted',
+            'transition-all'
           )}
+          style={{ fontSize, minWidth }}
         />
         {query && (
           <button
@@ -239,13 +279,13 @@ export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>((
             className="p-0.5 rounded hover:bg-gx-hover transition-colors"
             title="Clear search"
           >
-            <X className="w-3.5 h-3.5 text-gx-muted hover:text-gx-text" />
+            <X className="text-gx-muted hover:text-gx-text" style={{ width: iconSize, height: iconSize }} />
           </button>
         )}
       </div>
 
       {isActive && (
-        <div className="flex items-center gap-1 text-xs">
+        <div className="flex items-center text-xs" style={{ gap: scopeGap }}>
           <button
             onClick={() => onScopeChange('current')}
             className={cn(
@@ -290,7 +330,7 @@ export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>((
           className="p-1.5 rounded hover:bg-gx-hover text-gx-muted hover:text-gx-text transition-colors"
           title="Search help"
         >
-          <HelpCircle className="w-4 h-4" />
+          <HelpCircle style={{ width: iconSize, height: iconSize }} />
         </button>
       )}
 

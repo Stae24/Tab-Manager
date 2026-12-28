@@ -11,10 +11,9 @@ import { CompressionWarning } from './CompressionWarning';
 import { ScrollContainerProvider } from '../contexts/ScrollContainerContext';
 import { cn } from '../utils/cn';
 import { logger } from '../utils/logger';
-import { detectSidebarContext } from '../utils/browser';
 import { useStore } from '../store/useStore';
 import { VaultItem, Island as IslandType, Tab as TabType, UniversalId, VaultQuotaInfo, DashboardRow, CompressionTier } from '../types';
-import { VIRTUAL_ROW_ESTIMATE_SIZE, VIRTUAL_ROW_OVERSCAN, VIRTUAL_ROW_GAP_PX, SIDEBAR_PANEL_PADDING_DEFAULT, MANAGER_PANEL_PADDING_DEFAULT, PANEL_HEADER_PADDING_TOP_DEFAULT, PANEL_HEADER_PADDING_BOTTOM_DEFAULT, PANEL_HEADER_PADDING_LEFT_DEFAULT, PANEL_HEADER_PADDING_RIGHT_DEFAULT, PANEL_HEADER_ICON_TITLE_GAP_DEFAULT, PANEL_HEADER_TITLE_ACTION_GAP_DEFAULT, PANEL_HEADER_ACTION_GAP_DEFAULT, PANEL_LIST_GAP_DEFAULT, PANEL_LIST_PADDING_TOP_DEFAULT, PANEL_LIST_PADDING_BOTTOM_DEFAULT } from '../constants';
+import { VIRTUAL_ROW_ESTIMATE_SIZE, VIRTUAL_ROW_OVERSCAN, VIRTUAL_ROW_GAP_PX, PANEL_LIST_PADDING_X_DEFAULT, PANEL_HEADER_PADDING_TOP_DEFAULT, PANEL_HEADER_PADDING_BOTTOM_DEFAULT, PANEL_HEADER_PADDING_LEFT_DEFAULT, PANEL_HEADER_PADDING_RIGHT_DEFAULT, PANEL_HEADER_ICON_TITLE_GAP_DEFAULT, PANEL_HEADER_TITLE_ACTION_GAP_DEFAULT, PANEL_HEADER_ACTION_GAP_DEFAULT, PANEL_LIST_GAP_DEFAULT, PANEL_LIST_PADDING_TOP_DEFAULT, PANEL_LIST_PADDING_BOTTOM_DEFAULT, EMPTY_STATE_PADDING_DEFAULT } from '../constants';
 
 interface VaultPanelProps {
   dividerPosition: number;
@@ -81,14 +80,12 @@ export const VaultPanel: React.FC<VaultPanelProps> = ({
   const headerRef = useRef<HTMLDivElement>(null);
   const [showRecoveryBanner, setShowRecoveryBanner] = useState(true);
   const [cleaningAction, setCleaningAction] = useState<'duplicates' | 'emptyGroups' | null>(null);
-  const [isSidebar, setIsSidebar] = useState<boolean | null>(null);
   const [isShortContent, setIsShortContent] = useState(false);
   const [bottomNode, setBottomNode] = useState<HTMLElement | null>(null);
   const [dropzoneRect, setDropzoneRect] = useState<DOMRect | null>(null);
 
   const animationIntensity = useStore((s) => s.appearanceSettings.animationIntensity);
-  const sidebarPanelPadding = useStore((s) => s.appearanceSettings.sidebarPanelPadding);
-  const managerPanelPadding = useStore((s) => s.appearanceSettings.managerPanelPadding);
+  const panelListPaddingX = useStore((s) => s.appearanceSettings.panelListPaddingX);
   const showPanelName = useStore((s) => s.appearanceSettings.showPanelName);
   const showPanelIcon = useStore((s) => s.appearanceSettings.showPanelIcon);
   const panelHeaderPaddingTop = useStore((s) => s.appearanceSettings.panelHeaderPaddingTop);
@@ -101,16 +98,9 @@ export const VaultPanel: React.FC<VaultPanelProps> = ({
   const panelListGap = useStore((s) => s.appearanceSettings.panelListGap);
   const panelListPaddingTop = useStore((s) => s.appearanceSettings.panelListPaddingTop);
   const panelListPaddingBottom = useStore((s) => s.appearanceSettings.panelListPaddingBottom);
-
-  useEffect(() => {
-    detectSidebarContext().then(setIsSidebar);
-  }, []);
+  const emptyStatePadding = useStore((s) => s.appearanceSettings.emptyStatePadding) ?? EMPTY_STATE_PADDING_DEFAULT;
 
   const contentWrapperRef = useRef<HTMLDivElement>(null);
-
-  const horizontalPadding = isSidebar === null
-    ? SIDEBAR_PANEL_PADDING_DEFAULT
-    : (isSidebar ? (sidebarPanelPadding ?? SIDEBAR_PANEL_PADDING_DEFAULT) : (managerPanelPadding ?? MANAGER_PANEL_PADDING_DEFAULT));
 
   const handleDeleteDuplicates = async () => {
     setCleaningAction('duplicates');
@@ -263,7 +253,7 @@ export const VaultPanel: React.FC<VaultPanelProps> = ({
   const renderEmptyState = () => {
     if ((vault || []).length !== 0) return null;
     return (
-      <div className="flex flex-col items-center justify-center h-full text-gx-subtle opacity-20 group">
+      <div className="flex flex-col items-center justify-center h-full text-gx-subtle opacity-20 group" style={{ padding: emptyStatePadding }}>
         <Save size={64} className="group-hover:scale-110 transition-transform duration-500" />
         <p className="text-[10px] font-black mt-6 italic uppercase tracking-[0.3em] text-center leading-loose">
           Initiate data transfer<br />to secure items
@@ -398,8 +388,8 @@ export const VaultPanel: React.FC<VaultPanelProps> = ({
         ref={scrollRef}
         className="flex-1 overflow-y-auto overflow-x-hidden scroll-smooth overscroll-none"
         style={{ 
-          paddingLeft: `${horizontalPadding}px`, 
-          paddingRight: `${horizontalPadding}px`, 
+          paddingLeft: panelListPaddingX ?? PANEL_LIST_PADDING_X_DEFAULT,
+          paddingRight: panelListPaddingX ?? PANEL_LIST_PADDING_X_DEFAULT,
           paddingTop: panelListPaddingTop ?? PANEL_LIST_PADDING_TOP_DEFAULT,
           paddingBottom: panelListPaddingBottom ?? PANEL_LIST_PADDING_BOTTOM_DEFAULT,
           display: 'flex',

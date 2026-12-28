@@ -42,6 +42,8 @@ const mockSetIsSearching = vi.fn();
 const mockSetParsedQuery = vi.fn();
 const mockSetSearchScope = vi.fn();
 const mockSetSearchQuery = vi.fn();
+let mockPanelListPaddingX: number | undefined = 8;
+let mockDropzonePadding: number | undefined;
 
 vi.mock('../../store/useStore', () => ({
   useStore: vi.fn((selector) => {
@@ -63,6 +65,8 @@ vi.mock('../../store/useStore', () => ({
         searchDebounce: 100,
         showPanelName: true,
         showPanelIcon: true,
+        panelListPaddingX: mockPanelListPaddingX,
+        dropzonePadding: mockDropzonePadding,
       },
     };
     return selector ? selector(state) : state;
@@ -116,6 +120,8 @@ describe('LivePanel Component', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     vi.resetModules();
+    mockPanelListPaddingX = 8;
+    mockDropzonePadding = undefined;
     const module = await import('../LivePanel');
     LivePanel = module.LivePanel;
   });
@@ -355,6 +361,39 @@ describe('LivePanel Component', () => {
 
       // Should render the Live Workspace header with many items
       expect(screen.getByText('Live')).toBeInTheDocument();
+    });
+  });
+
+  describe('LivePanel - Horizontal Padding', () => {
+    it('applies default 8px horizontal padding to scroll container', () => {
+      mockPanelListPaddingX = undefined;
+      const { container } = render(<LivePanel {...defaultProps} />);
+      const scrollEl = container.querySelector('[class*="overflow-y-auto"]') as HTMLElement;
+      expect(scrollEl.style.paddingLeft).toBe('8px');
+      expect(scrollEl.style.paddingRight).toBe('8px');
+    });
+
+    it('applies custom panelListPaddingX to scroll container', () => {
+      mockPanelListPaddingX = 20;
+      const { container } = render(<LivePanel {...defaultProps} />);
+      const scrollEl = container.querySelector('[class*="overflow-y-auto"]') as HTMLElement;
+      expect(scrollEl.style.paddingLeft).toBe('20px');
+      expect(scrollEl.style.paddingRight).toBe('20px');
+    });
+  });
+
+  describe('LivePanel - Dropzone Padding', () => {
+    it('uses the default dropzone padding when not set', () => {
+      const { container } = render(<LivePanel {...defaultProps} />);
+      const dropzone = container.querySelector('#new-island-dropzone') as HTMLElement;
+      expect(dropzone.style.padding).toBe('40px');
+    });
+
+    it('applies custom dropzone padding', () => {
+      mockDropzonePadding = 28;
+      const { container } = render(<LivePanel {...defaultProps} />);
+      const dropzone = container.querySelector('#new-island-dropzone') as HTMLElement;
+      expect(dropzone.style.padding).toBe('28px');
     });
   });
 

@@ -271,6 +271,20 @@ describe('VaultPanel Component', () => {
       // The empty state should have the Neural Vault header visible
       expect(screen.getByText('Vault')).toBeInTheDocument();
     });
+
+    it('applies custom empty state padding', async () => {
+      const { useStore } = await import('../../store/useStore');
+      const { defaultAppearanceSettings } = await import('../../store/utils');
+      const previous = useStore.getState().appearanceSettings;
+      useStore.setState({ appearanceSettings: { ...defaultAppearanceSettings, emptyStatePadding: 30 } });
+      try {
+        render(<VaultPanel {...defaultProps} vault={[]} />);
+        const emptyState = screen.getByText(/Initiate data transfer/).parentElement as HTMLElement;
+        expect(emptyState.style.padding).toBe('30px');
+      } finally {
+        useStore.setState({ appearanceSettings: previous });
+      }
+    });
   });
 
   describe('VaultPanel - Quota Display', () => {
@@ -354,6 +368,30 @@ describe('VaultPanel Component', () => {
 
       // The restoreFromVault function should be available
       expect(restoreFromVault).toBeDefined();
+    });
+  });
+
+  describe('VaultPanel - Horizontal Padding', () => {
+    it('applies default 8px horizontal padding to scroll container', () => {
+      const { container } = render(<VaultPanel {...defaultProps} />);
+      const scrollEl = container.querySelector('[class*="overflow-y-auto"]') as HTMLElement;
+      expect(scrollEl.style.paddingLeft).toBe('8px');
+      expect(scrollEl.style.paddingRight).toBe('8px');
+    });
+
+    it('applies custom panelListPaddingX to scroll container', async () => {
+      const { useStore } = await import('../../store/useStore');
+      const { defaultAppearanceSettings } = await import('../../store/utils');
+      const previous = useStore.getState().appearanceSettings;
+      useStore.setState({ appearanceSettings: { ...defaultAppearanceSettings, panelListPaddingX: 12 } });
+      try {
+        const { container } = render(<VaultPanel {...defaultProps} />);
+        const scrollEl = container.querySelector('[class*="overflow-y-auto"]') as HTMLElement;
+        expect(scrollEl.style.paddingLeft).toBe('12px');
+        expect(scrollEl.style.paddingRight).toBe('12px');
+      } finally {
+        useStore.setState({ appearanceSettings: previous });
+      }
     });
   });
 

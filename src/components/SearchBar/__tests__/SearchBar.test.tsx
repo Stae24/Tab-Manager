@@ -120,6 +120,39 @@ describe('SearchBar', () => {
     cleanup();
   });
 
+  describe('sizing settings', () => {
+    it('applies search bar min width, font size, and icon size', () => {
+      render(
+        <SearchBar
+          {...mockProps}
+          searchBarMinWidth={260}
+          searchBarFontSize={18}
+          searchBarIconSize={22}
+        />
+      );
+
+      const input = screen.getByPlaceholderText(/Search tabs/);
+      const icon = input.parentElement?.querySelector('svg') as SVGElement;
+
+      expect(input.style.minWidth).toBe('260px');
+      expect(input.style.fontSize).toBe('18px');
+      expect(icon.style.width).toBe('22px');
+      expect(icon.style.height).toBe('22px');
+    });
+
+    it('uses default sizes when search bar size props are omitted', () => {
+      render(<SearchBar {...mockProps} />);
+
+      const input = screen.getByPlaceholderText(/Search tabs/);
+      const icon = input.parentElement?.querySelector('svg') as SVGElement;
+
+      expect(input.style.minWidth).toBe('192px');
+      expect(input.style.fontSize).toBe('14px');
+      expect(icon.style.width).toBe('16px');
+      expect(icon.style.height).toBe('16px');
+    });
+  });
+
   describe('rendering', () => {
     it('shows search input with placeholder', () => {
       render(<SearchBar {...mockProps} />);

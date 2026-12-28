@@ -1,5 +1,12 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useStore } from '../store/useStore';
+import {
+    CONTEXT_MENU_ITEM_PADDING_X_DEFAULT,
+    CONTEXT_MENU_ITEM_PADDING_Y_DEFAULT,
+    CONTEXT_MENU_ITEM_FONT_SIZE_DEFAULT,
+    CONTEXT_MENU_ITEM_GAP_DEFAULT,
+} from '../constants';
 
 interface ContextMenuProps {
     show: boolean;
@@ -16,11 +23,19 @@ interface ContextMenuProps {
 export const ContextMenu: React.FC<ContextMenuProps> = ({ show, x, y, onClose, children }) => {
     const menuRef = useRef<HTMLDivElement>(null);
     const [position, setPosition] = useState<{ left: number; top?: number; bottom?: number }>({ left: x, top: y });
+    const itemPaddingX = useStore((s) => s.appearanceSettings.contextMenuItemPaddingX) ?? CONTEXT_MENU_ITEM_PADDING_X_DEFAULT;
+    const itemPaddingY = useStore((s) => s.appearanceSettings.contextMenuItemPaddingY) ?? CONTEXT_MENU_ITEM_PADDING_Y_DEFAULT;
+    const itemFontSize = useStore((s) => s.appearanceSettings.contextMenuItemFontSize) ?? CONTEXT_MENU_ITEM_FONT_SIZE_DEFAULT;
+    const itemGap = useStore((s) => s.appearanceSettings.contextMenuItemGap) ?? CONTEXT_MENU_ITEM_GAP_DEFAULT;
 
     useLayoutEffect(() => {
         if (!show || !menuRef.current) return;
 
         const menu = menuRef.current;
+        menu.style.setProperty('--gx-menu-item-px', `${itemPaddingX}px`);
+        menu.style.setProperty('--gx-menu-item-py', `${itemPaddingY}px`);
+        menu.style.setProperty('--gx-menu-item-font-size', `${itemFontSize}px`);
+        menu.style.setProperty('--gx-menu-item-gap', `${itemGap}px`);
         const { width, height } = menu.getBoundingClientRect();
         const viewportWidth = window.innerWidth;
         const viewportHeight = window.innerHeight;
@@ -33,7 +48,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ show, x, y, onClose, c
             top: wouldOverflowBottom ? undefined : y,
             bottom: wouldOverflowBottom ? viewportHeight - y : undefined,
         });
-    }, [show, x, y]);
+    }, [show, x, y, itemPaddingX, itemPaddingY, itemFontSize, itemGap]);
 
     // Close menu when clicking outside
     useEffect(() => {
@@ -83,7 +98,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ show, x, y, onClose, c
     return createPortal(
         <div
             ref={menuRef}
-            className="fixed w-36 bg-gx-gray border border-gx-accent/20 rounded shadow-xl z-[10000] p-1 flex flex-col gap-1"
+            className="gx-context-menu fixed w-36 bg-gx-gray border border-gx-accent/20 rounded shadow-xl z-[10000] p-1 flex flex-col gap-1"
             style={{
                 left: position.left,
                 ...(position.top !== undefined ? { top: position.top } : {}),

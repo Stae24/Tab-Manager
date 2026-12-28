@@ -10,6 +10,30 @@ import {
   INITIAL_SYNC_BACKOFF,
   SYNC_SETTINGS_DEBOUNCE_MS,
   SEARCH_DEBOUNCE_MS,
+  SEARCH_BAR_BUTTON_GAP_DEFAULT,
+  SEARCH_BAR_SCOPE_GAP_DEFAULT,
+  SEARCH_BAR_PADDING_X_DEFAULT,
+  SEARCH_BAR_PADDING_Y_DEFAULT,
+  SEARCH_BAR_INNER_GAP_DEFAULT,
+  SEARCH_BAR_MIN_WIDTH_DEFAULT,
+  SEARCH_BAR_FONT_SIZE_DEFAULT,
+  SEARCH_BAR_ICON_SIZE_DEFAULT,
+  GROUP_TAB_GAP_DEFAULT,
+  GROUP_HEADER_GAP_DEFAULT,
+  GROUP_BORDER_WIDTH_DEFAULT,
+  TAB_ACTION_BUTTON_GAP_DEFAULT,
+  TAB_FAVICON_DISPLAY_SIZE_DEFAULT,
+  ACTIVE_INDICATOR_WIDTH_DEFAULT,
+  ACTIVE_INDICATOR_HEIGHT_DEFAULT,
+  TAB_INDICATOR_ICON_SIZE_DEFAULT,
+  TAB_BORDER_WIDTH_DEFAULT,
+  CONTEXT_MENU_ITEM_PADDING_X_DEFAULT,
+  CONTEXT_MENU_ITEM_PADDING_Y_DEFAULT,
+  CONTEXT_MENU_ITEM_FONT_SIZE_DEFAULT,
+  CONTEXT_MENU_ITEM_GAP_DEFAULT,
+  DIALOG_PADDING_DEFAULT,
+  DROPZONE_PADDING_DEFAULT,
+  EMPTY_STATE_PADDING_DEFAULT,
   SIDEBAR_DEFAULT_WIDTH,
   SIDEBAR_DEFAULT_DOCK_SIDE,
   SIDEBAR_DEFAULT_LAYOUT_MODE,
@@ -33,6 +57,10 @@ import {
   PANEL_LIST_GAP_DEFAULT,
   PANEL_LIST_PADDING_TOP_DEFAULT,
   PANEL_LIST_PADDING_BOTTOM_DEFAULT,
+  PANEL_LIST_PADDING_X_DEFAULT,
+  GROUP_TAB_PADDING_X_DEFAULT,
+  GROUP_TAB_PADDING_TOP_DEFAULT,
+  GROUP_TAB_PADDING_BOTTOM_DEFAULT,
   SETTINGS_HEADER_PADDING_DEFAULT,
   SETTINGS_TABS_PADDING_DEFAULT,
   SETTINGS_TAB_GAP_DEFAULT,
@@ -237,6 +265,9 @@ export const isAppearanceSettings = (settings: unknown): settings is AppearanceS
     typeof s.showFavicons === 'boolean' &&
     !!s.showAudioIndicators && ['off', 'playing', 'muted', 'both'].includes(s.showAudioIndicators) &&
     (s.vaultIndicatorStyle === undefined || isVaultIndicatorStyle(s.vaultIndicatorStyle)) &&
+    (typeof s.unsaveSavedTabs === 'boolean' || s.unsaveSavedTabs === undefined) &&
+    (typeof s.contextMenuSaveLink === 'boolean' || s.contextMenuSaveLink === undefined) &&
+    (typeof s.contextMenuUnsaveLink === 'boolean' || s.contextMenuUnsaveLink === undefined) &&
     (s.vaultIndicatorColor === undefined || isValidVaultIndicatorColor(s.vaultIndicatorColor)) &&
     (s.vaultIndicatorBorderWidth === undefined || isValidVaultIndicatorBorderWidth(s.vaultIndicatorBorderWidth)) &&
     typeof s.showFrozenIndicators === 'boolean' &&
@@ -269,10 +300,49 @@ export const isAppearanceSettings = (settings: unknown): settings is AppearanceS
     isHotkeyBinding(s.managerPageHotkey) &&
     (typeof s.sidebarPanelPadding === 'number' || s.sidebarPanelPadding === undefined) &&
     (typeof s.managerPanelPadding === 'number' || s.managerPanelPadding === undefined) &&
+    (typeof s.panelListPaddingX === 'number' || s.panelListPaddingX === undefined) &&
+    (typeof s.groupTabPaddingX === 'number' || s.groupTabPaddingX === undefined) &&
+    (typeof s.groupTabPaddingTop === 'number' || s.groupTabPaddingTop === undefined) &&
+    (typeof s.groupTabPaddingBottom === 'number' || s.groupTabPaddingBottom === undefined) &&
     (typeof s.debugMode === 'boolean' || s.debugMode === undefined) &&
     (typeof s.restorePinnedState === 'boolean' || s.restorePinnedState === undefined) &&
     (typeof s.restoreMutedState === 'boolean' || s.restoreMutedState === undefined) &&
-    (typeof s.restoreFrozenState === 'boolean' || s.restoreFrozenState === undefined)
+    (typeof s.restoreFrozenState === 'boolean' || s.restoreFrozenState === undefined) &&
+    (typeof s.skipPinnedTabsOnBulkActions === 'boolean' || s.skipPinnedTabsOnBulkActions === undefined) &&
+    (typeof s.skipActiveTabOnFreeze === 'boolean' || s.skipActiveTabOnFreeze === undefined) &&
+    (typeof s.confirmCloseOtherTabs === 'boolean' || s.confirmCloseOtherTabs === undefined) &&
+    (typeof s.searchBarButtonGap === 'number' || s.searchBarButtonGap === undefined) &&
+    (typeof s.searchBarScopeGap === 'number' || s.searchBarScopeGap === undefined) &&
+    (typeof s.searchBarPaddingX === 'number' || s.searchBarPaddingX === undefined) &&
+    (typeof s.searchBarPaddingY === 'number' || s.searchBarPaddingY === undefined) &&
+    (typeof s.searchBarInnerGap === 'number' || s.searchBarInnerGap === undefined) &&
+    (typeof s.searchBarMinWidth === 'number' || s.searchBarMinWidth === undefined) &&
+    (typeof s.searchBarFontSize === 'number' || s.searchBarFontSize === undefined) &&
+    (typeof s.searchBarIconSize === 'number' || s.searchBarIconSize === undefined) &&
+    (typeof s.groupTabGap === 'number' || s.groupTabGap === undefined) &&
+    (typeof s.groupHeaderPaddingTop === 'number' || s.groupHeaderPaddingTop === undefined) &&
+    (typeof s.groupHeaderPaddingBottom === 'number' || s.groupHeaderPaddingBottom === undefined) &&
+    (typeof s.groupHeaderPaddingLeft === 'number' || s.groupHeaderPaddingLeft === undefined) &&
+    (typeof s.groupHeaderPaddingRight === 'number' || s.groupHeaderPaddingRight === undefined) &&
+    (typeof s.groupHeaderGap === 'number' || s.groupHeaderGap === undefined) &&
+    (typeof s.groupBorderWidth === 'number' || s.groupBorderWidth === undefined) &&
+    (typeof s.tabPaddingTop === 'number' || s.tabPaddingTop === undefined) &&
+    (typeof s.tabPaddingBottom === 'number' || s.tabPaddingBottom === undefined) &&
+    (typeof s.tabPaddingLeft === 'number' || s.tabPaddingLeft === undefined) &&
+    (typeof s.tabPaddingRight === 'number' || s.tabPaddingRight === undefined) &&
+    (typeof s.tabActionButtonGap === 'number' || s.tabActionButtonGap === undefined) &&
+    (typeof s.tabFaviconDisplaySize === 'number' || s.tabFaviconDisplaySize === undefined) &&
+    (typeof s.activeIndicatorWidth === 'number' || s.activeIndicatorWidth === undefined) &&
+    (typeof s.activeIndicatorHeight === 'number' || s.activeIndicatorHeight === undefined) &&
+    (typeof s.tabIndicatorIconSize === 'number' || s.tabIndicatorIconSize === undefined) &&
+    (typeof s.tabBorderWidth === 'number' || s.tabBorderWidth === undefined) &&
+    (typeof s.contextMenuItemPaddingX === 'number' || s.contextMenuItemPaddingX === undefined) &&
+    (typeof s.contextMenuItemPaddingY === 'number' || s.contextMenuItemPaddingY === undefined) &&
+    (typeof s.contextMenuItemFontSize === 'number' || s.contextMenuItemFontSize === undefined) &&
+    (typeof s.contextMenuItemGap === 'number' || s.contextMenuItemGap === undefined) &&
+    (typeof s.dialogPadding === 'number' || s.dialogPadding === undefined) &&
+    (typeof s.dropzonePadding === 'number' || s.dropzonePadding === undefined) &&
+    (typeof s.emptyStatePadding === 'number' || s.emptyStatePadding === undefined)
   );
 };
 
@@ -400,6 +470,9 @@ export const defaultAppearanceSettings: AppearanceSettings = {
   showFavicons: true,
   showAudioIndicators: 'both',
   vaultIndicatorStyle: 'icon',
+  unsaveSavedTabs: true,
+  contextMenuSaveLink: true,
+  contextMenuUnsaveLink: true,
   vaultIndicatorColor: VAULT_INDICATOR_COLOR_DEFAULT,
   vaultIndicatorBorderWidth: VAULT_INDICATOR_BORDER_WIDTH_DEFAULT,
   showFrozenIndicators: true,
@@ -433,6 +506,30 @@ export const defaultAppearanceSettings: AppearanceSettings = {
   autoPinTabManager: true,
   focusExistingTab: true,
   searchDebounce: SEARCH_DEBOUNCE_MS,
+  searchBarButtonGap: SEARCH_BAR_BUTTON_GAP_DEFAULT,
+  searchBarScopeGap: SEARCH_BAR_SCOPE_GAP_DEFAULT,
+  searchBarPaddingX: SEARCH_BAR_PADDING_X_DEFAULT,
+  searchBarPaddingY: SEARCH_BAR_PADDING_Y_DEFAULT,
+  searchBarInnerGap: SEARCH_BAR_INNER_GAP_DEFAULT,
+  searchBarMinWidth: SEARCH_BAR_MIN_WIDTH_DEFAULT,
+  searchBarFontSize: SEARCH_BAR_FONT_SIZE_DEFAULT,
+  searchBarIconSize: SEARCH_BAR_ICON_SIZE_DEFAULT,
+  groupTabGap: GROUP_TAB_GAP_DEFAULT,
+  groupHeaderGap: GROUP_HEADER_GAP_DEFAULT,
+  groupBorderWidth: GROUP_BORDER_WIDTH_DEFAULT,
+  tabActionButtonGap: TAB_ACTION_BUTTON_GAP_DEFAULT,
+  tabFaviconDisplaySize: TAB_FAVICON_DISPLAY_SIZE_DEFAULT,
+  activeIndicatorWidth: ACTIVE_INDICATOR_WIDTH_DEFAULT,
+  activeIndicatorHeight: ACTIVE_INDICATOR_HEIGHT_DEFAULT,
+  tabIndicatorIconSize: TAB_INDICATOR_ICON_SIZE_DEFAULT,
+  tabBorderWidth: TAB_BORDER_WIDTH_DEFAULT,
+  contextMenuItemPaddingX: CONTEXT_MENU_ITEM_PADDING_X_DEFAULT,
+  contextMenuItemPaddingY: CONTEXT_MENU_ITEM_PADDING_Y_DEFAULT,
+  contextMenuItemFontSize: CONTEXT_MENU_ITEM_FONT_SIZE_DEFAULT,
+  contextMenuItemGap: CONTEXT_MENU_ITEM_GAP_DEFAULT,
+  dialogPadding: DIALOG_PADDING_DEFAULT,
+  dropzonePadding: DROPZONE_PADDING_DEFAULT,
+  emptyStatePadding: EMPTY_STATE_PADDING_DEFAULT,
   toolbarClickAction: 'toggle-sidebar',
   sidebarLayoutMode: SIDEBAR_DEFAULT_LAYOUT_MODE,
   sidebarDockSide: SIDEBAR_DEFAULT_DOCK_SIDE,
@@ -467,6 +564,10 @@ export const defaultAppearanceSettings: AppearanceSettings = {
   panelListGap: PANEL_LIST_GAP_DEFAULT,
   panelListPaddingTop: PANEL_LIST_PADDING_TOP_DEFAULT,
   panelListPaddingBottom: PANEL_LIST_PADDING_BOTTOM_DEFAULT,
+  panelListPaddingX: PANEL_LIST_PADDING_X_DEFAULT,
+  groupTabPaddingX: GROUP_TAB_PADDING_X_DEFAULT,
+  groupTabPaddingTop: GROUP_TAB_PADDING_TOP_DEFAULT,
+  groupTabPaddingBottom: GROUP_TAB_PADDING_BOTTOM_DEFAULT,
   // Settings Panel Spacing
   settingsHeaderPadding: SETTINGS_HEADER_PADDING_DEFAULT,
   settingsTabsPadding: SETTINGS_TABS_PADDING_DEFAULT,
@@ -481,6 +582,9 @@ export const defaultAppearanceSettings: AppearanceSettings = {
   restorePinnedState: DEFAULT_RESTORE_PINNED_STATE,
   restoreMutedState: DEFAULT_RESTORE_MUTED_STATE,
   restoreFrozenState: DEFAULT_RESTORE_FROZEN_STATE,
+  skipPinnedTabsOnBulkActions: true,
+  skipActiveTabOnFreeze: true,
+  confirmCloseOtherTabs: true,
 };
 
 export type SyncState = Partial<{

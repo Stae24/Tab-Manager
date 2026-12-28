@@ -20,6 +20,7 @@ import {
   X
 } from 'lucide-react';
 import { useStore } from '../store/useStore';
+import { DIALOG_PADDING_DEFAULT } from '../constants';
 import type { VaultItem, VaultTab } from '../types/index';
 import type { TransferDialogTab } from '../store/slices/useUISlice';
 import type { VaultImportResult } from '../store/slices/useVaultSlice';
@@ -218,6 +219,7 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
   const restorePinnedState = useStore((state) => state.appearanceSettings.restorePinnedState);
   const restoreMutedState = useStore((state) => state.appearanceSettings.restoreMutedState);
   const restoreFrozenState = useStore((state) => state.appearanceSettings.restoreFrozenState);
+  const dialogPadding = useStore((state) => state.appearanceSettings.dialogPadding) ?? DIALOG_PADDING_DEFAULT;
 
   const panelRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1127,7 +1129,7 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
         tabIndex={-1}
         className="flex max-h-full min-h-0 w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-gx-accent/20 bg-gx-gray text-gx-text shadow-2xl outline-none"
       >
-        <div className="flex flex-shrink-0 items-start gap-3 border-b border-gx-border p-3 sm:p-4">
+        <div className="flex flex-shrink-0 items-start gap-3 border-b border-gx-border" style={{ padding: dialogPadding }}>
           <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-gx-accent/15 text-gx-accent">
             <ArrowLeftRight size={18} />
           </div>
@@ -1148,7 +1150,7 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
           </button>
         </div>
 
-        <div className="flex-shrink-0 px-3 pt-3 sm:px-4">
+        <div className="flex-shrink-0" style={{ paddingLeft: dialogPadding, paddingRight: dialogPadding, paddingTop: dialogPadding }}>
           <div role="tablist" aria-label="Transfer mode" className="grid grid-cols-2 gap-1 rounded-lg border border-gx-border bg-gx-dark/25 p-1">
             <button
               type="button"
@@ -1189,7 +1191,7 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ padding: dialogPadding }}>
           {activeTab === 'export' ? (
             <div id="transfer-export-panel" role="tabpanel">
               {renderExportTab()}
@@ -1204,7 +1206,7 @@ export const TransferDialog: React.FC<TransferDialogProps> = ({ initialTab, onCl
         </div>
 
         {renderedFooter && (
-          <div className="flex-shrink-0 border-t border-gx-border bg-gx-dark/15 p-3 sm:p-4">
+          <div className="flex-shrink-0 border-t border-gx-border bg-gx-dark/15" style={{ padding: dialogPadding }}>
             {renderedFooter}
           </div>
         )}

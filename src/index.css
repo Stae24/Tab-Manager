@@ -92,6 +92,12 @@ body {
   animation: pulse-glow 2s ease-in-out infinite;
 }
 
+.gx-context-menu button {
+  padding: var(--gx-menu-item-py, 4px) var(--gx-menu-item-px, 8px);
+  font-size: var(--gx-menu-item-font-size, 10px);
+  gap: var(--gx-menu-item-gap, 8px);
+}
+
 @keyframes spin-slow {
   from {
     transform: rotate(0deg);

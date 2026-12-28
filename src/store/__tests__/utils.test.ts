@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isTab, isIsland, findItemInList } from '../utils';
+import { isTab, isIsland, findItemInList, isAppearanceSettings, defaultAppearanceSettings } from '../utils';
 import type { Tab, Island, VaultItem } from '../../types/index';
 
 describe('store utilities - type guards', () => {
@@ -122,7 +122,25 @@ describe('store utilities - type guards', () => {
     });
   });
 
+  describe('horizontal spacing settings', () => {
+    it('includes panelListPaddingX and groupTabPaddingX defaults', () => {
+      expect(defaultAppearanceSettings.panelListPaddingX).toBe(8);
+      expect(defaultAppearanceSettings.groupTabPaddingX).toBe(8);
+    });
+
+    it('accepts numeric and undefined values in isAppearanceSettings', () => {
+      expect(isAppearanceSettings({ ...defaultAppearanceSettings, panelListPaddingX: 16, groupTabPaddingX: 0 })).toBe(true);
+      expect(isAppearanceSettings({ ...defaultAppearanceSettings, panelListPaddingX: undefined, groupTabPaddingX: undefined })).toBe(true);
+    });
+
+    it('rejects non-numeric values in isAppearanceSettings', () => {
+      expect(isAppearanceSettings({ ...defaultAppearanceSettings, panelListPaddingX: '8' })).toBe(false);
+      expect(isAppearanceSettings({ ...defaultAppearanceSettings, groupTabPaddingX: '8' })).toBe(false);
+    });
+  });
+
   describe('findItemInList', () => {
+
     const createTab = (id: string): Tab => ({
       id: id as any,
       title: `Tab ${id}`,

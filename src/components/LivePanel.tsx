@@ -9,14 +9,13 @@ import { VirtualizedLiveList } from './VirtualizedLiveList';
 import { useDynamicRowHeight } from '../hooks/useDynamicRowHeight';
 import { cn } from '../utils/cn';
 import { logger } from '../utils/logger';
-import { needsCompanionTabForSingleTabGroup, detectSidebarContext } from '../utils/browser';
+import { needsCompanionTabForSingleTabGroup } from '../utils/browser';
 import { Island as IslandType, Tab as TabType, UniversalId, DashboardRow } from '../types';
 import {
   VIRTUAL_ROW_ESTIMATE_SIZE,
   VIRTUAL_ROW_OVERSCAN,
   SEARCH_DEBOUNCE_MS,
-  SIDEBAR_PANEL_PADDING_DEFAULT,
-  MANAGER_PANEL_PADDING_DEFAULT,
+  PANEL_LIST_PADDING_X_DEFAULT,
   PANEL_HEADER_PADDING_TOP_DEFAULT,
   PANEL_HEADER_PADDING_BOTTOM_DEFAULT,
   PANEL_HEADER_PADDING_LEFT_DEFAULT,
@@ -110,8 +109,15 @@ export const LivePanel: React.FC<LivePanelProps> = ({
   const syncLiveTabs = useStore((s) => s.syncLiveTabs);
   const animationIntensity = useStore((s) => s.appearanceSettings.animationIntensity);
   const searchDebounce = useStore((s) => s.appearanceSettings.searchDebounce);
-  const sidebarPanelPadding = useStore((s) => s.appearanceSettings.sidebarPanelPadding);
-  const managerPanelPadding = useStore((s) => s.appearanceSettings.managerPanelPadding);
+  const searchBarButtonGap = useStore((s) => s.appearanceSettings.searchBarButtonGap);
+  const searchBarScopeGap = useStore((s) => s.appearanceSettings.searchBarScopeGap);
+  const searchBarPaddingX = useStore((s) => s.appearanceSettings.searchBarPaddingX);
+  const searchBarPaddingY = useStore((s) => s.appearanceSettings.searchBarPaddingY);
+  const searchBarInnerGap = useStore((s) => s.appearanceSettings.searchBarInnerGap);
+  const searchBarMinWidth = useStore((s) => s.appearanceSettings.searchBarMinWidth);
+  const searchBarFontSize = useStore((s) => s.appearanceSettings.searchBarFontSize);
+  const searchBarIconSize = useStore((s) => s.appearanceSettings.searchBarIconSize);
+  const panelListPaddingX = useStore((s) => s.appearanceSettings.panelListPaddingX);
   const showPanelName = useStore((s) => s.appearanceSettings.showPanelName);
   const showPanelIcon = useStore((s) => s.appearanceSettings.showPanelIcon);
   const panelHeaderPaddingTop = useStore((s) => s.appearanceSettings.panelHeaderPaddingTop);
@@ -125,18 +131,6 @@ export const LivePanel: React.FC<LivePanelProps> = ({
   const panelListPaddingTop = useStore((s) => s.appearanceSettings.panelListPaddingTop);
   const panelListPaddingBottom = useStore((s) => s.appearanceSettings.panelListPaddingBottom);
   const collapseExpandLayout = useStore((s) => s.appearanceSettings.collapseExpandLayout);
-
-  const [isSidebar, setIsSidebar] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    detectSidebarContext().then(setIsSidebar);
-  }, []);
-
-
-
-  const horizontalPadding = isSidebar === null
-    ? SIDEBAR_PANEL_PADDING_DEFAULT
-    : (isSidebar ? (sidebarPanelPadding ?? SIDEBAR_PANEL_PADDING_DEFAULT) : (managerPanelPadding ?? MANAGER_PANEL_PADDING_DEFAULT));
 
   const runSearch = useCallback(async (query: string) => {
     const currentGen = ++searchGenRef.current;
@@ -381,6 +375,14 @@ export const LivePanel: React.FC<LivePanelProps> = ({
               isSearching={isSearching}
               compact={!(showPanelIcon || showPanelName)}
               showDebugOverlays={showDebugOverlays}
+              searchBarButtonGap={searchBarButtonGap}
+              searchBarScopeGap={searchBarScopeGap}
+              searchBarPaddingX={searchBarPaddingX}
+              searchBarPaddingY={searchBarPaddingY}
+              searchBarInnerGap={searchBarInnerGap}
+              searchBarMinWidth={searchBarMinWidth}
+              searchBarFontSize={searchBarFontSize}
+              searchBarIconSize={searchBarIconSize}
             />
 
             {!searchQuery && (
@@ -503,8 +505,8 @@ export const LivePanel: React.FC<LivePanelProps> = ({
         ref={scrollRef}
         className="flex-1 overflow-y-auto overflow-x-hidden scroll-smooth overscroll-none scrollbar-hide"
         style={{ 
-          paddingLeft: `${horizontalPadding}px`, 
-          paddingRight: `${horizontalPadding}px`, 
+          paddingLeft: panelListPaddingX ?? PANEL_LIST_PADDING_X_DEFAULT,
+          paddingRight: panelListPaddingX ?? PANEL_LIST_PADDING_X_DEFAULT,
           paddingTop: panelListPaddingTop ?? PANEL_LIST_PADDING_TOP_DEFAULT, 
           paddingBottom: panelListPaddingBottom ?? PANEL_LIST_PADDING_BOTTOM_DEFAULT,
           display: 'flex',

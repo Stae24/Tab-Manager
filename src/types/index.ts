@@ -166,6 +166,9 @@ export interface AppearanceSettings {
   showFavicons: boolean;
   showAudioIndicators: AudioIndicatorMode;
   vaultIndicatorStyle: VaultIndicatorStyle;
+  unsaveSavedTabs?: boolean;
+  contextMenuSaveLink?: boolean;
+  contextMenuUnsaveLink?: boolean;
   vaultIndicatorColor: string;
   vaultIndicatorBorderWidth: number;
   showFrozenIndicators: boolean;
@@ -207,6 +210,38 @@ export interface AppearanceSettings {
   focusExistingTab?: boolean;
 
   searchDebounce?: number;
+  searchBarButtonGap?: number;
+  searchBarScopeGap?: number;
+  searchBarPaddingX?: number;
+  searchBarPaddingY?: number;
+  searchBarInnerGap?: number;
+  searchBarMinWidth?: number;
+  searchBarFontSize?: number;
+  searchBarIconSize?: number;
+  groupTabGap?: number;
+  groupHeaderPaddingTop?: number;
+  groupHeaderPaddingBottom?: number;
+  groupHeaderPaddingLeft?: number;
+  groupHeaderPaddingRight?: number;
+  groupHeaderGap?: number;
+  groupBorderWidth?: number;
+  tabPaddingTop?: number;
+  tabPaddingBottom?: number;
+  tabPaddingLeft?: number;
+  tabPaddingRight?: number;
+  tabActionButtonGap?: number;
+  tabFaviconDisplaySize?: number;
+  activeIndicatorWidth?: number;
+  activeIndicatorHeight?: number;
+  tabIndicatorIconSize?: number;
+  tabBorderWidth?: number;
+  contextMenuItemPaddingX?: number;
+  contextMenuItemPaddingY?: number;
+  contextMenuItemFontSize?: number;
+  contextMenuItemGap?: number;
+  dialogPadding?: number;
+  dropzonePadding?: number;
+  emptyStatePadding?: number;
 
   toolbarClickAction: ToolbarClickAction;
   sidebarLayoutMode: SidebarLayoutMode;
@@ -215,7 +250,15 @@ export interface AppearanceSettings {
   sidebarWidthMaxPct?: number;
   sidebarToggleHotkey: HotkeyBinding;
   managerPageHotkey: HotkeyBinding;
+  /**
+   * @deprecated Use panelListPaddingX instead.
+   * This field will be removed in a future version.
+   */
   sidebarPanelPadding?: number;
+  /**
+   * @deprecated Use panelListPaddingX instead.
+   * This field will be removed in a future version.
+   */
   managerPanelPadding?: number;
 
   showIslandManagerIcon: boolean;
@@ -257,6 +300,10 @@ export interface AppearanceSettings {
   panelListGap?: number;
   panelListPaddingTop?: number;
   panelListPaddingBottom?: number;
+  panelListPaddingX?: number;
+  groupTabPaddingX?: number;
+  groupTabPaddingTop?: number;
+  groupTabPaddingBottom?: number;
 
   // Settings Panel Spacing
   settingsHeaderPadding?: number;
@@ -274,4 +321,8 @@ export interface AppearanceSettings {
   restorePinnedState: boolean;
   restoreMutedState: boolean;
   restoreFrozenState: boolean;
+
+  skipPinnedTabsOnBulkActions: boolean;
+  skipActiveTabOnFreeze: boolean;
+  confirmCloseOtherTabs: boolean;
 }
