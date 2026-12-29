@@ -36,6 +36,7 @@ Fixtures live in `e2e/fixtures/extension.ts`; helpers in `e2e/helpers.ts`.
 - For persisted settings/preferences, assert synced storage via the service worker instead of DOM classes.
 - The suite runs fully parallel (`fullyParallel: true`, `workers: 6` locally, `4` in CI). Do not run multiple Playwright commands at the same time; they share `test-results/` artifacts and can produce false failures.
 - Tests must stay parallel-safe: each test gets its own browser profile and extension instance, so use unique titles/URLs per test and never rely on another test's storage. Use `expect.poll` / `waitForPreviewCleared` instead of fixed sleeps after drops.
+- `waitForPreviewCleared` also waits for the dnd-kit drag overlay to leave the page body after the drop animation. The overlay wrapper has the `dnd-drag-overlay` class set on `DragOverlay` in `Dashboard.tsx`; a drag started while it is still animating is ignored. Keep that class if you change the overlay.
 
 ## Performance
 

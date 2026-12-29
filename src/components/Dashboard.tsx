@@ -918,7 +918,7 @@ export const Dashboard: React.FC = () => {
               )}
             </div>
             {createPortal(
-              <DragOverlay dropAnimation={{ duration: appearanceSettings.dropAnimationDuration ?? DROP_ANIMATION_DURATION_DEFAULT_MS, sideEffects: defaultDropAnimationSideEffects({ styles: { active: { opacity: String(appearanceSettings.dragOpacity) } } }) }}>
+              <DragOverlay className="dnd-drag-overlay" dropAnimation={{ duration: appearanceSettings.dropAnimationDuration ?? DROP_ANIMATION_DURATION_DEFAULT_MS, sideEffects: defaultDropAnimationSideEffects({ styles: { active: { opacity: String(appearanceSettings.dragOpacity) } } }) }}>
                 {activeItem ? (
                   <div
                     className={cn(isDarkMode ? 'dark' : 'light')}
