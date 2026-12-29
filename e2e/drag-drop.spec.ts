@@ -102,7 +102,7 @@ async function runUiScaleDragScenario(
     return {
       vRowIndex: rows.indexOf(vRow),
       vRect: { top: vr.top, bottom: vr.bottom, height: vr.height, left: vr.left, width: vr.width },
-      g2Rect: { top: g2r.top, bottom: g2r.bottom, height: g2r.height },
+      g2Rect: { top: g2r.top, bottom: g2r.bottom, height: g2r.height, width: g2r.width },
       g2TabId: g2El?.getAttribute('data-tab-id') ?? '',
       groupLeft: gr.left,
       groupWidth: gr.width,
@@ -121,7 +121,7 @@ async function runUiScaleDragScenario(
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
   }));
 
-  const preview = await dashboard.evaluate(({ vTitle: tv, g2TabId }) => {
+  const preview = await dashboard.evaluate(({ vTitle: tv, g2TabId, g2Title: activeTitle }) => {
     const panel = document.getElementById('live-dropzone') as HTMLElement | null;
     if (!panel) return null;
     const rows = Array.from(panel.querySelectorAll<HTMLElement>('[data-root-item-id]')).sort(
@@ -136,14 +136,29 @@ async function runUiScaleDragScenario(
     const island = activeEl.closest<HTMLElement>('[data-island-id]');
     const vRect = (vRow.firstElementChild as HTMLElement).getBoundingClientRect();
     const aRect = activeEl.getBoundingClientRect();
+    const overlayEl = Array.from(document.querySelectorAll<HTMLElement>('.scale-105')).find(
+      (el) =>
+        (el.textContent ?? '').includes(activeTitle) &&
+        !el.closest('[data-tab-id]') &&
+        el.getBoundingClientRect().width > 0
+    );
+    const oRect = overlayEl?.getBoundingClientRect();
     return {
       container: island ? (island.dataset.islandId ?? '') : 'root',
       index: activeRow ? rows.indexOf(activeRow) : -1,
       vIndex: rows.indexOf(vRow),
       vRect: { bottom: vRect.bottom, left: vRect.left, width: vRect.width },
-      aRect: { top: aRect.top, left: aRect.left, width: aRect.width },
+      aRect: { top: aRect.top, left: aRect.left, width: aRect.width, height: aRect.height },
+      overlay: oRect
+        ? {
+            centerX: (oRect.left + oRect.right) / 2,
+            centerY: (oRect.top + oRect.bottom) / 2,
+            width: oRect.width,
+            height: oRect.height,
+          }
+        : null,
     };
-  }, { vTitle, g2TabId: layout.g2TabId });
+  }, { vTitle, g2TabId: layout.g2TabId, g2Title });
   if (!preview) throw new Error('Missing scaled drag preview');
   expect(preview.container).toBe('root');
   expect(preview.vIndex).toBe(layout.vRowIndex);
@@ -152,6 +167,13 @@ async function runUiScaleDragScenario(
   expect(Math.abs((preview.aRect.top - preview.vRect.bottom) - 8 * uiScale)).toBeLessThanOrEqual(2 + 2 * uiScale);
   expect(Math.abs(preview.aRect.left - preview.vRect.left)).toBeLessThanOrEqual(3);
   expect(Math.abs(preview.aRect.width - preview.vRect.width)).toBeLessThanOrEqual(3);
+  expect(preview.overlay).not.toBeNull();
+  if (preview.overlay) {
+    expect(Math.abs(preview.overlay.centerX - x)).toBeLessThanOrEqual(4 + 2 * uiScale);
+    expect(Math.abs(preview.overlay.centerY - targetY)).toBeLessThanOrEqual(4 + 2 * uiScale);
+    expect(Math.abs(preview.overlay.width - layout.g2Rect.width * 1.05)).toBeLessThanOrEqual(6 + 2 * uiScale);
+    expect(Math.abs(preview.overlay.height - layout.g2Rect.height * 1.05)).toBeLessThanOrEqual(6 + 2 * uiScale);
+  }
 
   await dashboard.mouse.up();
   await expect.poll(async () => {

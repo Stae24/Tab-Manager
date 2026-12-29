@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { GripVertical } from 'lucide-react';
 
 import {
@@ -894,9 +895,24 @@ export const Dashboard: React.FC = () => {
                 </>
               )}
             </div>
-            <DragOverlay dropAnimation={{ duration: appearanceSettings.dropAnimationDuration ?? DROP_ANIMATION_DURATION_DEFAULT_MS, sideEffects: defaultDropAnimationSideEffects({ styles: { active: { opacity: String(appearanceSettings.dragOpacity) } } }) }}>
-              {activeItem ? <DragOverlayContent activeItem={activeItem} /> : null}
-            </DragOverlay>
+            {createPortal(
+              <DragOverlay dropAnimation={{ duration: appearanceSettings.dropAnimationDuration ?? DROP_ANIMATION_DURATION_DEFAULT_MS, sideEffects: defaultDropAnimationSideEffects({ styles: { active: { opacity: String(appearanceSettings.dragOpacity) } } }) }}>
+                {activeItem ? (
+                  <div
+                    className={cn(isDarkMode ? 'dark' : 'light')}
+                    style={{
+                      width: `${100 / appearanceSettings.uiScale}%`,
+                      height: `${100 / appearanceSettings.uiScale}%`,
+                      transform: `scale(${appearanceSettings.uiScale})`,
+                      transformOrigin: 'top left'
+                    }}
+                  >
+                    <DragOverlayContent activeItem={activeItem} />
+                  </div>
+                ) : null}
+              </DragOverlay>,
+              document.body
+            )}
           </DragModeProvider>
         </DndContext>
       </ErrorBoundary>
