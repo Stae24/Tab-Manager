@@ -33,10 +33,6 @@ vi.mock('../TabCard', () => ({
   TabCard: () => <div data-testid="tabcard">TabCard</div>,
 }));
 
-vi.mock('../DroppableGap', () => ({
-  DroppableGap: () => <div data-testid="droppable-gap" />,
-}));
-
 const mockSetSearchResults = vi.fn();
 const mockSetIsSearching = vi.fn();
 const mockSetParsedQuery = vi.fn();

@@ -10,9 +10,7 @@ import {
   DragOverlay,
   DragStartEvent,
   DragEndEvent,
-  DragOverEvent,
   DragCancelEvent,
-  UniqueIdentifier,
   MeasuringStrategy,
   defaultDropAnimationSideEffects,
   CollisionDetection
@@ -22,6 +20,26 @@ import {
   sortableKeyboardCoordinates
 } from '@dnd-kit/sortable';
 import { createCollisionDetection } from './dnd/collisionDetection';
+import { DragModeProvider } from './dnd/DragModeContext';
+import { DropIndicator } from './dnd/DropIndicator';
+import {
+  ActiveDragInfo,
+  DragPanel,
+  DragPoint,
+  DragTarget,
+  IndicatorRect,
+  applyDragTargetToLive,
+  applyDragTargetToVault,
+  computeLiveFlatIndex,
+  computeLiveIslandFlatIndex,
+  findPanelAtPoint,
+  getDropIndicatorRect,
+  indicatorRectsEqual,
+  readDragGeometry,
+  resolveDragTarget,
+  resolveKeyboardDragTarget,
+  targetsEqual
+} from './dnd/dragTarget';
 import { Sidebar } from './Sidebar';
 import { LivePanel } from './LivePanel';
 import { VaultPanel } from './VaultPanel';
@@ -40,13 +58,11 @@ import { Island as IslandType, Tab as TabType, UniversalId, LiveItem, VaultItem 
 import { ErrorBoundary } from './ErrorBoundary';
 import { logger } from '../utils/logger';
 import { HistoryToast } from './HistoryToast';
-import { PointerPositionProvider } from '../contexts/PointerPositionContext';
 import {
   DND_ACTIVATION_DISTANCE,
   DIVIDER_POSITION_MIN,
   DIVIDER_POSITION_MAX,
-  DROP_ANIMATION_DURATION_DEFAULT_MS,
-  TAB_GAP_DEFAULT
+  DROP_ANIMATION_DURATION_DEFAULT_MS
 } from '../constants';
 
 type DragData =
@@ -92,8 +108,6 @@ export const Dashboard: React.FC = () => {
   const dividerPosition = useStore(state => state.dividerPosition);
   const setDividerPosition = useStore(state => state.setDividerPosition);
   const removeFromVault = useStore(state => state.removeFromVault);
-  const moveItemOptimistically = useStore(state => state.moveItemOptimistically);
-  const cancelOptimisticMove = useStore(state => state.cancelOptimisticMove);
   const renameGroup = useStore(state => state.renameGroup);
   const createVaultGroup = useStore(state => state.createVaultGroup);
   const toggleVaultGroupCollapse = useStore(state => state.toggleVaultGroupCollapse);
@@ -108,11 +122,7 @@ export const Dashboard: React.FC = () => {
   const appearanceSettings = useStore(state => state.appearanceSettings);
 
   const collisionDetection = useMemo<CollisionDetection>(() => {
-    return createCollisionDetection(
-      BOTTOM_ZONES,
-      () => useStore.getState().appearanceSettings.tabGap ?? TAB_GAP_DEFAULT,
-      () => useStore.getState().appearanceSettings.disableProximityGap === true
-    );
+    return createCollisionDetection(BOTTOM_ZONES);
   }, []);
 
   const effectiveSyncEnabled = useStore(state => state.effectiveSyncEnabled);
@@ -155,15 +165,15 @@ export const Dashboard: React.FC = () => {
   const [isDraggingGroup, setIsDraggingGroup] = useState(false);
   const [isCreatingIsland, setIsCreatingIsland] = useState(false);
   const [creatingTabId, setCreatingTabId] = useState<UniversalId | null>(null);
-  const [dragStartInfo, setDragStartInfo] = useState<{
-    index: number;
-    containerId: UniqueIdentifier;
-    groupId: number;
-    windowId: number;
-  } | null>(null);
+  const [dragTarget, setDragTarget] = useState<DragTarget | null>(null);
+  const [indicatorRect, setIndicatorRect] = useState<IndicatorRect | null>(null);
 
    const inFlightCount = useRef(0);
    const preDragSnapshot = useRef<{ islands: LiveItem[]; vault: VaultItem[] } | null>(null);
+   const activeDragRef = useRef<(ActiveDragInfo & { isPointer: boolean }) | null>(null);
+   const pointerRef = useRef<DragPoint | null>(null);
+   const dragTargetRef = useRef<DragTarget | null>(null);
+   const targetRafRef = useRef<number | null>(null);
    const isUnmounted = useRef(false);
    const containerRef = useRef<HTMLDivElement>(null);
 
@@ -227,12 +237,15 @@ export const Dashboard: React.FC = () => {
     isUnmounted.current = false;
     return () => {
       isUnmounted.current = true;
-      cancelOptimisticMove();
+      if (targetRafRef.current !== null) {
+        cancelAnimationFrame(targetRafRef.current);
+        targetRafRef.current = null;
+      }
       if (inFlightCount.current === 0) {
         clearPendingOperations();
       }
     };
-  }, [clearPendingOperations, cancelOptimisticMove]);
+  }, [clearPendingOperations]);
 
   const handleTabClick = async (tabId: UniversalId) => {
     const numericId = parseNumericId(tabId);
@@ -293,66 +306,149 @@ export const Dashboard: React.FC = () => {
     }
   };
 
+  const clearDragTargeting = useCallback(() => {
+    if (targetRafRef.current !== null) {
+      cancelAnimationFrame(targetRafRef.current);
+      targetRafRef.current = null;
+    }
+    pointerRef.current = null;
+    dragTargetRef.current = null;
+    activeDragRef.current = null;
+    setDragTarget(null);
+    setIndicatorRect(null);
+  }, []);
+
+  const updateDragTarget = useCallback(() => {
+    const active = activeDragRef.current;
+    const snapshot = preDragSnapshot.current;
+    const pointer = pointerRef.current;
+    if (!active || !snapshot || !active.isPointer || !pointer) {
+      if (dragTargetRef.current !== null) {
+        dragTargetRef.current = null;
+        setDragTarget(null);
+        setIndicatorRect(null);
+      }
+      return;
+    }
+
+    const panel = findPanelAtPoint(pointer);
+    if (!panel) {
+      dragTargetRef.current = null;
+      setDragTarget(null);
+      setIndicatorRect(null);
+      return;
+    }
+
+    const rootItems = panel === 'live' ? snapshot.islands : snapshot.vault;
+    const rootIds = rootItems.map((item) => String(item.id));
+    const geometry = readDragGeometry(panel, rootIds);
+    if (!geometry) {
+      dragTargetRef.current = null;
+      setDragTarget(null);
+      setIndicatorRect(null);
+      return;
+    }
+
+    const nextTarget = resolveDragTarget(geometry, pointer, active);
+    const nextIndicator = getDropIndicatorRect(geometry, active, nextTarget);
+    dragTargetRef.current = nextTarget;
+    setDragTarget((prev) => (targetsEqual(prev, nextTarget) ? prev : nextTarget));
+    setIndicatorRect((prev) => (indicatorRectsEqual(prev, nextIndicator) ? prev : nextIndicator));
+  }, []);
+
+  const scheduleDragTargetUpdate = useCallback(() => {
+    if (targetRafRef.current !== null) return;
+    targetRafRef.current = requestAnimationFrame(() => {
+      targetRafRef.current = null;
+      updateDragTarget();
+    });
+  }, [updateDragTarget]);
+
+  useEffect(() => {
+    if (!activeItem || !activeDragRef.current?.isPointer) return;
+
+    const handlePointerMove = (event: PointerEvent) => {
+      pointerRef.current = { x: event.clientX, y: event.clientY };
+      scheduleDragTargetUpdate();
+    };
+    const handleScrollOrResize = () => scheduleDragTargetUpdate();
+
+    window.addEventListener('pointermove', handlePointerMove, true);
+    window.addEventListener('scroll', handleScrollOrResize, true);
+    window.addEventListener('resize', handleScrollOrResize);
+    scheduleDragTargetUpdate();
+
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove, true);
+      window.removeEventListener('scroll', handleScrollOrResize, true);
+      window.removeEventListener('resize', handleScrollOrResize);
+      if (targetRafRef.current !== null) {
+        cancelAnimationFrame(targetRafRef.current);
+        targetRafRef.current = null;
+      }
+    };
+  }, [activeItem, scheduleDragTargetUpdate]);
+
   const handleDragStart = (event: DragStartEvent) => {
     const data = event.active.data.current as DragData | undefined;
-    if (data) setActiveItem(data);
-
     const { islands, vault } = useStore.getState();
     preDragSnapshot.current = { islands, vault };
 
-    const found = findItemInList(islands, event.active.id) || findItemInList(vault, event.active.id);
-    if (found) {
-      const { item, index, containerId } = found;
-      const isIslandItem = 'tabs' in item;
-      setDragStartInfo({
-        index,
-        containerId,
-        groupId: isIslandItem ? -1 : (item as TabType).groupId ?? -1,
-        windowId: isIslandItem
-          ? ((item as IslandType).tabs[0]?.windowId ?? -1)
-          : (item as TabType).windowId ?? -1
-      });
+    const activator = (event as { activatorEvent?: Event }).activatorEvent;
+    const isKeyboardActivator = Boolean(
+      (typeof KeyboardEvent !== 'undefined' && activator instanceof KeyboardEvent) ||
+      (activator && typeof activator.type === 'string' && activator.type.startsWith('key'))
+    );
+    const isPointer = !isKeyboardActivator;
 
-      // Add to pending operations to block background sync during drag
+    const foundInLive = findItemInList(islands, event.active.id);
+    const found = foundInLive ?? findItemInList(vault, event.active.id);
+    const isVault = Boolean(isVaultId(event.active.id)) ||
+      (data?.type === 'island' && isVaultId(data.island.id)) ||
+      (data?.type === 'tab' && isVaultId(data.tab.id)) ||
+      (!foundInLive && Boolean(found));
+    const sourcePanel: DragPanel = isVault ? 'vault' : 'live';
+    const isIslandItem = Boolean((found && 'tabs' in found.item) || data?.type === 'island');
+    const rootId = found && found.containerId !== 'root'
+      ? String(found.containerId)
+      : String(event.active.id);
+
+    activeDragRef.current = {
+      kind: isIslandItem ? 'island' : 'tab',
+      id: String(event.active.id),
+      sourcePanel,
+      rootId,
+      isPointer,
+    };
+    dragTargetRef.current = null;
+    setDragTarget(null);
+    setIndicatorRect(null);
+
+    const activatorX = activator && 'clientX' in activator && typeof (activator as PointerEvent).clientX === 'number'
+      ? (activator as PointerEvent).clientX
+      : null;
+    const activatorY = activator && 'clientY' in activator && typeof (activator as PointerEvent).clientY === 'number'
+      ? (activator as PointerEvent).clientY
+      : null;
+    pointerRef.current = isPointer && activatorX !== null && activatorY !== null
+      ? { x: activatorX, y: activatorY }
+      : null;
+
+    if (data) setActiveItem(data);
+
+    if (found) {
       const numericId = parseNumericId(event.active.id);
       if (numericId !== null) {
         addPendingOperation(numericId);
       }
-    } else {
-      setDragStartInfo(null);
     }
 
-    const isGroup = data && 'island' in data && data.type === 'island';
-    setIsDraggingGroup(!!isGroup);
-
-    const isVault = isVaultId(event.active.id) ||
-      (data?.type === 'island' && isVaultId(data.island.id)) ||
-      (data?.type === 'tab' && isVaultId(data.tab.id));
-
+    setIsDraggingGroup(isIslandItem);
     setIsDraggingVaultItem(isVault);
   };
 
-  const handleDragOver = (event: DragOverEvent) => {
-    const { active, over } = event;
-    if (!over) return;
-    const activeId = active.id;
-    const overId = over.id;
-    if (String(activeId) === String(overId)) return;
-
-    if (overId === 'create-island-dropzone') return;
-
-    const overIdStr = String(overId);
-    // Hovering a live proximity gap must not optimistically ungroup the tab: doing so
-    // removes the gap row under the pointer and makes the seam indicator flicker/disappear.
-    // Let handleDragEnd place the live tab at the seam on drop.
-    if (overIdStr.startsWith('live-gap-')) return;
-
-    moveItemOptimistically(activeId, overId);
-  };
-
   const handleDragCancel = (event: DragCancelEvent) => {
-    const activeId = event.active.id;
-    const numericActiveId = parseNumericId(activeId);
+    const numericActiveId = parseNumericId(event.active.id);
 
     if (preDragSnapshot.current) {
       const { islands, vault } = preDragSnapshot.current;
@@ -364,20 +460,26 @@ export const Dashboard: React.FC = () => {
       removePendingOperation(numericActiveId);
     }
 
+    clearDragTargeting();
     setActiveItem(null);
     setIsDraggingVaultItem(false);
     setIsDraggingGroup(false);
   };
 
-  const handleDragEnd = async (event: DragEndEvent) => {
-    const { active, over } = event;
+    const handleDragEnd = async (event: DragEndEvent) => {
+    const { active } = event;
     const activeId = active.id;
     const numericActiveId = parseNumericId(activeId);
+    const dragData = active.data?.current as DragData | undefined;
+    const snapshot = preDragSnapshot.current;
+    const dragInfo = activeDragRef.current;
 
     inFlightCount.current += 1;
 
-    // Ensure we clean up pending operation on drag end
+    let pendingCleaned = false;
     const cleanupPendingOperation = () => {
+      if (pendingCleaned) return;
+      pendingCleaned = true;
       if (isUnmounted.current && inFlightCount.current === 0) {
         clearPendingOperations();
         return;
@@ -396,284 +498,216 @@ export const Dashboard: React.FC = () => {
     setIsDraggingVaultItem(false);
     setIsDraggingGroup(false);
 
-    if (!over) {
-      if (preDragSnapshot.current) {
-        const { islands, vault } = preDragSnapshot.current;
-        useStore.setState({ islands, vault });
-        preDragSnapshot.current = null;
-      }
-      cleanupPendingOperation();
-      return;
-    }
-
-    const overId = over.id;
-
-    const { islands: finalIslands, vault: finalVault } = useStore.getState();
-
-    const activeIdStr = activeId.toString();
-    const overIdStr = overId.toString();
-    const isVaultSource = isVaultId(activeId);
-
-    const isVaultTarget = overIdStr === 'vault-dropzone' || overIdStr === 'vault-bottom' || isVaultId(overId);
-
-    if (isVaultSource && isVaultTarget) {
-      await useStore.getState().reorderVault(finalVault);
-      cleanupPendingOperation();
-      return;
-    }
-
-    if (!isVaultSource && isVaultTarget) {
-      if (activeId) {
-        await moveToVault(activeId);
-      }
-      cleanupPendingOperation();
-      return;
-    }
-
-
-    if (overIdStr === 'create-island-dropzone' && !isVaultSource) {
-      const dragData = event.active.data?.current as DragData | undefined;
-
-      if (!dragData || dragData.type !== 'tab') {
-        logger.warn('[Dashboard] Create-island dropzone only accepts tab drags. Received:', dragData?.type ?? 'unknown');
-        cleanupPendingOperation();
+    try {
+      if (!snapshot || !dragInfo) {
         return;
       }
 
-      const tabId = parseNumericId(dragData.tab.id);
+      let target: DragTarget | null = null;
+      if (dragInfo.isPointer) {
+        // Resolve synchronously from the latest pointer position and DOM geometry so a
+        // drop never uses a stale animation frame.
+        updateDragTarget();
+        target = dragTargetRef.current;
+      } else if (event.over) {
+        target = resolveKeyboardDragTarget(snapshot.islands, snapshot.vault, dragInfo, event.over.id);
+      }
 
-      if (tabId === null) {
-        logger.error('[Dashboard] Could not resolve Tab ID from tab payload:', dragData.tab.id);
-        cleanupPendingOperation();
+      if (!target) {
         return;
       }
 
-      let started = false;
-
-      try {
-        const tab = await tabService.getTab(tabId);
-        if (tab.pinned) {
-          logger.warn('Dashboard', 'Cannot create island from pinned tab');
-          cleanupPendingOperation();
+      if (target.zone === 'create-island') {
+        if (!dragData || dragData.type !== 'tab' || dragInfo.sourcePanel !== 'live') {
+          logger.warn('[Dashboard] Create-island dropzone only accepts live tab drags.');
           return;
         }
 
-        setIsCreatingIsland(true);
-        setCreatingTabId(tabId);
+        const tabId = parseNumericId(dragData.tab.id);
+        if (tabId === null) {
+          logger.error('[Dashboard] Could not resolve Tab ID from tab payload:', dragData.tab.id);
+          return;
+        }
 
+        let started = false;
         try {
-          await messageService.send({ type: 'START_ISLAND_CREATION' });
-          started = true;
-        } catch (sendError) {
-          logger.error('Dashboard', 'START_ISLAND_CREATION sendMessage failed:', sendError);
-        }
-
-        logger.debug('Dashboard', `Creating island for tab: ${tabId}`);
-
-        // Register the refresh listener before creation so no REFRESH_TABS message is missed.
-        const refreshPromise = waitForNextRefresh();
-        const groupId = await createIsland([tabId], undefined, 'blue' as chrome.tabGroups.Color);
-
-        if (groupId) {
-          logger.info('Dashboard', `Created island ${groupId} for tab: ${tabId}`);
-          const store = useStore.getState();
-          if (typeof store.recordHistory === 'function') {
-            store.recordHistory(
-              {
-                type: 'group-tabs',
-                payload: {
-                  tabIds: [tabId],
-                  group: { title: '', color: 'blue', collapsed: false },
-                  groupId,
-                },
-              },
-              'Create group',
-              { notable: true }
-            );
+          const tab = await tabService.getTab(tabId);
+          if (tab.pinned) {
+            logger.warn('Dashboard', 'Cannot create island from pinned tab');
+            return;
           }
-        } else {
-          logger.error('Dashboard', `createIsland returned null for tab: ${tabId}`);
-        }
 
-        if (started) {
+          setIsCreatingIsland(true);
+          setCreatingTabId(tabId);
+
           try {
-            await messageService.send({ type: 'END_ISLAND_CREATION' });
+            await messageService.send({ type: 'START_ISLAND_CREATION' });
+            started = true;
           } catch (sendError) {
-            logger.error('Dashboard', 'END_ISLAND_CREATION sendMessage failed:', sendError);
+            logger.error('Dashboard', 'START_ISLAND_CREATION sendMessage failed:', sendError);
           }
-        }
 
-        await refreshPromise;
-      } catch (e) {
-        logger.error('Dashboard', 'Island creation failed:', e);
-      } finally {
-        setIsCreatingIsland(false);
-        setCreatingTabId(null);
-        cleanupPendingOperation();
+          logger.debug('Dashboard', `Creating island for tab: ${tabId}`);
+
+          // Register the refresh listener before creation so no REFRESH_TABS message is missed.
+          const refreshPromise = waitForNextRefresh();
+          const groupId = await createIsland([tabId], undefined, 'blue' as chrome.tabGroups.Color);
+
+          if (groupId) {
+            logger.info('Dashboard', `Created island ${groupId} for tab: ${tabId}`);
+            const store = useStore.getState();
+            if (typeof store.recordHistory === 'function') {
+              store.recordHistory(
+                {
+                  type: 'group-tabs',
+                  payload: {
+                    tabIds: [tabId],
+                    group: { title: '', color: 'blue', collapsed: false },
+                    groupId,
+                  },
+                },
+                'Create group',
+                { notable: true }
+              );
+            }
+          } else {
+            logger.error('Dashboard', `createIsland returned null for tab: ${tabId}`);
+          }
+
+          if (started) {
+            try {
+              await messageService.send({ type: 'END_ISLAND_CREATION' });
+            } catch (sendError) {
+              logger.error('Dashboard', 'END_ISLAND_CREATION sendMessage failed:', sendError);
+            }
+          }
+
+          await refreshPromise;
+        } catch (e) {
+          logger.error('Dashboard', 'Island creation failed:', e);
+        } finally {
+          setIsCreatingIsland(false);
+          setCreatingTabId(null);
+        }
+        return;
       }
-      return;
-    }
 
-    if (!isVaultSource && !isVaultTarget && overIdStr !== 'create-island-dropzone') {
-      setIsLoading(true);
+      if (dragInfo.sourcePanel === 'live' && target.panel === 'vault') {
+        await moveToVault(activeId);
+        return;
+      }
 
-      try {
-        let browserIndex = 0;
-        let targetItem: LiveItem | null = null;
-        let targetIslandId: UniversalId | null = null;
-        let isMovingGroup = false;
-        const isLiveEndTarget = overIdStr === 'live-bottom' || overIdStr === 'live-panel-dropzone';
-        const dragData = event.active.data?.current as DragData | undefined;
-
-        if (isLiveEndTarget) {
-          let totalTabs = 0;
-          for (const item of finalIslands) {
-            totalTabs += 'tabs' in item && item.tabs ? item.tabs.length : 1;
-          }
-
-          if (dragData?.type === 'island') {
-            const activeIsland = finalIslands.find((item) =>
-              String(item.id) === activeIdStr && 'tabs' in item
-            );
-            if (!activeIsland || !('tabs' in activeIsland)) {
-              cleanupPendingOperation();
-              return;
-            }
-            targetItem = activeIsland;
-            isMovingGroup = true;
-            browserIndex = Math.max(0, totalTabs - (activeIsland.tabs.length || 0));
-          } else if (dragData?.type === 'tab') {
-            targetItem = dragData.tab;
-            browserIndex = Math.max(0, totalTabs - 1);
-          }
-        } else if (overIdStr.startsWith('live-gap-')) {
-          const gapIndex = parseInt(overIdStr.split('-')[2], 10);
-          let foundActive = false;
-          let count = 0;
-          for (const item of finalIslands) {
-            if (String(item.id) === activeIdStr) {
-              targetItem = item;
-              isMovingGroup = 'tabs' in item;
-              targetIslandId = null;
-              browserIndex = count;
-              foundActive = true;
-              break;
-            }
-            if ('tabs' in item && item.tabs) {
-              count += item.tabs.length;
-            } else {
-              count += 1;
-            }
-          }
-          if (!foundActive && !isNaN(gapIndex) && dragData?.type === 'tab') {
-            targetItem = dragData.tab;
-            isMovingGroup = false;
-            targetIslandId = null;
-            let countBeforeGap = 0;
-            for (let i = 0; i < Math.min(gapIndex, finalIslands.length); i += 1) {
-              const item = finalIslands[i];
-              if ('tabs' in item && item.tabs) {
-                countBeforeGap += item.tabs.length;
-                if (item.tabs.some((tab) => String(tab.id) === activeIdStr)) {
-                  countBeforeGap -= 1;
-                }
-              } else {
-                countBeforeGap += 1;
-              }
-            }
-            browserIndex = countBeforeGap;
-          }
-        } else {
-          // Find the drop target (overId) position, not the source position
-          for (const item of finalIslands) {
-            if (String(item.id) === String(overId)) {
-              targetItem = item;
-              isMovingGroup = 'tabs' in item;
-              break;
-            }
-
-            if ('tabs' in item && item.tabs) {
-              const nestedIndex = item.tabs.findIndex((t: TabType) => String(t.id) === String(overId));
-              if (nestedIndex !== -1) {
-                targetItem = item.tabs[nestedIndex];
-                targetIslandId = item.id;
-                isMovingGroup = false;
-                browserIndex += nestedIndex;
-                break;
-              }
-              browserIndex += item.tabs.length;
-            } else {
-              browserIndex += 1;
-            }
-          }
+      if (dragInfo.sourcePanel === 'vault' && target.panel === 'live') {
+        setIsLoading(true);
+        try {
+          await restoreFromVault(activeId);
+        } finally {
+          setIsLoading(false);
         }
+        return;
+      }
 
-        if (!targetItem) {
-          cleanupPendingOperation();
+      if (dragInfo.sourcePanel === 'vault' && target.panel === 'vault') {
+        const located = findItemInList(snapshot.vault, activeId);
+        if (!located) return;
+        if (String(target.containerId) === String(located.containerId) && target.index === located.index) {
           return;
         }
-
-        if (isMovingGroup) {
-          const numericGroupId = parseNumericId(targetItem.id);
-          if (numericGroupId !== null && dragStartInfo) {
-            addPendingOperation(numericGroupId);
-            await executeCommand({
-              type: 'move-island',
-              payload: {
-                islandId: numericGroupId,
-                fromIndex: dragStartInfo.index,
-                toIndex: browserIndex,
-                fromWindowId: dragStartInfo.windowId,
-                toWindowId: dragStartInfo.windowId
-              }
-            });
-          }
-        } else {
-          const tabId = parseNumericId(activeId);
-          if (tabId !== null && dragStartInfo) {
-            addPendingOperation(tabId);
-            const toGroupId = targetIslandId ? parseNumericId(targetIslandId) : -1;
-            const dragTab = dragData?.type === 'tab' ? dragData.tab : null;
-            await executeCommand({
-              type: 'move-tab',
-              payload: {
-                tabId,
-                fromIndex: dragStartInfo.index,
-                toIndex: browserIndex,
-                fromGroupId: dragStartInfo.groupId,
-                toGroupId: toGroupId ?? -1,
-                fromWindowId: dragStartInfo.windowId,
-                toWindowId: dragStartInfo.windowId,
-                fingerprint: dragTab?.url ? { url: dragTab.url, title: dragTab.title } : undefined
-              }
-            });
-          }
-        }
-
-      } finally {
-        setIsLoading(false);
+        const nextVault = applyDragTargetToVault(snapshot.vault, activeId, target);
+        if (!nextVault) return;
+        await useStore.getState().reorderVault(nextVault);
+        return;
       }
-      cleanupPendingOperation();
-      return;
-    }
 
+      if (dragInfo.sourcePanel !== 'live' || target.panel !== 'live') {
+        return;
+      }
 
-    if (isVaultSource && !isVaultTarget) {
+      if (dragInfo.kind === 'island') {
+        if (target.containerId !== 'root') return;
+        const located = findItemInList(snapshot.islands, activeId);
+        if (!located || !('tabs' in located.item)) return;
+        if (String(target.containerId) === String(located.containerId) && target.index === located.index) {
+          return;
+        }
+        const activeIsland = located.item;
+        const nextIslands = applyDragTargetToLive(snapshot.islands, activeId, target);
+        if (!nextIslands) return;
+        const numericGroupId = parseNumericId(activeId);
+        const fromIndex = computeLiveIslandFlatIndex(snapshot.islands, activeId);
+        const toIndex = computeLiveIslandFlatIndex(nextIslands, activeId);
+        if (numericGroupId === null || fromIndex === null || toIndex === null) return;
+        if (fromIndex === toIndex) return;
+        const windowId = activeIsland.tabs[0]?.windowId ?? -1;
+
+        addPendingOperation(numericGroupId);
+        setIsLoading(true);
+        try {
+          await executeCommand({
+            type: 'move-island',
+            payload: {
+              islandId: numericGroupId,
+              fromIndex,
+              toIndex,
+              fromWindowId: windowId,
+              toWindowId: windowId,
+            },
+          });
+        } finally {
+          setIsLoading(false);
+        }
+        return;
+      }
+
+      const located = findItemInList(snapshot.islands, activeId);
+      if (!located || 'tabs' in located.item) return;
+      if (String(target.containerId) === String(located.containerId) && target.index === located.index) {
+        return;
+      }
+
+      const activeTab = located.item as TabType;
+      const nextIslands = applyDragTargetToLive(snapshot.islands, activeId, target);
+      if (!nextIslands) return;
+
+      const tabId = parseNumericId(activeId);
+      const fromIndex = computeLiveFlatIndex(snapshot.islands, activeId);
+      const toIndex = computeLiveFlatIndex(nextIslands, activeId);
+      if (tabId === null || fromIndex === null || toIndex === null) return;
+
+      const fromGroupId = located.containerId === 'root'
+        ? -1
+        : (parseNumericId(located.containerId) ?? -1);
+      const toGroupId = target.containerId === 'root'
+        ? -1
+        : (parseNumericId(target.containerId) ?? -1);
+      const windowId = activeTab.windowId ?? -1;
+
+      addPendingOperation(tabId);
       setIsLoading(true);
-
       try {
-        if (activeId) {
-          await restoreFromVault(activeId);
-        }
+        await executeCommand({
+          type: 'move-tab',
+          payload: {
+            tabId,
+            fromIndex,
+            toIndex,
+            fromGroupId,
+            toGroupId,
+            fromWindowId: windowId,
+            toWindowId: windowId,
+            fingerprint: activeTab.url ? { url: activeTab.url, title: activeTab.title } : undefined,
+          },
+        });
       } finally {
         setIsLoading(false);
       }
+    } catch (error) {
+      logger.error('Dashboard', 'Drag end handling failed:', error);
+    } finally {
       cleanupPendingOperation();
-      return;
+      preDragSnapshot.current = null;
+      clearDragTargeting();
     }
-
-    // Fallback cleanup for any other exit paths
-    cleanupPendingOperation();
   };
 
   const safeHandleDragEnd = async (event: DragEndEvent) => {
@@ -683,6 +717,8 @@ export const Dashboard: React.FC = () => {
       logger.error('Dashboard', 'Drag end failed:', error);
     }
   };
+
+  const isPointerDragging = activeItem !== null && activeDragRef.current?.isPointer === true;
 
   return (
     <div
@@ -703,11 +739,10 @@ export const Dashboard: React.FC = () => {
           measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
           modifiers={[]}
           onDragStart={handleDragStart}
-          onDragOver={handleDragOver}
           onDragEnd={safeHandleDragEnd}
           onDragCancel={handleDragCancel}
         >
-           <PointerPositionProvider isDragging={activeItem !== null}>
+          <DragModeProvider isPointerDragging={isPointerDragging}>
              <div ref={containerRef} className="flex flex-1 overflow-hidden relative overscroll-none">
               <LivePanel
                 dividerPosition={dividerPosition}
@@ -776,7 +811,7 @@ export const Dashboard: React.FC = () => {
             <DragOverlay dropAnimation={{ duration: appearanceSettings.dropAnimationDuration ?? DROP_ANIMATION_DURATION_DEFAULT_MS, sideEffects: defaultDropAnimationSideEffects({ styles: { active: { opacity: String(appearanceSettings.dragOpacity) } } }) }}>
               {activeItem ? <DragOverlayContent activeItem={activeItem} /> : null}
             </DragOverlay>
-          </PointerPositionProvider>
+          </DragModeProvider>
         </DndContext>
       </ErrorBoundary>
 
@@ -797,6 +832,7 @@ export const Dashboard: React.FC = () => {
         bytesAvailable={quotaExceededPending?.bytesAvailable ?? 0}
         onAction={handleQuotaExceededAction}
       />
+      <DropIndicator target={dragTarget} indicator={indicatorRect} />
       <HistoryToast />
     </div>
   );

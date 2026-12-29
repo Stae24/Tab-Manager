@@ -4,7 +4,6 @@ import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { Virtualizer } from '@tanstack/react-virtual';
 import { Island } from './Island';
 import { TabCard } from './TabCard';
-import { DroppableGap } from './DroppableGap';
 import { cn } from '../utils/cn';
 import { useStore } from '../store/useStore';
 import { DROPZONE_PADDING_DEFAULT, TAB_GAP_DEFAULT } from '../constants';
@@ -142,6 +141,7 @@ export const VirtualizedLiveList: React.FC<VirtualizedLiveListProps> = ({
                             <div
                                 key={virtualRow.key}
                                 data-index={virtualRow.index}
+                                data-root-item-id={row.item ? String(row.item.id) : undefined}
                                 ref={virtualizer.measureElement}
                                 style={{
                                     position: 'absolute',
@@ -149,12 +149,10 @@ export const VirtualizedLiveList: React.FC<VirtualizedLiveListProps> = ({
                                     left: 0,
                                     width: '100%',
                                     transform: `translateY(${virtualRow.start}px)`,
-                                    ...(row.type !== 'gap' && { paddingBottom: `${tabGap}px` }),
+                                    paddingBottom: `${tabGap}px`,
                                 }}
                             >
-                                {row.type === 'gap' ? (
-                                    <DroppableGap index={row.index} panelType="live" isDraggingGroup={isDraggingGroup} />
-                                ) : !row.item ? (
+                                {!row.item ? (
                                     null
                                 ) : 'tabs' in row.item ? (
                                     <Island

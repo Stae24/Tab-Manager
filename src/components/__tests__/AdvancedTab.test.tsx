@@ -105,10 +105,6 @@ describe('AdvancedTab', () => {
       showDebugOverlays: !defaultAppearanceSettings.showDebugOverlays,
     });
 
-    await userEvent.click(screen.getByRole('button', { name: 'Disable Proximity Gap' }));
-    expect(setAppearanceSettings).toHaveBeenCalledWith({
-      disableProximityGap: !(defaultAppearanceSettings.disableProximityGap ?? false),
-    });
   });
 
   it('changes background overlay opacity', () => {

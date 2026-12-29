@@ -37,7 +37,6 @@ export const SETTING_SECTIONS: SettingSection[] = [
         controls: [
             { id: 'debug-mode-toggle', label: 'Enable Debug Logs', description: 'Show detailed logs in the browser console for troubleshooting', keywords: ['debug', 'logs', 'troubleshooting', 'console'] },
             { id: 'debug-overlays-toggle', label: 'Show Debug Overlays', description: 'Visual debug overlays for dropzones and UI components', keywords: ['debug', 'overlays', 'visual', 'dropzone', 'ui'] },
-            { id: 'disable-proximity-gap-toggle', label: 'Disable Proximity Gap', description: 'Disable the proximity gap opening behavior during drag operations', keywords: ['proximity', 'gap', 'drag', 'dnd', 'drop'] },
         ],
     },
 ];
@@ -59,7 +58,6 @@ export const AdvancedTab: React.FC<AdvancedTabProps> = ({
 }) => {
     const isDebugLogsHighlighted = highlightedControl?.sectionId === 'developer' && highlightedControl?.controlId === 'debug-mode-toggle';
     const isDebugOverlaysHighlighted = highlightedControl?.sectionId === 'developer' && highlightedControl?.controlId === 'debug-overlays-toggle';
-    const isDisableProximityGapHighlighted = highlightedControl?.sectionId === 'developer' && highlightedControl?.controlId === 'disable-proximity-gap-toggle';
 
     return (
         <>
@@ -143,13 +141,6 @@ export const AdvancedTab: React.FC<AdvancedTabProps> = ({
                         label="Show Debug Overlays"
                         description="Visual debug overlays for dropzones and UI components"
                         highlighted={isDebugOverlaysHighlighted}
-                    />
-                    <Toggle
-                        checked={appearanceSettings.disableProximityGap ?? false}
-                        onChange={(checked) => setAppearanceSettings({ disableProximityGap: checked })}
-                        label="Disable Proximity Gap"
-                        description="Disable the proximity gap opening behavior during drag operations"
-                        highlighted={isDisableProximityGapHighlighted}
                     />
                 </div>
             </CollapsibleSection>

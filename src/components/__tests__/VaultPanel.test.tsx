@@ -60,10 +60,6 @@ vi.mock('../TabCard', () => ({
   ),
 }));
 
-vi.mock('../DroppableGap', () => ({
-  DroppableGap: () => <div data-testid="droppable-gap" />,
-}));
-
 vi.mock('../../contexts/ScrollContainerContext', () => ({
   ScrollContainerProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));

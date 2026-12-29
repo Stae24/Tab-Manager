@@ -34,10 +34,6 @@ vi.mock('../TabCard', () => ({
   ),
 }));
 
-vi.mock('../DroppableGap', () => ({
-  DroppableGap: ({ index }: { index: number }) => <div data-testid={`gap-${index}`} />,
-}));
-
 const tab = {
   id: 'live-tab-1',
   title: 'Example Tab',
@@ -118,14 +114,6 @@ describe('VirtualizedLiveList', () => {
       rowItems: [{ type: 'item', id: island.id, item: island } as DashboardRow],
     });
     expect(screen.getByTestId('island-live-group-1')).toHaveTextContent('Example Island');
-  });
-
-  it('renders a gap row', () => {
-    renderList({
-      islands: [],
-      rowItems: [{ type: 'gap', index: 3 } as unknown as DashboardRow],
-    });
-    expect(screen.getByTestId('gap-3')).toBeInTheDocument();
   });
 
   it('skips rows with no item', () => {

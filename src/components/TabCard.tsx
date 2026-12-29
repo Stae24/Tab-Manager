@@ -11,6 +11,7 @@ import { TabIndicators } from './TabIndicators';
 import { VaultConnectionBorder, type VaultConnectionState } from './VaultConnectionIndicator';
 import { useVaultConnectionStatus } from '../hooks/useVaultConnection';
 import { useScrollContainer } from '../contexts/ScrollContainerContext';
+import { useDragMode } from './dnd/DragModeContext';
 import { ContextMenu } from './ContextMenu';
 import { ConfirmCloseDialog } from './ConfirmCloseDialog';
 import { getShownLiveTabs, filterTabsForBulkAction, toNumericIds } from '../utils/bulkTabActions';
@@ -67,6 +68,7 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
 
   const tabsBelowCount = tabsBelow.length;
   const { containerRef } = useScrollContainer();
+  const { isPointerDragging } = useDragMode();
 
   const {
     attributes,
@@ -125,9 +127,10 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
     large: 18,
   };
 
+  const suppressSortableTransform = isPointerDragging && !isOverlay;
   const style = {
-    transform: CSS.Translate.toString(transform),
-    transition,
+    transform: suppressSortableTransform ? undefined : CSS.Translate.toString(transform),
+    transition: suppressSortableTransform ? undefined : transition,
     opacity: isDragging && !isOverlay ? appearanceSettings.dragOpacity : 1,
     zIndex: isOverlay ? Z_INDEX_SCALE.dragOverlay : undefined,
   };
@@ -291,7 +294,12 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
   };
 
   return (
-    <div className="relative" ref={combinedRef} style={style}>
+    <div
+      className="relative"
+      ref={combinedRef}
+      style={style}
+      data-tab-id={isOverlay ? undefined : String(tab.id)}
+    >
 
       <div
         {...listeners}

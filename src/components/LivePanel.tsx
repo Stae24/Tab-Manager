@@ -225,15 +225,7 @@ export const LivePanel: React.FC<LivePanelProps> = ({
   const rowItems = useMemo(() => {
     if (searchQuery) return [];
     const rows: DashboardRow[] = [];
-    (islands || []).forEach((item: IslandType | TabType, index: number) => {
-      const isCurrentIsland = item && 'tabs' in item;
-      const prevItem = islands?.[index - 1];
-      const isPrevIsland = prevItem && 'tabs' in prevItem;
-      const showGap = isCurrentIsland && isPrevIsland;
-
-      if (showGap) {
-        rows.push({ type: 'gap', id: `live-gap-${index}`, index });
-      }
+    (islands || []).forEach((item: IslandType | TabType) => {
       rows.push({ type: 'item', id: item.id, item });
     });
     return rows;
@@ -509,6 +501,7 @@ export const LivePanel: React.FC<LivePanelProps> = ({
 
       <div
         ref={scrollRef}
+        data-drop-scroll="live"
         className="flex-1 overflow-y-auto overflow-x-hidden scroll-smooth overscroll-none scrollbar-hide"
         style={{ 
           paddingLeft: panelListPaddingX ?? PANEL_LIST_PADDING_X_DEFAULT,

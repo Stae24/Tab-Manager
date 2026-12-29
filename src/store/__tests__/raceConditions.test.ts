@@ -147,28 +147,6 @@ describe('Race Conditions & Concurrency', () => {
     vi.clearAllMocks();
   });
 
-  describe('moveItemOptimistically', () => {
-    it('only processes the latest move request within a single animation frame', async () => {
-      const tabA: Tab = { id: 'live-tab-1', title: 'A' } as unknown as Tab;
-      const tabB: Tab = { id: 'live-tab-2', title: 'B' } as unknown as Tab;
-      const tabC: Tab = { id: 'live-tab-3', title: 'C' } as unknown as Tab;
-      
-      useStore.setState({ islands: [tabA, tabB, tabC] });
-
-      const store = useStore.getState();
-      
-      store.moveItemOptimistically('live-tab-3', 'live-gap-0'); 
-      store.moveItemOptimistically('live-tab-2', 'live-gap-0'); 
-
-      triggerRAF();
-
-      const { islands } = useStore.getState();
-      expect(islands[0].id).toBe('live-tab-2');
-      expect(islands[1].id).toBe('live-tab-1');
-      expect(islands[2].id).toBe('live-tab-3');
-    });
-  });
-
   describe('syncLiveTabs', () => {
     it('prevents concurrent sync operations using isRefreshing lock', async () => {
       let resolveSync: (val: any) => void = () => {};

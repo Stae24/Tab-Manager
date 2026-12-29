@@ -12,6 +12,27 @@ type DndContextElement = Element & {
   _onDragCancel: (event: unknown) => unknown;
 };
 
+async function beginKeyboardDrag(
+  container: Element,
+  active: { id: string; data?: { current?: unknown } }
+): Promise<{
+  onDragEnd: (event: unknown) => unknown;
+  onDragCancel: (event: unknown) => unknown;
+}> {
+  const dndContext = container.querySelector('[data-testid="dnd-context"]') as DndContextElement;
+  fireEvent.click(dndContext);
+  const onDragStart = dndContext._onDragStart as ((event: unknown) => void) | undefined;
+  expect(typeof onDragStart).toBe('function');
+  act(() => {
+    onDragStart?.({
+      active,
+      activatorEvent: new KeyboardEvent('keydown'),
+    });
+  });
+  fireEvent.click(dndContext);
+  return { onDragEnd: dndContext._onDragEnd, onDragCancel: dndContext._onDragCancel };
+}
+
 vi.mock('@dnd-kit/core', () => ({
   DndContext: ({ children, onDragStart, onDragEnd, onDragOver, onDragCancel, sensors, ...props }: any) => {
     return (
@@ -104,10 +125,6 @@ vi.mock('../VaultPanel', () => ({
   VaultPanel: ({ vault, title }: { vault?: any[]; title?: string }) => <div data-testid="vault-panel">Vault Panel - {(vault || []).length} items</div>,
 }));
 
-vi.mock('../DroppableGap', () => ({
-  DroppableGap: () => <div data-testid="droppable-gap" />,
-}));
-
 vi.mock('../CreateZone', () => ({
   CreateZone: () => <div data-testid="create-zone">Create Zone</div>,
 }));
@@ -118,10 +135,6 @@ const createMockStore = () => {
     vault: [] as unknown[],
     isUpdating: false,
     setIsUpdating: vi.fn(),
-    moveItemOptimistically: vi.fn().mockImplementation((activeId: string, overId: string) => {
-      return { activeId, overId };
-    }),
-    cancelOptimisticMove: vi.fn(),
     syncLiveTabs: vi.fn().mockResolvedValue(undefined),
     moveToVault: vi.fn().mockResolvedValue(undefined),
     restoreFromVault: vi.fn().mockResolvedValue(undefined),
@@ -422,16 +435,12 @@ describe('Dashboard DnD Integration', () => {
 
     it('positive: live tab dropped on create-island-dropzone triggers island creation path', async () => {
       const { container } = render(<Dashboard />);
-      const dndContext = container.querySelector('[data-testid="dnd-context"]');
-      expect(dndContext).toBeInTheDocument();
-      fireEvent.click(dndContext!);
-
-      const onDragEnd = (dndContext as DndContextElement)._onDragEnd;
-      expect(typeof onDragEnd).toBe('function');
+      const active = { id: 'live-tab-1', data: { current: { type: 'tab', tab: { id: 'live-tab-1' } } } };
+      const { onDragEnd } = await beginKeyboardDrag(container, active);
 
       // Simulate drag end with live tab dropped on create-island-dropzone
       const mockDragEndEvent = {
-        active: { id: 'live-tab-1', data: { current: { type: 'tab', tab: { id: 'live-tab-1' } } } },
+        active,
         over: { id: 'create-island-dropzone' },
       };
 
@@ -461,15 +470,12 @@ describe('Dashboard DnD Integration', () => {
       ];
 
       const { container } = render(<Dashboard />);
-      const dndContext = container.querySelector('[data-testid="dnd-context"]');
-      expect(dndContext).toBeInTheDocument();
-      fireEvent.click(dndContext!);
-
-      const onDragEnd = (dndContext as DndContextElement)._onDragEnd;
+      const active = { id: 'live-group-1', data: { current: { type: 'island', island: { id: 'live-group-1' } } } };
+      const { onDragEnd } = await beginKeyboardDrag(container, active);
 
       // Simulate drag end with live group dropped on create-island-dropzone
       const mockDragEndEvent = {
-        active: { id: 'live-group-1', data: { current: { type: 'island', island: { id: 'live-group-1' } } } },
+        active,
         over: { id: 'create-island-dropzone' },
       };
 
@@ -487,15 +493,12 @@ describe('Dashboard DnD Integration', () => {
       ];
 
       const { container } = render(<Dashboard />);
-      const dndContext = container.querySelector('[data-testid="dnd-context"]');
-      expect(dndContext).toBeInTheDocument();
-      fireEvent.click(dndContext!);
-
-      const onDragEnd = (dndContext as DndContextElement)._onDragEnd;
+      const active = { id: 'vault-tab-1-123', data: { current: { type: 'tab', tab: { id: 'vault-tab-1-123' } } } };
+      const { onDragEnd } = await beginKeyboardDrag(container, active);
 
       // Simulate drag end with vault item dropped on create-island-dropzone
       const mockDragEndEvent = {
-        active: { id: 'vault-tab-1-123', data: { current: { type: 'tab', tab: { id: 'vault-tab-1-123' } } } },
+        active,
         over: { id: 'create-island-dropzone' },
       };
 
@@ -513,12 +516,11 @@ describe('Dashboard DnD Integration', () => {
       mockStore.addPendingOperation = addPendingOperation;
 
       const { container } = render(<Dashboard />);
-      const dndContext = container.querySelector('[data-testid="dnd-context"]');
+      const dndContext = container.querySelector('[data-testid="dnd-context"]') as DndContextElement;
       expect(dndContext).toBeInTheDocument();
-      fireEvent.click(dndContext!);
+      fireEvent.click(dndContext);
 
-      const onDragEnd = (dndContext as DndContextElement)._onDragEnd;
-      const onDragCancel = (dndContext as DndContextElement)._onDragCancel;
+      const onDragCancel = dndContext._onDragCancel;
 
       // Test 1: Cancel drag - should call removePendingOperation
       removePendingOperation.mockClear();
@@ -530,8 +532,10 @@ describe('Dashboard DnD Integration', () => {
 
       // Test 2: Successful drop on create-island-dropzone - should call removePendingOperation
       removePendingOperation.mockClear();
+      const active = { id: 'live-tab-1', data: { current: { type: 'tab', tab: { id: 'live-tab-1' } } } };
+      const { onDragEnd } = await beginKeyboardDrag(container, active);
       const mockDragEndEvent = {
-        active: { id: 'live-tab-1', data: { current: { type: 'tab', tab: { id: 'live-tab-1' } } } },
+        active,
         over: { id: 'create-island-dropzone' },
       };
       await onDragEnd(mockDragEndEvent);
@@ -633,68 +637,118 @@ describe('Dashboard DnD Integration', () => {
     });
   });
 
-  describe('Proximity gap drop handling', () => {
-    it('does not optimistically move a tab while hovering a live proximity gap', () => {
-      const { container } = render(<Dashboard />);
-      const dndContext = container.querySelector('[data-testid="dnd-context"]') as DndContextElement;
-      fireEvent.click(dndContext);
-      const onDragOver = dndContext._onDragOver as (event: unknown) => void;
-      mockStore.moveItemOptimistically.mockClear();
-
-      act(() => {
-        onDragOver({
-          active: { id: 'live-tab-1', data: { current: { type: 'tab' } } },
-          over: { id: 'live-gap-1' },
-        });
-      });
-      expect(mockStore.moveItemOptimistically).not.toHaveBeenCalledWith('live-tab-1', 'live-gap-1');
-
-      act(() => {
-        onDragOver({
-          active: { id: 'live-tab-1', data: { current: { type: 'tab' } } },
-          over: { id: 'live-tab-2' },
-        });
-      });
-      expect(mockStore.moveItemOptimistically).toHaveBeenCalledWith('live-tab-1', 'live-tab-2');
-    });
-
-    it('excludes an active tab nested before the gap from the browser index', async () => {
-      const tab1 = { id: 'live-tab-1', title: 'One', url: 'https://one.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: 10, windowId: 1 };
-      const tab2 = { id: 'live-tab-2', title: 'Two', url: 'https://two.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: 10, windowId: 1 };
-      const tab3 = { id: 'live-tab-3', title: 'Three', url: 'https://three.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: 11, windowId: 1 };
+  describe('Keyboard drop targeting', () => {
+    it('moves a nested tab to a root slot using snapshot indexes', async () => {
+      const tab1 = { id: 'live-tab-1', title: 'One', url: 'https://one.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: 10, windowId: 1, index: 0 };
+      const tab2 = { id: 'live-tab-2', title: 'Two', url: 'https://two.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: 10, windowId: 1, index: 1 };
+      const tab3 = { id: 'live-tab-3', title: 'Three', url: 'https://three.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: -1, windowId: 1, index: 2 };
       mockStore.islands = [
         { id: 'live-group-10', title: 'Group A', color: 'blue', collapsed: false, tabs: [tab1, tab2] },
-        { id: 'live-group-11', title: 'Group B', color: 'blue', collapsed: false, tabs: [tab3] },
+        tab3,
       ];
       mockStore.executeCommand = vi.fn().mockResolvedValue(undefined);
 
       const { container } = render(<Dashboard />);
-      const dndContext = container.querySelector('[data-testid="dnd-context"]') as DndContextElement;
-      fireEvent.click(dndContext);
-      const onDragStart = dndContext._onDragStart as (event: unknown) => void;
+      const active = { id: 'live-tab-1', data: { current: { type: 'tab', tab: tab1 } } };
+      const { onDragEnd } = await beginKeyboardDrag(container, active);
 
-      act(() => {
-        onDragStart({ active: { id: 'live-tab-1', data: { current: { type: 'tab', tab: tab1 } } } });
-      });
-      // The mock keeps handlers from the latest render; refresh them after dragStart updates state.
-      fireEvent.click(dndContext);
-      const onDragEnd = dndContext._onDragEnd;
-
-      await onDragEnd({
-        active: { id: 'live-tab-1', data: { current: { type: 'tab', tab: tab1 } } },
-        over: { id: 'live-gap-1' },
-      });
+      await onDragEnd({ active, over: { id: 'live-tab-3' } });
 
       await waitFor(() => {
         expect(mockStore.executeCommand).toHaveBeenCalledWith(expect.objectContaining({
           type: 'move-tab',
           payload: expect.objectContaining({
             tabId: 1,
-            toIndex: 1,
+            fromIndex: 0,
+            toIndex: 2,
+            fromGroupId: 10,
             toGroupId: -1,
           }),
         }));
       });
     });
+
+    it('moves a root tab after a root tab via keyboard (dragging down)', async () => {
+      const tab1 = { id: 'live-tab-1', title: 'One', url: 'https://one.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: -1, windowId: 1, index: 0 };
+      const tab2 = { id: 'live-tab-2', title: 'Two', url: 'https://two.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: -1, windowId: 1, index: 1 };
+      mockStore.islands = [tab1, tab2];
+      mockStore.executeCommand = vi.fn().mockResolvedValue(undefined);
+
+      const { container } = render(<Dashboard />);
+      const active = { id: 'live-tab-1', data: { current: { type: 'tab', tab: tab1 } } };
+      const { onDragEnd } = await beginKeyboardDrag(container, active);
+
+      await onDragEnd({ active, over: { id: 'live-tab-2' } });
+
+      await waitFor(() => {
+        expect(mockStore.executeCommand).toHaveBeenCalledWith(expect.objectContaining({
+          type: 'move-tab',
+          payload: expect.objectContaining({
+            tabId: 1,
+            fromIndex: 0,
+            toIndex: 1,
+            fromGroupId: -1,
+            toGroupId: -1,
+          }),
+        }));
+      });
+    });
+
+    it('moves a root tab before a root tab via keyboard (dragging up)', async () => {
+      const tab1 = { id: 'live-tab-1', title: 'One', url: 'https://one.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: -1, windowId: 1, index: 0 };
+      const tab2 = { id: 'live-tab-2', title: 'Two', url: 'https://two.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: -1, windowId: 1, index: 1 };
+      mockStore.islands = [tab1, tab2];
+      mockStore.executeCommand = vi.fn().mockResolvedValue(undefined);
+
+      const { container } = render(<Dashboard />);
+      const active = { id: 'live-tab-2', data: { current: { type: 'tab', tab: tab2 } } };
+      const { onDragEnd } = await beginKeyboardDrag(container, active);
+
+      await onDragEnd({ active, over: { id: 'live-tab-1' } });
+
+      await waitFor(() => {
+        expect(mockStore.executeCommand).toHaveBeenCalledWith(expect.objectContaining({
+          type: 'move-tab',
+          payload: expect.objectContaining({
+            tabId: 2,
+            fromIndex: 1,
+            toIndex: 0,
+            fromGroupId: -1,
+            toGroupId: -1,
+          }),
+        }));
+      });
+    });
+
+    it('drops a root tab into an expanded group at the end via keyboard', async () => {
+      const tab1 = { id: 'live-tab-1', title: 'One', url: 'https://one.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: 10, windowId: 1, index: 0 };
+      const tab2 = { id: 'live-tab-2', title: 'Two', url: 'https://two.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: 10, windowId: 1, index: 1 };
+      const tab3 = { id: 'live-tab-3', title: 'Three', url: 'https://three.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: -1, windowId: 1, index: 2 };
+      mockStore.islands = [
+        { id: 'live-group-10', title: 'Group A', color: 'blue', collapsed: false, tabs: [tab1, tab2] },
+        tab3,
+      ];
+      mockStore.executeCommand = vi.fn().mockResolvedValue(undefined);
+
+      const { container } = render(<Dashboard />);
+      const active = { id: 'live-tab-3', data: { current: { type: 'tab', tab: tab3 } } };
+      const { onDragEnd } = await beginKeyboardDrag(container, active);
+
+      await onDragEnd({ active, over: { id: 'live-group-10' } });
+
+      await waitFor(() => {
+        expect(mockStore.executeCommand).toHaveBeenCalledWith(expect.objectContaining({
+          type: 'move-tab',
+          payload: expect.objectContaining({
+            tabId: 3,
+            fromIndex: 2,
+            toIndex: 2,
+            fromGroupId: -1,
+            toGroupId: 10,
+          }),
+        }));
+      });
+    });
   });
+
 });

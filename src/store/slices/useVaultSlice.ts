@@ -77,22 +77,9 @@ async function checkQuotaBeforeVaultChange(
 }
 
 async function calculateInsertionIndex(): Promise<number> {
+  // Restores always append to the end of the live tab list. This matches the
+  // cross-panel drop indicator, which shows the destination root end slot.
   const currentWindowTabs = await tabService.getCurrentWindowTabs();
-  const currentWindowGroups = await tabService.getCurrentWindowGroups();
-
-  if (currentWindowGroups.length > 0) {
-    const groupsWithIndices = currentWindowGroups.map(g => {
-      const groupTabs = currentWindowTabs.filter(t => t.groupId === g.id);
-      const maxIndex = groupTabs.length > 0 ? Math.max(...groupTabs.map(t => t.index)) : -1;
-      return { ...g, maxIndex };
-    }).filter(g => g.maxIndex !== -1);
-
-    if (groupsWithIndices.length > 0) {
-      const lastGroup = groupsWithIndices.reduce((prev, current) => (current.maxIndex > prev.maxIndex) ? current : prev);
-      return lastGroup.maxIndex + 1;
-    }
-  }
-
   return currentWindowTabs.length;
 }
 

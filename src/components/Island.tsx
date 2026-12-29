@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ChevronDown, ChevronRight, Trash2, Save, LogOut, ExternalLink, Edit3, X, Snowflake, Copy, Check } from 'lucide-react';
 import { useSortable, SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { useDragMode } from './dnd/DragModeContext';
 import { CSS } from '@dnd-kit/utilities';
 import { TabCard } from './TabCard';
 import { VaultConnectionBorder, VaultConnectionMarker, type VaultConnectionState } from './VaultConnectionIndicator';
@@ -109,9 +110,11 @@ export const Island: React.FC<IslandProps> = React.memo(({
     disabled: disabled || isEditing, // Disable DnD when editing
   });
 
+  const { isPointerDragging } = useDragMode();
+  const suppressSortableTransform = isPointerDragging && !isOverlay;
   const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
+    transform: suppressSortableTransform ? undefined : CSS.Transform.toString(transform),
+    transition: suppressSortableTransform ? undefined : transition,
     opacity: isDragging && !isOverlay ? appearanceSettings.dragOpacity : 1,
     zIndex: isOverlay ? Z_INDEX_SCALE.dragOverlay : undefined,
   };
@@ -292,6 +295,8 @@ export const Island: React.FC<IslandProps> = React.memo(({
       <div
         ref={setNodeRef}
         style={style}
+        data-island-id={isOverlay ? undefined : String(island.id)}
+        data-collapsed={isOverlay ? undefined : (island.collapsed ? 'true' : 'false')}
         className={cn(
           "relative group transition-all duration-300",
           isOverlay && "z-[9999] scale-105"

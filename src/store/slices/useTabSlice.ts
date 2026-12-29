@@ -6,8 +6,6 @@ import { logger } from '../../utils/logger';
 import { parseNumericId, isIsland } from '../utils';
 import { initBrowserCapabilities } from '../../utils/browser';
 import { normalizeConnectionUrl } from '../../utils/urlNormalization';
-import { prepareOptimisticMove } from '../operations/moveItem';
-import { CONTAINER_SWITCH_COOLDOWN_MS } from '../../constants';
 import { createVaultDiff } from '../commands/vaultDiff';
 import {
   buildRestoreEntries,
@@ -41,8 +39,6 @@ export interface TabSlice {
   renameGroup: (id: UniversalId, newTitle: string) => Promise<void>;
   toggleLiveGroupCollapse: (id: UniversalId) => Promise<void>;
   initBrowserCapabilities: () => Promise<void>;
-  moveItemOptimistically: (activeId: UniqueIdentifier, overId: UniqueIdentifier) => void;
-  cancelOptimisticMove: () => void;
   deleteDuplicateTabs: () => Promise<void>;
   sortGroupsToTop: () => Promise<void>;
   groupSearchResults: (tabs: Tab[]) => Promise<void>;
@@ -57,11 +53,7 @@ export interface TabSlice {
   groupTabsWithHistory: (tabIds: number[], label?: string) => Promise<{ groupedCount: number; groupId?: number } | undefined>;
 }
 
-const optimisticMoveRafId = { current: null as number | null };
-
 export const createTabSlice: StateCreator<StoreState, [], [], TabSlice> = (set, get) => {
-  const lastContainerSwitch = { current: null as { activeId: string; timestamp: number } | null };
-
   return {
   islands: [],
   isUpdating: false,
@@ -225,68 +217,6 @@ export const createTabSlice: StateCreator<StoreState, [], [], TabSlice> = (set, 
       logger.error('TabSlice', '[initBrowserCapabilities] error:', error);
       set({ supportsGroupCollapse: false });
     }
-  },
-
-  moveItemOptimistically: (() => {
-    const pendingId = { current: null as UniqueIdentifier | null };
-    const pendingOverId = { current: null as UniqueIdentifier | null };
-
-    return (activeId: UniqueIdentifier, overId: UniqueIdentifier) => {
-      if (optimisticMoveRafId.current !== null) {
-        pendingId.current = activeId;
-        pendingOverId.current = overId;
-        return;
-      }
-
-      pendingId.current = activeId;
-      pendingOverId.current = overId;
-
-      optimisticMoveRafId.current = requestAnimationFrame(() => {
-        const activeIdVal = pendingId.current;
-        const overIdVal = pendingOverId.current;
-
-        pendingId.current = null;
-        pendingOverId.current = null;
-        optimisticMoveRafId.current = null;
-
-        if (activeIdVal === null || overIdVal === null) {
-          return;
-        }
-
-        const { islands, vault } = get();
-
-        const moveData = prepareOptimisticMove(islands, vault, activeIdVal, overIdVal);
-
-        if (!moveData) return;
-
-        const { result, active, target } = moveData;
-        const isContainerSwitch = String(active.containerId) !== String(target.targetContainerId);
-
-        if (isContainerSwitch) {
-          const now = performance.now();
-          const last = lastContainerSwitch.current;
-          const activeIdStr = String(activeIdVal);
-          if (last && last.activeId === activeIdStr && now - last.timestamp < CONTAINER_SWITCH_COOLDOWN_MS) {
-            return;
-          }
-          lastContainerSwitch.current = { activeId: activeIdStr, timestamp: now };
-        }
-
-        if (result.isLive) {
-          set({ islands: result.newIslands });
-        } else {
-          set({ vault: result.newVault });
-        }
-      });
-    };
-  })(),
-
-  cancelOptimisticMove: () => {
-    if (optimisticMoveRafId.current !== null) {
-      cancelAnimationFrame(optimisticMoveRafId.current);
-      optimisticMoveRafId.current = null;
-    }
-    lastContainerSwitch.current = null;
   },
 
   deleteDuplicateTabs: async () => {

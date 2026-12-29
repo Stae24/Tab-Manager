@@ -5,7 +5,6 @@ import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { Island } from './Island';
 import { TabCard } from './TabCard';
-import { DroppableGap } from './DroppableGap';
 import { QuotaWarningBanner } from './QuotaWarningBanner';
 import { CompressionWarning } from './CompressionWarning';
 import { ScrollContainerProvider } from '../contexts/ScrollContainerContext';
@@ -130,15 +129,7 @@ export const VaultPanel: React.FC<VaultPanelProps> = ({
 
   const rowItems = useMemo(() => {
     const rows: DashboardRow[] = [];
-    (vault || []).forEach((item: VaultItem, index: number) => {
-      const isCurrentIsland = 'tabs' in item;
-      const prevItem = vault?.[index - 1];
-      const isPrevIsland = prevItem && 'tabs' in prevItem;
-      const showGap = isCurrentIsland && isPrevIsland;
-
-      if (showGap) {
-        rows.push({ type: 'gap', id: `vault-gap-${index}`, index });
-      }
+    (vault || []).forEach((item: VaultItem) => {
       rows.push({ type: 'item', id: item.id, item });
     });
     return rows;
@@ -229,6 +220,7 @@ export const VaultPanel: React.FC<VaultPanelProps> = ({
               <div
                 key={virtualRow.key}
                 data-index={virtualRow.index}
+                data-root-item-id={String(row.item.id)}
                 ref={virtualizer.measureElement}
                 style={{
                   position: 'absolute',
@@ -236,31 +228,27 @@ export const VaultPanel: React.FC<VaultPanelProps> = ({
                   left: 0,
                   width: '100%',
                   transform: `translateY(${virtualRow.start}px)`,
-                  ...(row.type !== 'gap' && { paddingBottom: `${tabGap}px` }),
+                  paddingBottom: `${tabGap}px`,
                 }}
               >
-                {row.type === 'gap' ? (
-                  <DroppableGap index={row.index} panelType="vault" isDraggingGroup={isDraggingGroup} />
+                {'tabs' in row.item ? (
+                  <Island
+                    island={row.item as unknown as IslandType}
+                    isVault={true}
+                    onRestore={() => restoreFromVault(row.item.id)}
+                    onDelete={() => removeFromVault(row.item.id)}
+                    onRename={(title) => onRenameGroup(row.item.id, title)}
+                    onToggleCollapse={() => onToggleCollapse(row.item.id)}
+                    onTabRestore={(tab) => restoreFromVault(tab.id)}
+                    onTabClose={(id) => removeFromVault(id)}
+                  />
                 ) : (
-                  'tabs' in row.item ? (
-                    <Island
-                      island={row.item as unknown as IslandType}
-                      isVault={true}
-                      onRestore={() => restoreFromVault(row.item.id)}
-                      onDelete={() => removeFromVault(row.item.id)}
-                      onRename={(title) => onRenameGroup(row.item.id, title)}
-                      onToggleCollapse={() => onToggleCollapse(row.item.id)}
-                      onTabRestore={(tab) => restoreFromVault(tab.id)}
-                      onTabClose={(id) => removeFromVault(id)}
-                    />
-                  ) : (
-                    <TabCard
-                      tab={row.item as unknown as TabType}
-                      isVault={true}
-                      onRestore={() => restoreFromVault(row.item.id)}
-                      onClose={() => removeFromVault(row.item.id)}
-                    />
-                  )
+                  <TabCard
+                    tab={row.item as unknown as TabType}
+                    isVault={true}
+                    onRestore={() => restoreFromVault(row.item.id)}
+                    onClose={() => removeFromVault(row.item.id)}
+                  />
                 )}
               </div>
             );
@@ -406,6 +394,7 @@ export const VaultPanel: React.FC<VaultPanelProps> = ({
 
       <div
         ref={scrollRef}
+        data-drop-scroll="vault"
         className="flex-1 overflow-y-auto overflow-x-hidden scroll-smooth overscroll-none"
         style={{ 
           paddingLeft: panelListPaddingX ?? PANEL_LIST_PADDING_X_DEFAULT,

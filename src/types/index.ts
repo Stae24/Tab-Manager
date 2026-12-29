@@ -37,9 +37,7 @@ export interface Island {
 
 export type LiveItem = Island | Tab;
 
-export type DashboardRow =
-  | { type: 'gap'; id: string; index: number }
-  | { type: 'item'; id: UniversalId; item: Island | Tab | VaultItem };
+export type DashboardRow = { type: 'item'; id: UniversalId; item: Island | Tab | VaultItem };
 
 export interface VaultTab {
   id: UniversalId;
@@ -314,6 +312,7 @@ export interface AppearanceSettings {
 
   debugMode: boolean;
   showDebugOverlays: boolean;
+  /** @deprecated The proximity gap was replaced by a stable-layout drop indicator. Kept for saved settings compatibility. */
   disableProximityGap?: boolean;
   settingsBackgroundBlur: number;
   settingsBackgroundOpacity: number;

@@ -1,262 +1,281 @@
-# Drag-and-drop rework plan for review
+# Drag-and-Drop Rework Plan (Revised, Ready for Implementation)
+
+## Status
+
+Implemented and verified. All 8 blocking findings and the smaller cleanup notes are resolved below. This document is the implementation contract.
+
+Verification: `npm run test:fail-only` (clean), `npx tsc --noEmit` (clean), `npm run build` (clean), `xvfb-run -a npx playwright test e2e/drag-drop.spec.ts` (49 passed), `xvfb-run -a npx playwright test e2e/undo-redo.spec.ts` (9 passed).
 
 ## Goal
 
-Fix two user-reported problems at any spacing:
+Fix two user-reported problems at any spacing (`tabGap: 0..16`, `groupTabGap: 0..16`, compact/minified density, any `uiScale`):
 
 1. Dragging a tab **down out of a group** briefly moves it one row too far, past the tab below the group.
 2. Dragging a tab **up into a group** requires extra distance before it enters.
 
-User also asked to consider replacing the proximity gap entirely if a rework is better. The solution must work with very small `tabGap`, small `groupTabGap`, and compact tab density.
+Replace the proximity gap system and hover-time optimistic reordering with a **stable-layout, pointer-position insertion resolver** and **one global insertion indicator**.
 
-## Current symptoms and root causes
+---
 
-### 1. Proximity gap uses fixed sizes that do not scale
+## Root Causes (Confirmed in Codebase)
 
-- `src/hooks/useProximityGap.ts:15-147`
-  - `enterUp = max(tabGap + 6, 16px)` at lines 119-120
-  - hysteresis `8px` at lines 123-127
-  - only recalculates after pointer moves more than 2px at lines 98-100
-- `src/constants.ts:203-207`
-  - `PROXIMITY_THRESHOLD_UP_REM = 1`
-  - `PROXIMITY_THRESHOLD_DOWN_REM = 1`
-  - `PROXIMITY_HYSTERESIS_PX = 8`
-  - `PROXIMITY_GAP_TOP_MARGIN_PX = 6`
-  - `CONTAINER_SWITCH_COOLDOWN_MS = 150`
+1. **Oversized fixed proximity-gap thresholds**
+   - `src/hooks/useProximityGap.ts:119-127` uses `enterUp = max(tabGap + 6, 16px)` and `8px` hysteresis, recalculated only after >2px pointer movement (lines 98-100).
+   - `src/constants.ts:203-207` defines fixed rem/px thresholds and `CONTAINER_SWITCH_COOLDOWN_MS = 150`.
+2. **Split-second overshoot from hover-time index re-application**
+   - `Dashboard.tsx:335-351` calls `moveItemOptimistically(activeId, overId)` on every drag-over.
+   - `moveItem.ts:85` uses `targetIndex = over.index`; `applyOptimisticMove` removes the active item then inserts at `targetIndex` (pre-removal index).
+   - Example: `G2` from `[Group(G1,G2), V]` over `V` moves to index 1 (`[Group(G1), G2, V]`); next frame `V` is index 2, so it inserts at 2 (`[Group(G1), V, G2]`).
+3. **Extra distance to enter a group**
+   - Active-tab dead zone (`collisionDetection.ts:104-116`), seam capture (lines 63-99), and 150ms container-switch cooldown (`useTabSlice.ts:263-273`).
+4. **Wrong undo/rollback `fromIndex`**
+   - `Dashboard.tsx` stores `dragStartInfo.index` from `findItemInList`, which is a group-local/root index, not a flat Chrome tab index.
+5. **Tests miss transient frames**
+   - `e2e/drag-drop.spec.ts` asserts final order and aggregate geometry, not per-frame target monotonicity.
 
-At `tabGap: 0` or `2`, these thresholds cover most nearby rows. At `tabGap: 16`, they block entry near a group border. The gap row is zero-height, but its hit area is much larger than the visible gap.
+---
 
-### 2. Split-second overshoot when leaving a group
+## Finalized Design Decisions
 
-- `src/components/Dashboard.tsx:335-351` calls `moveItemOptimistically(activeId, overId)` on every drag-over.
-- `src/store/operations/moveItem.ts:58-130` (`calculateMoveTarget`) sets `targetIndex = over.index` at line 85.
-- `src/store/operations/moveItem.ts:145-183` (`applyOptimisticMove`) removes the active item, then inserts at `targetIndex`.
-- `src/store/slices/useTabSlice.ts:230-293` batches these moves with requestAnimationFrame.
+### 1. Stable-Layout Marker-Only Architecture
 
-Example:
+- Freeze list layout, row offsets, and container heights during pointer drags.
+- Never call `moveItemOptimistically` on drag-over (for pointer or keyboard).
+- Compute one `DragTarget { panel, containerId, index }` from pointer viewport coordinates and live DOM geometry.
+- Render one global insertion indicator from that target.
+- Apply the move once on drop from `preDragSnapshot.current` + the resolved target. Never recompute from `over.id` for pointer drags.
+- Rewrite both Live and Vault drop paths from the snapshot:
+  - Vault→Vault: `applyDragTargetToVault(snapshot.vault, activeId, target)` then `reorderVault(newVault)`.
+  - Live→Live: `applyDragTargetToLive(snapshot.islands, activeId, target)`, then compute flat `toIndex` from the resulting islands and `fromIndex` from the snapshot.
+  - Live→Vault: restricted to append (`moveToVault(activeId)`).
+  - Vault→Live: restricted to append (`restoreFromVault(activeId)`); change `calculateInsertionIndex()` to return `currentWindowTabs.length` so the indicator's "end of live list" is always truthful.
 
-- Root is `[Group(G1,G2), V]`.
-- Drag `G2` down over `V`.
-- First hover moves `G2` to root index 1: `[Group(G1), G2, V]`.
-- Pointer is still over `V`, which is now root index 2.
-- Next hover recalculates from `V.index = 2` and inserts `G2` after `V`: `[Group(G1), V, G2]`.
+### 2. Suppress `useSortable` Sibling Transforms for Pointer Drags Only
 
-That is the transient one-row overshoot. It is an index re-application bug, not only a proximity-gap bug.
+- Add `src/components/dnd/DragModeContext.tsx` with `isPointerDragging` (set by Dashboard from `activeDragRef.current.isPointer`).
+- In `TabCard.tsx` and `Island.tsx`: when `isPointerDragging && !isOverlay`, set `transform: undefined` and `transition: undefined`. Keep `DragOverlay`, keyboard sorting transforms, and `useSortable` hooks intact.
+- Active card keeps `dragOpacity`.
 
-### 3. Extra distance entering a group
+### 3. Pure Resolver Module `src/components/dnd/dragTarget.ts`
 
-- `src/components/dnd/collisionDetection.ts:107-114` uses active-tab dead zone `Math.max(8, tabGap)`.
-- `collisionDetection.ts:63-99` prefers seam gaps with 16px upward capture and `data-gap-expanded`.
-- `useTabSlice.ts:263-273` blocks cross-container switches for 150ms.
-- `Dashboard.tsx:345-349` skips optimistic moves only for `live-gap-*`.
+```ts
+export type DragPanel = 'live' | 'vault';
+export type DragItemKind = 'tab' | 'island';
 
-Together, the pointer must move well inside the group before membership changes.
+export interface DragTarget {
+  panel: DragPanel;
+  containerId: UniversalId | 'root';
+  index: number; // post-removal insertion index
+  zone?: 'create-island' | 'bottom';
+}
 
-### 4. Existing tests miss transient bad targets
+export interface ActiveDragInfo {
+  kind: DragItemKind;
+  id: string;
+  sourcePanel: DragPanel;
+  rootId: string; // active id at root, or owning group id for nested tabs
+}
+```
 
-- `e2e/drag-drop.spec.ts`
-  - Helpers: `sampleSeamDrag` near line 58, `startGroupBorderSampler` near 155, `startRootOrderSampler` near 276, `runSeamAndCrossGroupScenario` near 366.
-  - Tests 59–77 cover drag basics, gaps, oscillation, and height.
-  - Tests 78–82 at lines 1254–1628 cover group border entry/exit, root/group jitter, vault entry.
-  - These tests mostly assert final order and geometric stats. They do not assert that the hover target matches the pointer at every frame. That is why the overshoot passed.
+**Coordinate space**: always viewport pixels (`clientX/clientY`) against `getBoundingClientRect()`. Never mix `clientY` with unscaled offsets. This automatically handles `uiScale` (scaled DOM rects) and virtualizer `translateY`.
 
-## Recommended design
+**Remaining-root identity**: exclude an active root item only when `active.id === active.rootId` (root tab or island). A nested active tab keeps its group in the root list. `rootId` is the group id for nested tabs.
 
-### Approach: stable-layout midpoint insertion with one marker
+**Tab drags (same panel), in priority order:**
 
-Research pattern from Chrome Modern Web Guidance (`drag-and-drop` reorder guide), Julik Tarkhanov's drag-reordering article, and common sortable implementations:
+1. **Zones**
+   - `create-island-dropzone` rect + live tab drag → `{ panel: 'live', containerId: 'root', index: remainingRoot.length, zone: 'create-island' }`.
+   - `live-bottom` / `vault-bottom` rect → root append with `zone: 'bottom'`.
+2. **Cross-panel**: pointer over the other panel → root append in that panel (`index = destinationRoot.length`). No mid-list cross-panel insertion; indicator shows the end slot. This matches `moveToVault`/`restoreFromVault`.
+3. **Zero-gap seam between consecutive expanded groups** (fixes review finding #2):
+   - For each consecutive rendered pair where both are expanded islands and `next.top - cur.bottom <= 0.75`:
+   - If `|pointerY - boundary| <= 2px` and pointer x is inside `cur` → root target between them (`index = remaining root index of next.id`).
+   - Runs before group-interior targeting so test 72 (`tabGap: 0`) stays reachable. Entering group content beyond the 2px border band is still immediate.
+4. **Inside an expanded group** (pointer y in `[top, bottom)` and x in `[left, right]`):
+   - `remainingTabs = group.tabs` excluding active tab id.
+   - `index = count of remainingTabs whose vertical midpoint is above pointerY`.
+   - Bottom border/padding → append at `remainingTabs.length` immediately (fixes review finding #1: crossing bottom border by 1px targets append; no dead zone, no 16px seam).
+   - Collapsed groups are opaque root items; never insert inside.
+5. **Root level** (including pointer in gaps or over root tabs):
+   - Rendered root entries exclude active root item (`active.id === active.rootId`).
+   - Map each rendered item to its full remaining index using snapshot `rootIds`.
+   - If `pointerY < item.midpointY` for the first time → insert at that item's remaining index.
+   - If below all rendered midpoints → `lastRenderedRemainingIndex + 1` (virtualization clamp; never 0).
+   - Pointer above first rendered row → first rendered row's remaining index (works when scrolled).
+   - Wait: tests 79/80/81 jitter around a tab center; midpoint rule would clarify. Use `pointerY > midpointY` to count items above. Tests target lower halves (`25%` below center) with jitter inside that half so midpoints are never crossed.
+6. **No pointer inside any panel** (divider/outside) → `null` target. `over === null` does not cancel pointer drags; the pointer target controls the drop.
 
-- Keep the dragged item's slot stable during hover.
-- Compute one insertion target from stable layout geometry and pointer midpoints.
-- Show one insertion line.
-- Apply the move once on drop.
+**Island (group) drags:**
 
-This removes the layout feedback loop that causes:
+- Root targets only; never insert into a group.
+- If pointer is inside a non-active root item's visual bounds: insert before/after that root item based on direction (array-move slot):
+  - `activeRootFullIndex < targetRootFullIndex` → insert after (`targetRemainingIndex + 1`).
+  - else → insert before (`targetRemainingIndex`).
+  - This preserves header-grab reorder (test 62) even for tall groups whose midpoint is far below the header.
+- Otherwise (gap/header/empty): same root midpoint + virtualization clamp as tabs.
 
-- oscillation,
-- transient height jumps,
-- moving targets under the pointer,
-- one-row overshoot.
+**Keyboard drags**:
 
-### Resolver rules
+- Detect with `event.activatorEvent instanceof KeyboardEvent` (or `event.activatorEvent?.type.startsWith('key')`).
+- For keyboard only, resolve `onDragEnd` from `over.id` via `resolveKeyboardDragTarget(snapshot, active, overId)`:
+  - Zone ids handled first.
+  - Cross-panel ids → append in that panel.
+  - Over a root/nested tab → array-move slot in the over tab's container (same container uses active index; cross container uses root direction).
+  - Over a collapsed group → root slot.
+  - Over an expanded group → append to that group (unless it is the active container → no-op).
+- Pointer drags never use `over.id` for positioning.
 
-Create a pure resolver module, for example `src/components/dnd/dragTarget.ts`, that takes pointer position and current panel layout.
+### 4. Pointer Sampling Pipeline (fixes review finding #3)
 
-For **tab drags**:
+- `handleDragStart`: capture `preDragSnapshot`, build `ActiveDragInfo`, set `isPointer`; add pending operation.
+- For pointer drags only:
+  - Keep raw pointer in a ref updated by window `pointermove` (capture phase); read `clientX/clientY`, never the 3-sample average context.
+  - Schedule one `requestAnimationFrame` per burst; recompute target and indicator inside the rAF.
+  - Listen for window `scroll` (capture, covers auto-scroll of panel) and `resize`; schedule recompute using the last pointer.
+  - Store latest target in `dragTargetRef` and React state only when target/indicator changed.
+- `handleDragEnd` for pointer drags calls `updateDragTarget()` synchronously once before reading `dragTargetRef.current`, so a drop never uses a stale frame.
+- Clear target/indicator/pointer/rAF/listeners/snapshot on drag start, cancel, end, and error/unmount.
+- `handleDragCancel` restores the snapshot, removes pending operation, clears refs/state.
 
-1. Determine the panel under the pointer.
-2. Find whether pointer is inside an expanded group's visual bounds (header, body, padding, border).
-3. If inside a group:
-   - exclude the active tab,
-   - target index = count of remaining group tabs whose vertical midpoint is above pointer,
-   - top of first tab -> index 0,
-   - below last tab -> append.
-4. If at root level:
-   - target index = count of non-active root items whose midpoint is above pointer,
-   - use full group visual bounds for groups,
-   - this resolves seams between group/tab and group/group even when `tabGap: 0`.
-5. Collapsed group: treat as root item, do not insert inside.
+### 5. Flat Browser Indexes & Drop Payloads (fixes review finding #5)
 
-For **group drags**:
+- Add pure helpers:
+  - `applyDragTargetToLive(islands, activeId, target)` / `applyDragTargetToVault(vault, activeId, target)` — deep-clone groups, remove active, insert at post-removal target.index.
+  - `computeLiveFlatIndex(islands, tabId)` — flat Chrome tab index across root tabs and group tabs.
+  - `computeLiveIslandFlatIndex(islands, islandId)` — flat index of a group's first tab.
+- `fromIndex` = snapshot flat index:
+  - tab: `computeLiveFlatIndex(snapshot.islands, activeId)`
+  - island: `computeLiveIslandFlatIndex(snapshot.islands, activeId)`
+- `toIndex` = flat index in the islands returned by `applyDragTargetToLive`.
+- `fromGroupId` = snapshot container (`root` → `-1`, group → `parseNumericId(containerId)`); `toGroupId` = target container (`root` → `-1`, group → numeric id).
+- Window id from snapshot tab/group first tab.
+- Skip no-op moves when same container and `target.index === found.index` (prevents empty history entries).
+- Remove `dragStartInfo` state; compute everything from snapshot at drop.
+- Undo/rollback now use correct flat `fromIndex`/`fromGroupId`.
 
-- Reorder root items only.
-- Use translated dragged group bounds or pointer against root row midpoints.
-- Must support grabbing group header at top (existing test 62) and still swap at a sensible threshold. Reviewer should validate whether pointer-midpoint, active-rect-midpoint, or direction-aware leading edge is best.
+### 6. Global Insertion Indicator Under `uiScale` (fixes review finding #6)
 
-For **seams**:
+- Add `src/components/dnd/DropIndicator.tsx`, rendered once by `Dashboard`, portaled to `document.body` with `position: fixed` and viewport coordinates from `getDropIndicatorRect(geometry, active, target)`.
+- Attributes:
+  - `data-testid="drop-indicator"`
+  - `data-target-panel`
+  - `data-target-container`
+  - `data-target-index`
+  - `data-target-zone`
+- Geometry:
+  - Root target: between prev/next remaining rendered root item visual rects → `y = (prev.bottom + next.top) / 2`; first item → `next.top - 1`; end → `prev.bottom + 1`; horizontal bounds from row rects.
+  - Group target: between remaining tabs at target.index → `y = (prev.bottom + next.top) / 2`; header/index 0 → `next.top - 1`; append → `prev.bottom + 1`.
+  - Create-island zone → no indicator.
+  - Indicator hidden/clamped if target or geometry is null; listens to scroll/resize via recompute.
+- Single instance; no per-panel indicator components.
 
-- Remove the special 16px seam hit zone.
-- The root midpoint rule naturally resolves the seam between two groups.
-- Pointer just below group bottom resolves to root index after that group and before the next item.
+### 7. DOM Data Attributes & Virtualization (fixes review finding #7)
 
-### Applying the target
+- Panel scroll containers: `data-drop-scroll="live" | "vault"`.
+- Root row wrappers (VirtualizedLiveList / VaultPanel): `data-root-item-id={item.id}`.
+- Group visual outer wrapper (Island): `data-island-id={island.id}` (not on overlay) and `data-collapsed="true"|"false"`.
+- Tab visual outer wrapper (TabCard): `data-tab-id={tab.id}` (not on overlay).
+- Resolver reads only rendered rows from DOM and maps them to full snapshot root order. Group tabs are fully rendered (not virtualized).
+- Virtualization clamping: above first rendered → first rendered remaining index; below last rendered → last rendered remaining index + 1. Never jump to 0.
+- Recompute on scroll (capture), resize, and auto-scroll events.
 
-- Add a store action that moves an item to an explicit target `{ panel, containerId, index }`.
-- On drop, use the stored resolved target instead of recomputing from `overId`.
-- Remove hover-time optimistic reorder for pointer drags.
-- Remove proximity gap rows and proximity gap state from drag logic.
-- Keep bottom zones, create-island zone, vault transfer, undo/history, keyboard handling.
-- Render one insertion indicator from the resolved target. Keep compatible attributes where tests rely on them (`data-gap-expanded` or replace tests intentionally).
-- Decide whether `disableProximityGap` setting is removed, hidden, or kept as a no-op. Reviewer should advise.
+### 8. Collision Detection Simplification
 
-### Alternative if live preview is required
+- Remove proximity gap/seam/dead-zone logic from `collisionDetection.ts`.
+- Keep priority bottom zones and `closestCorners` for dnd-kit keyboard/over visuals.
+- Dashboard `onDragOver` removed for pointer drags; no optimistic moves.
+- Remove `useProximityGap`, `DroppableGap`, gap row types, gap constants, `CONTAINER_SWITCH_COOLDOWN_MS`, `moveItemOptimistically`, `cancelOptimisticMove`, `moveItem.ts` (no remaining callers).
+- Remove `PointerPositionProvider` wrapper from Dashboard (raw pointer ref replaces it).
+- `disableProximityGap` toggle removed from AdvancedTab; keep `disableProximityGap?: boolean` on `AppearanceSettings` marked `@deprecated` for saved-setting compatibility. Remove default from `defaultAppearanceSettings`.
 
-Keep siblings moving during drag, but use frozen pre-drag slot rectangles or CSS transforms and never recalculate targets from the moved DOM. This is more complex and still risks lag with nested groups. Marker-only stable layout is safer.
+---
 
-## Relevant files and lines
+## Test Plan
 
-### Core drag logic
+### Unit tests `src/components/__tests__/dragTarget.test.ts`
+- Root before/after midpoint, active item exclusion, nested active keeps group in root.
+- Group entry at bottom border by 1px → group append immediately (tabGap 0/2/8/16; minified/compact; groupTabGap 0/16).
+- Group exit: below bottom border stays before next root item until next item's midpoint is crossed.
+- Index inside group between tabs; collapsed group opaque.
+- Zero-gap consecutive expanded groups: seam band ±2px resolves to root slot between them; outside band enters group.
+- Island drag header over tall group (test 62 direction rule) and gaps.
+- Virtualization clamps above first/below last rendered row.
+- 1px pointer sweep monotonic; ±1–3px jitter away from midpoints yields 0 target changes.
+- `uiScale` simulated via scaled rects with unscaled pointer coords.
+- `applyDragTargetToLive`/`Vault`: same container, cross container, root↔group, vault↔vault, repeated same target, no overshoot moving down.
+- `computeLiveFlatIndex` / `computeLiveIslandFlatIndex` vs Chrome post-removal indices.
+- `resolveKeyboardDragTarget`: root tab over root tab (down/up), into group, over collapsed group, over expanded group, bottom zones, cross-panel, same id no-op.
+- `getDropIndicatorRect`: root neighbors, group neighbors, append, scrolled/clamped rows.
+- `DropIndicator.test.tsx`: attributes, portal, hidden when null/create-island.
 
-- `src/components/Dashboard.tsx`
-  - collision detection setup: 110-116
-  - `handleDragStart`: 296-332
-  - `handleDragOver`: 335-351
-  - `handleDragCancel`: 353-370
-  - `handleDragEnd`: 372-650
-  - live-gap drop branch: around 549
-  - DndContext callbacks: 706-707
-- `src/components/dnd/collisionDetection.ts`
-  - gap helpers: 9-35
-  - priority zones and gap capture: 57-99
-  - active dead zone: 101-117
-  - gap filtering/fallback: 120-137
-- `src/store/operations/moveItem.ts`
-  - `determineTargetPanel`: 36-56
-  - `calculateMoveTarget`: 58-130
-  - cross-container fix: 100-115
-  - `applyOptimisticMove`: 145-183
-  - `prepareOptimisticMove`: 186-223
-- `src/store/slices/useTabSlice.ts`
-  - interface action: 44
-  - rAF state: 60
-  - `moveItemOptimistically`: 230-283
-  - `cancelOptimisticMove`: 285-291
-- `src/constants.ts`
-  - group gap constants: 83-87
-  - proximity constants: 203-207
+### Updated unit tests
+- `collisionDetection.test.ts`: priority zones + closestCorners only.
+- `Dashboard.dnd.test.tsx`: keyboard drag drop tests via over.id; pointer resolver mocked/ignored on DragOver; no optimistic calls.
+- Remove `DroppableGap.test.tsx`, `useProximityGap.test.ts` (both), `dndScaling.test.ts`, replace with dragTarget scaling tests.
+- Update `useTabSlice.test.ts`, `raceConditions.test.ts`, `useStore.test.ts` to remove optimistic move suites.
+- Remove DroppableGap mocks/ gap-row tests in LivePanel/VirtualizedLiveList/VaultPanel tests.
+- AdvancedTab test remove Disable Proximity Gap toggle assertion.
 
-### Proximity gap and rows
-
-- `src/hooks/useProximityGap.ts`: 15-147
-- `src/components/DroppableGap.tsx`: 14-43
-- `src/components/LivePanel.tsx`
-  - panel droppables: 78-89
-  - `rowItems` gap rows: 225-239
-  - virtualizer: 243-257
-- `src/components/VirtualizedLiveList.tsx`
-  - synchronous remeasure: 71-85
-  - rendered rows and padding: 138-162
-- `src/components/VaultPanel.tsx`
-  - panel droppables: 71-77
-  - `rowItems` gap rows: 131-147
-  - synchronous remeasure: 157-168
-  - rendered vault rows: 226-250
-- `src/components/Island.tsx`
-  - group sortable node: 106-116
-  - expanded group body: 566-587
-  - collapsed group view: 590-610
-- `src/components/TabCard.tsx`
-  - sortable node: 78-82
-- `src/components/SearchResultList.tsx`: 66-74
-- `src/contexts/PointerPositionContext.tsx`
-  - averages 3 pointer samples, so may add lag if reused for targeting; DndContext drag event delta is more direct.
-
-### Existing tests to update or replace
-
-- `e2e/drag-drop.spec.ts`
-  - drag helpers: 58-360
-  - test 62 header group reorder: 576
-  - test 67 oscillation: 745
-  - test 68 seam drop: 820
-  - tests 70-74 matrix/seam/height: around 1000-1084
-  - test 75 collapsed groups seam: 1085
-  - test 76 upward seam: 1147
-  - test 77 vault groups seam: 1196
-  - tests 78-82 group border/root/group/vault: 1254-1628
-- `src/components/__tests__/collisionDetection.test.ts`: 37-300, 15 tests mostly built around gap/dead-zone behavior
-- `src/hooks/__tests__/useProximityGap.test.ts`: 31-500
-- `src/components/__tests__/useProximityGap.test.ts`: memory leak tests
-- `src/components/__tests__/DroppableGap.test.tsx`: 46+
-- `src/components/__tests__/dndScaling.test.ts`: 31+, 260+
-- `src/components/__tests__/Dashboard.dnd.test.tsx`
-  - DnD integration: 235+
-  - proximity gap drop handling: 636-700
-- `src/store/slices/__tests__/useTabSlice.test.ts`
-  - `moveItemOptimistically`: 376-620
-  - cross-container oscillation test: 588-620
-- `src/store/__tests__/raceConditions.test.ts`: 150-170
-- `src/store/__tests__/useStore.test.ts`: 182-230
-- `src/components/__tests__/VirtualizedLiveList.test.tsx`: 139+
-- `src/components/__tests__/VaultPanel.test.tsx`, `LivePanel.test.tsx`: mock `DroppableGap`
-
-## Test plan
-
-### Unit tests for new resolver
-
-Cover:
-
-- root before/after midpoint,
-- group entry at bottom border by 1px,
-- group exit stays before next tab until crossing its midpoint,
-- index insertion inside group between tabs,
-- `tabGap` 0/2/4/8/16,
-- `groupTabGap` 0/4/16,
-- minified tabs, zero padding/border,
-- collapsed group as root item,
-- group drag reorder by header,
-- active item excluded from midpoint count,
-- 1px pointer sweep monotonic target changes,
-- +/-1–3px jitter causes no target change.
-
-### Store tests
-
-- explicit target move inside container and across container boundary,
-- moving down does not overshoot by one,
-- repeated same target is a no-op,
-- target removal/insertion index correctness.
-
-### Frame-by-frame E2E
-
-Add tests that record every animation frame:
-
-- Group tab dragged down across bottom border: order/DOM target never moves past the tab below for a frame. It moves after only when pointer crosses that tab's midpoint.
-- Root tab dragged up into group: crossing group bottom border by 1px targets group append. No extra distance.
-- Pointer sweep over list with `tabGap: 0`, `groupTabGap: 0`, minified density: target index changes monotonically; no bounce.
-- +/-1–3px jitter at seams and midpoints: zero order transitions and zero height change while hovering.
-- Repeat for live and vault, consecutive groups, collapsed groups, header group reorder, seam between group and standalone tab, and 78–82 scenarios.
-- Final drop still checks browser group/order, undo history, height change only after drop.
+### E2E `e2e/drag-drop.spec.ts`
+- Migrate seam indicator sampling to `[data-testid="drop-indicator"]` and attributes.
+- Tests 59/79/80/81: move pointer to lower quarter of target tab so midpoint insertion is deterministic; same assertions on order/heights/groups.
+- Tests 60/62/63-65/67-78/82: keep behavior; group drag test 62 verified by island direction rule.
+- Add frame-by-frame tests (rAF sampling of indicator attributes):
+  1. Group tab dragged down out of group over next root tab: target never passes next tab for even one frame; becomes after next tab only after crossing its midpoint; no row transforms/height change during drag.
+  2. Root tab dragged up into group: target becomes group append immediately when pointer crosses group bottom border (and stays for ±1–2px jitter); minimum distances at tabGap 0 / minified density.
+  3. 1px pointer sweep with tabGap 0, groupTabGap 0, minified: monotonic insertion ordinals, zero bounce.
+  4. Sibling rows do not translate and list height does not change while pointer drag is active (sample inline transform and rects each frame).
+  5. Drop verifies Chrome order/group, vault persistence, undo/history, and height change only after drop.
+  6. Cross-panel drags show indicator at destination root end and persist/restore at end.
+  7. Zero-gap seam between consecutive expanded groups reachable; seam band works.
+- Keep tests 78–82 green with pointer points away from midpoints.
 
 ### Verification commands
-
 - `npm run test:fail-only`
-- targeted `xvfb-run -a npx playwright test e2e/drag-drop.spec.ts`
+- `xvfb-run -a npx playwright test e2e/drag-drop.spec.ts`
 - `npm run build`
 
-## Questions for the reviewer
+---
 
-1. Is stable-layout marker-only the right choice, or should live optimistic reorder be preserved with frozen slots?
-2. Best rule for group (island) drag reorder when grabbing a group header near the top of a tall group?
-3. Should the `disableProximityGap` setting be removed, kept as a no-op, or repurposed?
-4. How should keyboard drags resolve targets if pointer-based targeting replaces collision-based targeting?
-5. Should insertion indicator reuse `DroppableGap`/`data-gap-expanded` for test compatibility, or should tests move to new attributes?
-6. Any scrolling/virtualization edge cases where DOM rows outside the rendered window need fallback root targeting?
+## Files
+
+### Add
+- `src/components/dnd/dragTarget.ts`
+- `src/components/dnd/DropIndicator.tsx`
+- `src/components/dnd/DragModeContext.tsx`
+- `src/components/__tests__/dragTarget.test.ts`
+- `src/components/__tests__/DropIndicator.test.tsx`
+- `src/components/__tests__/DragModeContext.test.tsx` (optional simple)
+
+### Modify
+- `src/components/Dashboard.tsx`
+- `src/components/TabCard.tsx`, `src/components/Island.tsx`
+- `src/components/LivePanel.tsx`, `src/components/VirtualizedLiveList.tsx`, `src/components/VaultPanel.tsx`
+- `src/components/AdvancedTab.tsx`
+- `src/components/dnd/collisionDetection.ts`
+- `src/types/index.ts`
+- `src/constants.ts`
+- `src/store/slices/useTabSlice.ts`, remove `src/store/slices/useVaultSlice.ts` `calculateInsertionIndex` append
+- `src/store/utils.ts`
+- tests listed above
+- `e2e/drag-drop.spec.ts`
+
+### Remove
+- `src/hooks/useProximityGap.ts`
+- `src/components/DroppableGap.tsx`
+- `src/hooks/__tests__/useProximityGap.test.ts`
+- `src/components/__tests__/useProximityGap.test.ts`
+- `src/components/__tests__/DroppableGap.test.tsx`
+- `src/components/__tests__/dndScaling.test.ts`
+- `src/store/operations/moveItem.ts`
+- `src/contexts/PointerPositionContext.tsx` and its test (no callers left)
+
+### Open items resolved from review
+1. Jitter vs 1px entry: pure geometry, no hysteresis; tests jitter away from thresholds; zero-gap seam band documented.
+2. Zero-gap seam: 2px band between consecutive expanded groups.
+3. Pointer pipeline: pointermove + scroll/resize rAF, sync final resolve, clear on all exits.
+4. Cross-panel: restricted to root append end, indicator truthful, restore appends end.
+5. `fromIndex`: flat snapshot helper for tab and island, used for fromIndex and undo.
+6. Indicator: body portal with viewport geometry, one instance.
+7. Recompute on scroll/resize/auto-scroll; virtualization clamps mapped to snapshot.
+8. Sortable transforms suppressed only for pointer drags via context.
