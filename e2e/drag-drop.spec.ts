@@ -590,7 +590,7 @@ async function runSeamAndCrossGroupScenario(
       .locator('xpath=ancestor::div[@data-index][1]')
       .getByText(src1Title, { exact: true })
   ).toBeVisible({ timeout: 10_000 });
-  await dashboard.waitForTimeout(450);
+  await waitForPreviewCleared(dashboard);
 
   const sampled = await sampleSeamDrag({
     dashboard,
@@ -2595,7 +2595,7 @@ test.describe('Drag and drop', () => {
       return items?.[items.length - 1]?.title === aTitle;
     }, { timeout: 10_000 }).toBe(true);
     await expect(cardForTitleInPanel(dashboard, '#vault-dropzone', aTitle)).toBeVisible({ timeout: 10_000 });
-    await dashboard.waitForTimeout(350);
+    await waitForPreviewCleared(dashboard);
 
     const liveMeta = await dashboard.evaluate(() => {
       const rows = Array.from(document.querySelectorAll('#live-dropzone [data-root-item-id]')) as HTMLElement[];
@@ -2967,7 +2967,7 @@ test.describe('Drag and drop', () => {
     }, { timeout: 10_000 }).toBe(groupId);
     const groupRoot = groupHeaderForTitle(dashboard, groupTitle).locator('xpath=ancestor::div[@data-index][1]');
     await expect(groupRoot.getByText(uTitle, { exact: true })).toBeVisible({ timeout: 10_000 });
-    await dashboard.waitForTimeout(450);
+    await waitForPreviewCleared(dashboard);
 
     const exitBaseline = await readLiveGeometry();
     expect(exitBaseline.rowIds).not.toContain(`live-tab-${uTab.id}`);
@@ -3240,7 +3240,7 @@ test.describe('Drag and drop', () => {
       const [a, b] = await Promise.all([headerA.boundingBox(), headerB.boundingBox()]);
       return a && b ? b.y - a.y : 0;
     }, { timeout: 10_000 }).toBeLessThan(0);
-    await dashboard.waitForTimeout(250);
+    await waitForPreviewCleared(dashboard);
 
     const groupARect = await dashboard.evaluate((title) => {
       const rows = Array.from(document.querySelectorAll('#vault-dropzone [data-root-item-id]')) as HTMLElement[];
@@ -3336,7 +3336,7 @@ test.describe('Drag and drop', () => {
       return tabs.some((tab) => tab.title === a1Title || tab.title === a2Title);
     }, { timeout: 10_000 }).toBe(false);
     await expect(cardForTitleInPanel(dashboard, '#vault-dropzone', a1Title)).toBeVisible({ timeout: 10_000 });
-    await dashboard.waitForTimeout(450);
+    await waitForPreviewCleared(dashboard);
 
     const vaultHeader = dashboard
       .locator('#vault-dropzone span[title="Double-click to rename"]')
@@ -3662,8 +3662,10 @@ test.describe('Drag and drop', () => {
       });
     }, { timeout: 10_000 }).toEqual({ order: 'E2E Join G1,restored,E2E Join G2', sameGroup: true, indexBetween: true });
 
-    const items = await readLocalStorage<Array<{ id?: string }>>(serviceWorker, 'vault_local');
-    expect(items?.map((item) => item.id)).toEqual(['vault-join-loose']);
+    await expect.poll(async () => {
+      const items = await readLocalStorage<Array<{ id?: string }>>(serviceWorker, 'vault_local');
+      return (items ?? []).map((item) => item.id).join(',');
+    }, { timeout: 10_000 }).toBe('vault-join-loose');
   });
 
   test('111 live group dropped on the vault lands at the hovered root slot', async ({ context, serviceWorker, dashboard }) => {
@@ -4128,7 +4130,10 @@ test.describe('Drag and drop', () => {
       const l1Title = `${prefix} L1`;
       const l2Title = `${prefix} L2`;
       const liveGroupTitle = `${prefix} Live Group`;
-      for (const title of [l1Title, l2Title]) await createTabPage(context, title);
+      const l1Page = await createTabPage(context, l1Title);
+      const l2Page = await createTabPage(context, l2Title);
+      const l1Url = l1Page.url();
+      const l2Url = l2Page.url();
       for (const title of [l1Title, l2Title]) await waitForTitle(dashboard, title);
       const l1 = await chromeTabByTitle(serviceWorker, l1Title);
       const l2 = await chromeTabByTitle(serviceWorker, l2Title);
@@ -4167,16 +4172,16 @@ test.describe('Drag and drop', () => {
         return (items ?? []).map((item) => item.id).join(',');
       }, { timeout: 10_000 }).toBe(`${vaultGroupId},${vaultLooseId}`);
       await expect.poll(async () => {
-        return serviceWorker.evaluate(async ({ l1Title: t1, l2Title: t2, expectedGroupTitle }) => {
+        return serviceWorker.evaluate(async ({ url1, url2 }) => {
           const tabs = await chrome.tabs.query({});
-          const one = tabs.find((tab) => tab.title === t1);
-          const two = tabs.find((tab) => tab.title === t2);
+          const one = tabs.find((tab) => tab.url === url1);
+          const two = tabs.find((tab) => tab.url === url2);
           if (!one || !two) return null;
           if (one.groupId === -1 || one.groupId !== two.groupId) return null;
           const group = await chrome.tabGroups.get(one.groupId);
           return { title: group.title, order: [one.index, two.index].join(',') };
-        }, { l1Title, l2Title, expectedGroupTitle: liveGroupTitle });
-      }, { timeout: 10_000 }).toEqual({ title: liveGroupTitle, order: expect.any(String) });
+        }, { url1: l1Url, url2: l2Url });
+      }, { timeout: 15_000 }).toEqual({ title: liveGroupTitle, order: expect.any(String) });
     });
     test(`118 (${variant.name}) collapsed groups keep root slots for local and cross-panel drags`, async ({ context, serviceWorker, dashboard }) => {
       const prefix = `E2E ${variant.name} Collapsed`;
@@ -4516,6 +4521,67 @@ test.describe('Drag and drop', () => {
       }, { soloId: soloTab.id, bId: bTab.id, cId: cTab.id });
       return state;
     }, { timeout: 10_000 }).toEqual({ ungrouped: true, between: true, groupGone: true });
+  });
+
+  test('120 keyboard drag across panels drops at the hovered vault slot and undo restores it', async ({ context, serviceWorker, dashboard }) => {
+    const v1Title = 'E2E Keyboard Cross V1';
+    const v2Title = 'E2E Keyboard Cross V2';
+    const aTitle = 'E2E Keyboard Cross A';
+    const bTitle = 'E2E Keyboard Cross B';
+    await seedLocalVault(serviceWorker, [
+      makeVaultTab('vault-kb-cross-1', v1Title, 'https://kb-cross-v1.test/'),
+      makeVaultTab('vault-kb-cross-2', v2Title, 'https://kb-cross-v2.test/'),
+    ], { vaultSyncEnabled: false, tabGap: 8 });
+    const aPage = await createTabPage(context, aTitle);
+    const aUrl = aPage.url();
+    await createTabPage(context, bTitle);
+    for (const title of [aTitle, bTitle]) await waitForTitle(dashboard, title);
+    await waitForTitle(dashboard, v1Title);
+    await waitForTitle(dashboard, v2Title);
+    const aTab = await chromeTabByTitle(serviceWorker, aTitle);
+    const bTab = await chromeTabByTitle(serviceWorker, bTitle);
+    if (aTab.id === undefined || bTab.id === undefined) throw new Error('Missing tab ids');
+
+    const card = cardForTitle(dashboard, aTitle);
+    await waitForStableBox(card);
+    await card.focus();
+    expect(await card.evaluate((el) => document.activeElement === el)).toBe(true);
+    await dashboard.keyboard.press('Space');
+    await dashboard.waitForTimeout(200);
+    await dashboard.keyboard.press('ArrowRight');
+    await dashboard.waitForTimeout(300);
+    await dashboard.keyboard.press('Space');
+
+    await expect.poll(async () => {
+      const items = await readLocalStorage<Array<{ title?: string }>>(serviceWorker, 'vault_local');
+      return (items ?? []).map((item) => item.title).join(',');
+    }, { timeout: 10_000 }).toBe(`${v1Title},${aTitle},${v2Title}`);
+    await expect.poll(async () => {
+      const tabs = await getChromeTabs(serviceWorker);
+      return !tabs.some((tab) => tab.id === aTab.id);
+    }, { timeout: 10_000 }).toBe(true);
+    const tabsAfter = await getChromeTabs(serviceWorker);
+    expect(tabsAfter.find((tab) => tab.id === bTab.id)?.groupId).toBe(-1);
+    await waitForPreviewCleared(dashboard);
+
+    const undoButton = dashboard.getByTestId('sidebar-undo');
+    await expect(undoButton).toBeEnabled({ timeout: 10_000 });
+    await undoButton.click();
+    await expect.poll(async () => {
+      const items = await readLocalStorage<Array<{ title?: string }>>(serviceWorker, 'vault_local');
+      return (items ?? []).map((item) => item.title).join(',');
+    }, { timeout: 10_000 }).toBe(`${v1Title},${v2Title}`);
+    await expect.poll(async () => {
+      return serviceWorker.evaluate(async (url) => {
+        const tabs = await chrome.tabs.query({});
+        const restored = tabs.find((tab) => tab.url === url);
+        const b = tabs.find((tab) => tab.title === 'E2E Keyboard Cross B');
+        if (!restored || !b) return null;
+        return { ungrouped: restored.groupId === -1, beforeB: (restored.index ?? 0) < (b.index ?? 0) };
+      }, aUrl);
+    }, { timeout: 10_000 }).toEqual({ ungrouped: true, beforeB: true });
+    const restored = await waitForTab(serviceWorker, (tab) => tab.url === aUrl, 'restored keyboard tab not found');
+    await expect(dashboard.locator(`#live-dropzone [data-tab-id="live-tab-${restored.id}"]`)).toBeVisible({ timeout: 10_000 });
   });
 
 });

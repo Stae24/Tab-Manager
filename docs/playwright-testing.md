@@ -34,7 +34,28 @@ Fixtures live in `e2e/fixtures/extension.ts`; helpers in `e2e/helpers.ts`.
 - Transfer imports reject unsafe schemes like `data:` — use `https://...`; filenames are `live-…`, `vault-…`, or `all-…` depending on source, and Playwright download events are required.
 - Skip-existing import disables `Add to vault` if every imported tab is already in the vault; keep at least one new tab in that scenario.
 - For persisted settings/preferences, assert synced storage via the service worker instead of DOM classes.
-- The suite runs with one worker (`workers: 1`). Do not run multiple Playwright commands at the same time; they share `test-results/` artifacts and can produce false failures.
+- The suite runs fully parallel (`fullyParallel: true`, `workers: 6` locally, `4` in CI). Do not run multiple Playwright commands at the same time; they share `test-results/` artifacts and can produce false failures.
+- Tests must stay parallel-safe: each test gets its own browser profile and extension instance, so use unique titles/URLs per test and never rely on another test's storage. Use `expect.poll` / `waitForPreviewCleared` instead of fixed sleeps after drops.
+
+## Performance
+
+Measured on a 12-vCPU / 31 GB Linux machine with `e2e/drag-drop.spec.ts`:
+
+| Mode | Result |
+| --- | --- |
+| Serial (`workers: 1`, previous config) | 2m4s for 64 tests |
+| `--fully-parallel --workers=4` | 46.9s for 64 tests; one timing failure in test 63 |
+| `--fully-parallel --workers=6` | 47.6s for 64 tests, all passed |
+| `--fully-parallel --workers=8` | 1m19s and slower per test; 3 timing failures |
+
+Takeaways:
+
+- Parallelism is the main win: six workers cut `drag-drop.spec.ts` from ~2 minutes to ~48s for 64 tests (~70s for the 78 tests after adding the zero-gap/minified/compact, extreme-layout, collapsed, single-tab undo, and keyboard cross-panel cases).
+- Full Playwright suite (`npm run test:e2e`, all specs): 158 tests passed in 1m45s with the default 6 workers. Repeating `drag-drop.spec.ts` twice (`--repeat-each=2`) passed all 156 runs in 2.2m, which is the stability check to run after changing drag logic.
+- More workers is not always faster: eight workers caused memory/CPU contention (about 18 GB RAM in use) and made the run slower and flakier. Six is the best setting on this machine; override with `--workers=N` when needed.
+- `fullyParallel` is required for one spec file to use multiple workers. With `fullyParallel: false`, Playwright runs one file in one worker even when `--workers=4` is passed.
+- Keep tests deterministic under load: after cross-panel drops (vault -> live), poll persisted vault storage instead of reading it immediately; after undo/redo of closed tabs, match restored tabs by URL rather than waiting for page titles to load (extension-created tabs do not get routed test page titles); wait for drag previews to clear before measuring geometry for the next drag.
+- Fixed `waitForTimeout` calls that remain are intentional: most sample pointer jitter or oscillation over several animation frames (tests 67, 68, 78-82, 93) or wait out the drop animation. Only 450 ms waits after drops were replaced with `waitForPreviewCleared`.
 
 ## Debugging
 
