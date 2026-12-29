@@ -1,4 +1,4 @@
-import type { LiveItem, Tab, UniversalId, VaultItem } from '../../types/index';
+import type { LiveItem, Tab, UniversalId, VaultItem, VaultTab } from '../../types/index';
 
 export type DragPanel = 'live' | 'vault';
 export type DragItemKind = 'tab' | 'island';
@@ -32,10 +32,9 @@ export interface DragPoint {
   y: number;
 }
 
-export interface IndicatorRect {
-  top: number;
-  left: number;
-  width: number;
+export interface DragPreview {
+  islands: LiveItem[];
+  vault: VaultItem[];
 }
 
 export interface RenderedTab {
@@ -100,19 +99,12 @@ export const targetsEqual = (a: DragTarget | null, b: DragTarget | null): boolea
   );
 };
 
-export const indicatorRectsEqual = (a: IndicatorRect | null, b: IndicatorRect | null): boolean => {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return (
-    Math.abs(a.top - b.top) < 0.01 &&
-    Math.abs(a.left - b.left) < 0.01 &&
-    Math.abs(a.width - b.width) < 0.01
-  );
-};
-
+/**
+ * Root ids in the current list without the active item. Works for root tabs,
+ * root islands, and nested tabs (their id is not a root id). Also handles a
+ * cross-panel preview where the active item is appended at the destination root.
+ */
 export const getRemainingRootIds = (geometry: PanelGeometry, active: ActiveDragInfo): string[] => {
-  const activeIsRootItem = active.id === active.rootId;
-  if (!activeIsRootItem) return [...geometry.rootIds];
   return geometry.rootIds.filter((id) => id !== active.id);
 };
 
@@ -152,7 +144,8 @@ const resolveRootMidpoint = (ctx: RootResolutionContext): DragTarget | null => {
 export function resolveDragTarget(
   geometry: PanelGeometry,
   point: DragPoint,
-  active: ActiveDragInfo
+  active: ActiveDragInfo,
+  originalRootIds: string[] = geometry.rootIds
 ): DragTarget | null {
   if (!pointInRect(point, geometry.panelRect)) return null;
 
@@ -186,7 +179,7 @@ export function resolveDragTarget(
 
   // Cross-panel drags always append to the destination root.
   if (geometry.panel !== active.sourcePanel) {
-    return { panel: geometry.panel, containerId: 'root', index: geometry.rootIds.length };
+    return { panel: geometry.panel, containerId: 'root', index: remainingRootIds.length };
   }
 
   // Zero-gap seam between consecutive expanded groups (tabGap 0): keep the root
@@ -214,10 +207,23 @@ export function resolveDragTarget(
   const renderedRemaining = geometry.renderedRoot.filter((item) => remainingIndex.has(item.id));
 
   if (active.kind === 'tab') {
-    // Inside an expanded group: count remaining tab midpoints above the pointer.
+    // Inside an expanded group's tab area: count remaining tab midpoints above the
+    // pointer. The group header above the first tab is not part of the tab area;
+    // there the pointer always resolves to the root slot before the group. This
+    // keeps the seam between touching groups stable and prevents a preview tab
+    // that leaves the group from re-entering it when the group shrinks upward
+    // under a stationary pointer.
     for (const item of geometry.renderedRoot) {
       if (!item.isIsland || item.collapsed || !item.tabs) continue;
       if (!pointInsideItem(point, item.rect)) continue;
+      const firstTab = item.tabs[0];
+      if (firstTab && point.y < firstTab.rect.top) {
+        const rootIndex = remainingIndex.get(item.id);
+        if (rootIndex !== undefined) {
+          return { panel: geometry.panel, containerId: 'root', index: rootIndex };
+        }
+        continue;
+      }
       const remainingTabs = item.tabs.filter((tab) => tab.id !== active.id);
       let index = 0;
       for (const tab of remainingTabs) {
@@ -239,14 +245,16 @@ export function resolveDragTarget(
     });
   }
 
-  // Island drags: root only. Inside another root item, insert before/after by direction
-  // (array-move slot) so grabbing a tall group's top header still reorders groups.
-  const activeRootFullIndex = geometry.rootIds.indexOf(active.rootId);
+  // Island drags: root only. Inside another root item, insert before/after by the
+  // original drag direction (array-move slot) so grabbing a tall group's header
+  // reorders groups with a small movement. The original order is fixed for the
+  // whole drag, so this rule cannot flip back and forth as the preview moves.
+  const activeRootFullIndex = originalRootIds.indexOf(active.rootId);
   for (const item of renderedRemaining) {
     if (!pointInsideItem(point, item.rect)) continue;
     const targetIndex = remainingIndex.get(item.id);
     if (targetIndex === undefined) continue;
-    const itemFullIndex = geometry.rootIds.indexOf(item.id);
+    const itemFullIndex = originalRootIds.indexOf(item.id);
     const insertAfter =
       activeRootFullIndex !== -1 &&
       itemFullIndex !== -1 &&
@@ -265,77 +273,6 @@ export function resolveDragTarget(
     remainingIndex,
     remainingRootIds,
   });
-}
-
-const buildIndicatorRect = (
-  prev: DragRect | null,
-  next: DragRect | null,
-  fallback: IndicatorRect,
-  horizontalFrom: DragRect | null
-): IndicatorRect => {
-  let top: number;
-  if (prev && next) {
-    top = (prev.bottom + next.top) / 2;
-  } else if (next) {
-    top = next.top - 1;
-  } else if (prev) {
-    top = prev.bottom + 1;
-  } else {
-    top = fallback.top;
-  }
-  if (!horizontalFrom) {
-    return { ...fallback, top };
-  }
-  return {
-    top,
-    left: horizontalFrom.left,
-    width: Math.max(0, horizontalFrom.right - horizontalFrom.left),
-  };
-};
-
-export function getDropIndicatorRect(
-  geometry: PanelGeometry,
-  active: ActiveDragInfo,
-  target: DragTarget | null
-): IndicatorRect | null {
-  if (!target || target.zone === 'create-island') return null;
-  if (target.panel !== geometry.panel) return null;
-
-  const panelFallback: IndicatorRect = {
-    top: geometry.scrollRect.top + 2,
-    left: geometry.scrollRect.left + 8,
-    width: Math.max(0, geometry.scrollRect.right - geometry.scrollRect.left - 16),
-  };
-
-  if (target.containerId === 'root') {
-    const remainingRootIds = getRemainingRootIds(geometry, active);
-    const indexById = new Map(remainingRootIds.map((id, index) => [id, index]));
-    const items = geometry.renderedRoot
-      .filter((item) => indexById.has(item.id))
-      .map((item) => ({ item, index: indexById.get(item.id) ?? 0 }))
-      .sort((a, b) => a.index - b.index);
-
-    const prevEntry = [...items].reverse().find((entry) => entry.index < target.index);
-    const nextEntry = items.find((entry) => entry.index >= target.index);
-    const prev = prevEntry?.item.rect ?? null;
-    const next = nextEntry?.item.rect ?? null;
-    const horizontal = next ?? prev;
-    return buildIndicatorRect(prev, next, panelFallback, horizontal);
-  }
-
-  const group = geometry.renderedRoot.find((item) => item.id === String(target.containerId));
-  if (!group) return panelFallback;
-
-  const remainingTabs = (group.tabs ?? []).filter((tab) => tab.id !== active.id);
-  const prevTab = target.index > 0 ? remainingTabs[target.index - 1] : undefined;
-  const nextTab = target.index < remainingTabs.length ? remainingTabs[target.index] : undefined;
-  const groupFallback: IndicatorRect = {
-    top: group.rect.top + 12,
-    left: group.rect.left + 4,
-    width: Math.max(0, group.rect.right - group.rect.left - 8),
-  };
-  const horizontal = nextTab?.rect ?? prevTab?.rect ?? group.rect;
-  return buildIndicatorRect(prevTab?.rect ?? null, nextTab?.rect ?? null, groupFallback, horizontal);
 }
 
 export function findPanelAtPoint(point: DragPoint): DragPanel | null {
@@ -479,6 +416,125 @@ export function applyDragTargetToVault(
 ): VaultItem[] | null {
   const result = applyDragTargetToList(vault, String(activeId), target);
   return result as VaultItem[] | null;
+}
+
+const cloneRootList = (list: RootLike[]): RootLike[] => list.map((item) => {
+  if (item && 'tabs' in item && Array.isArray(item.tabs)) {
+    return { ...item, tabs: [...item.tabs] } as RootLike;
+  }
+  return item;
+});
+
+const removeFromRootList = (list: RootLike[], activeId: string): RootLike[] | null => {
+  const located = locateInList(list, activeId);
+  if (!located) return null;
+  const cloned = cloneRootList(list);
+  const container = getContainerItems(cloned, located.containerId);
+  if (!container) return null;
+  const index = container.findIndex((item) => String(item.id) === activeId);
+  if (index === -1) return null;
+  container.splice(index, 1);
+  return cloned;
+};
+
+const previewVaultTab = (tab: Tab): VaultTab => ({
+  id: tab.id,
+  title: tab.title,
+  url: tab.url,
+  favicon: tab.favicon,
+  savedAt: 0,
+  originalId: tab.id,
+  wasPinned: tab.pinned,
+  wasMuted: tab.muted,
+});
+
+const previewVaultItem = (item: LiveItem): VaultItem => {
+  if ('tabs' in item) {
+    return {
+      ...item,
+      tabs: item.tabs.map(previewVaultTab),
+      savedAt: 0,
+      originalId: item.id,
+    };
+  }
+  return previewVaultTab(item);
+};
+
+const previewLiveTab = (tab: VaultTab): Tab => ({
+  id: tab.id,
+  title: tab.title,
+  url: tab.url,
+  favicon: tab.favicon,
+  active: false,
+  discarded: false,
+  pinned: tab.wasPinned,
+  muted: tab.wasMuted,
+  groupId: -1,
+  windowId: -1,
+  index: -1,
+});
+
+const previewLiveItem = (item: VaultItem): LiveItem => {
+  if ('tabs' in item) {
+    return {
+      ...item,
+      tabs: item.tabs.map(previewLiveTab),
+    };
+  }
+  return previewLiveTab(item);
+};
+
+/**
+ * Build the list order shown while dragging. The active item is removed from
+ * its source list and inserted at the target slot (or appended to the other
+ * panel for cross-panel targets). Returns null when the drag has no visual
+ * preview (no target, or the create-island zone).
+ */
+export function buildDragPreview(
+  islands: LiveItem[],
+  vault: VaultItem[],
+  active: ActiveDragInfo,
+  target: DragTarget | null
+): DragPreview | null {
+  if (!target || target.zone === 'create-island') return null;
+  const sourceList: RootLike[] = active.sourcePanel === 'live' ? islands : vault;
+  const located = locateInList(sourceList, active.id);
+  if (!located) return null;
+
+  if (target.panel === active.sourcePanel) {
+    if (active.sourcePanel === 'live') {
+      const nextIslands = applyDragTargetToLive(islands, active.id, target);
+      return nextIslands ? { islands: nextIslands, vault } : null;
+    }
+    const nextVault = applyDragTargetToVault(vault, active.id, target);
+    return nextVault ? { islands, vault: nextVault } : null;
+  }
+
+  const sourceItem = located.containerId === 'root'
+    ? sourceList[located.index]
+    : (() => {
+        const container = getContainerItems(sourceList, located.containerId);
+        return container ? container[located.index] : undefined;
+      })();
+  if (!sourceItem) return null;
+  const activeItem = sourceItem as RootLike;
+
+  const sourceWithout = removeFromRootList(sourceList, active.id);
+  if (!sourceWithout) return null;
+
+  if (target.panel === 'live') {
+    const previewItem = previewLiveItem(activeItem as VaultItem);
+    const nextIslands = cloneRootList(islands);
+    const index = Math.max(0, Math.min(target.index, nextIslands.length));
+    nextIslands.splice(index, 0, previewItem);
+    return { islands: nextIslands as LiveItem[], vault: sourceWithout as VaultItem[] };
+  }
+
+  const previewItem = previewVaultItem(activeItem as LiveItem);
+  const nextVault = cloneRootList(vault);
+  const index = Math.max(0, Math.min(target.index, nextVault.length));
+  nextVault.splice(index, 0, previewItem);
+  return { islands: sourceWithout as LiveItem[], vault: nextVault as VaultItem[] };
 }
 
 export function computeLiveFlatIndex(islands: LiveItem[], tabId: string | number): number | null {

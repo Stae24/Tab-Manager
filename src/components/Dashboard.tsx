@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
 import { GripVertical } from 'lucide-react';
 
 import {
@@ -21,20 +21,18 @@ import {
 } from '@dnd-kit/sortable';
 import { createCollisionDetection } from './dnd/collisionDetection';
 import { DragModeProvider } from './dnd/DragModeContext';
-import { DropIndicator } from './dnd/DropIndicator';
 import {
   ActiveDragInfo,
+  buildDragPreview,
   DragPanel,
   DragPoint,
+  DragPreview,
   DragTarget,
-  IndicatorRect,
   applyDragTargetToLive,
   applyDragTargetToVault,
   computeLiveFlatIndex,
   computeLiveIslandFlatIndex,
   findPanelAtPoint,
-  getDropIndicatorRect,
-  indicatorRectsEqual,
   readDragGeometry,
   resolveDragTarget,
   resolveKeyboardDragTarget,
@@ -94,6 +92,55 @@ function waitForNextRefresh(timeoutMs = 1000): Promise<void> {
       if (message.type === 'REFRESH_TABS') {
         finish();
       }
+    });
+  });
+}
+
+function islandsStructureMatches(current: LiveItem[], expected: LiveItem[]): boolean {
+  if (current.length !== expected.length) return false;
+  for (let i = 0; i < expected.length; i += 1) {
+    const actual = current[i];
+    const wanted = expected[i];
+    if (!actual || !wanted) return false;
+    if (String(actual.id) !== String(wanted.id)) return false;
+    const actualTabs = 'tabs' in actual && Array.isArray(actual.tabs) ? actual.tabs : null;
+    const wantedTabs = 'tabs' in wanted && Array.isArray(wanted.tabs) ? wanted.tabs : null;
+    if (Boolean(actualTabs) !== Boolean(wantedTabs)) return false;
+    if (actualTabs && wantedTabs) {
+      if (actualTabs.length !== wantedTabs.length) return false;
+      for (let j = 0; j < wantedTabs.length; j += 1) {
+        if (String(actualTabs[j]?.id) !== String(wantedTabs[j]?.id)) return false;
+      }
+    }
+  }
+  return true;
+}
+
+/** Wait until the store reflects the dropped order so the preview can be removed
+ * without flashing the old order first. */
+function waitForIslandsStructure(expected: LiveItem[], timeoutMs = 800): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    let unsubscribe: (() => void) | null = null;
+    let poll: ReturnType<typeof setInterval> | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      if (poll) clearInterval(poll);
+      unsubscribe?.();
+      resolve();
+    };
+    const check = () => {
+      if (islandsStructureMatches(useStore.getState().islands, expected)) finish();
+    };
+    check();
+    if (settled) return;
+    poll = setInterval(check, 30);
+    timer = setTimeout(finish, timeoutMs);
+    unsubscribe = messageService.onMessage((message) => {
+      if (message.type === 'REFRESH_TABS') check();
     });
   });
 }
@@ -165,25 +212,35 @@ export const Dashboard: React.FC = () => {
   const [isDraggingGroup, setIsDraggingGroup] = useState(false);
   const [isCreatingIsland, setIsCreatingIsland] = useState(false);
   const [creatingTabId, setCreatingTabId] = useState<UniversalId | null>(null);
-  const [dragTarget, setDragTarget] = useState<DragTarget | null>(null);
-  const [indicatorRect, setIndicatorRect] = useState<IndicatorRect | null>(null);
+  const [dragPreview, setDragPreview] = useState<DragPreview | null>(null);
 
    const inFlightCount = useRef(0);
    const preDragSnapshot = useRef<{ islands: LiveItem[]; vault: VaultItem[] } | null>(null);
    const activeDragRef = useRef<(ActiveDragInfo & { isPointer: boolean }) | null>(null);
    const pointerRef = useRef<DragPoint | null>(null);
    const dragTargetRef = useRef<DragTarget | null>(null);
+   const committedPreviewRef = useRef<DragPreview | null>(null);
+       const resolvedPointerRef = useRef<DragPoint | null>(null);
+    const dragSessionRef = useRef(0);
+   const pendingUpdateModeRef = useRef<'pointer' | 'scroll'>('pointer');
    const targetRafRef = useRef<number | null>(null);
    const isUnmounted = useRef(false);
    const containerRef = useRef<HTMLDivElement>(null);
 
+  const displayedIslands = dragPreview?.islands ?? islands;
+  const displayedVault = dragPreview?.vault ?? vault;
+
+  useLayoutEffect(() => {
+    committedPreviewRef.current = dragPreview;
+  }, [dragPreview]);
+
   const vaultTabCount = useMemo(() => {
-    return (vault || []).reduce((acc, i) => {
+    return (displayedVault || []).reduce((acc, i) => {
       if (!i) return acc;
       if ('tabs' in i && i.tabs) return acc + i.tabs.length;
       return acc + 1;
     }, 0);
-  }, [vault]);
+  }, [displayedVault]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -314,53 +371,70 @@ export const Dashboard: React.FC = () => {
     pointerRef.current = null;
     dragTargetRef.current = null;
     activeDragRef.current = null;
-    setDragTarget(null);
-    setIndicatorRect(null);
+    resolvedPointerRef.current = null;
+    setDragPreview(null);
   }, []);
 
-  const updateDragTarget = useCallback(() => {
+  const updateDragTarget = useCallback((mode: 'pointer' | 'scroll' | 'drop' = 'pointer') => {
     const active = activeDragRef.current;
     const snapshot = preDragSnapshot.current;
     const pointer = pointerRef.current;
+    const clearTarget = () => {
+      dragTargetRef.current = null;
+      resolvedPointerRef.current = pointer ? { ...pointer } : null;
+      setDragPreview(null);
+    };
     if (!active || !snapshot || !active.isPointer || !pointer) {
-      if (dragTargetRef.current !== null) {
-        dragTargetRef.current = null;
-        setDragTarget(null);
-        setIndicatorRect(null);
-      }
+      clearTarget();
       return;
     }
+
+    const resolved = resolvedPointerRef.current;
+    const pointerSame = Boolean(
+      resolved &&
+      Math.abs(resolved.x - pointer.x) < 0.01 &&
+      Math.abs(resolved.y - pointer.y) < 0.01
+    );
+    // A drop uses the preview the user sees: do not re-resolve unless the pointer
+    // moved since the last update. Scroll and resize still recompute.
+    if (pointerSame && mode !== 'scroll') return;
 
     const panel = findPanelAtPoint(pointer);
     if (!panel) {
-      dragTargetRef.current = null;
-      setDragTarget(null);
-      setIndicatorRect(null);
+      clearTarget();
       return;
     }
 
-    const rootItems = panel === 'live' ? snapshot.islands : snapshot.vault;
-    const rootIds = rootItems.map((item) => String(item.id));
+    // Measure the list as it is currently drawn (the committed preview), so the
+    // pointer is compared with the rows the user sees.
+    const committed = committedPreviewRef.current;
+    const previewItems = panel === 'live' ? committed?.islands : committed?.vault;
+    const panelItems = previewItems ?? (panel === 'live' ? snapshot.islands : snapshot.vault);
+    const rootIds = panelItems.map((item) => String(item.id));
     const geometry = readDragGeometry(panel, rootIds);
     if (!geometry) {
-      dragTargetRef.current = null;
-      setDragTarget(null);
-      setIndicatorRect(null);
+      clearTarget();
       return;
     }
 
-    const nextTarget = resolveDragTarget(geometry, pointer, active);
-    const nextIndicator = getDropIndicatorRect(geometry, active, nextTarget);
+    const sourceItems = active.sourcePanel === 'live' ? snapshot.islands : snapshot.vault;
+    const originalRootIds = sourceItems.map((item) => String(item.id));
+    const nextTarget = resolveDragTarget(geometry, pointer, active, originalRootIds);
+    resolvedPointerRef.current = { ...pointer };
+    if (targetsEqual(dragTargetRef.current, nextTarget)) return;
+
     dragTargetRef.current = nextTarget;
-    setDragTarget((prev) => (targetsEqual(prev, nextTarget) ? prev : nextTarget));
-    setIndicatorRect((prev) => (indicatorRectsEqual(prev, nextIndicator) ? prev : nextIndicator));
+    setDragPreview(buildDragPreview(snapshot.islands, snapshot.vault, active, nextTarget));
   }, []);
 
-  const scheduleDragTargetUpdate = useCallback(() => {
+  const scheduleDragTargetUpdate = useCallback((mode: 'pointer' | 'scroll' = 'pointer') => {
+    if (mode === 'scroll') pendingUpdateModeRef.current = 'scroll';
     if (targetRafRef.current !== null) return;
     targetRafRef.current = requestAnimationFrame(() => {
       targetRafRef.current = null;
-      updateDragTarget();
+      const nextMode = pendingUpdateModeRef.current;
+      pendingUpdateModeRef.current = 'pointer';
+      updateDragTarget(nextMode);
     });
   }, [updateDragTarget]);
 
@@ -369,14 +443,14 @@ export const Dashboard: React.FC = () => {
 
     const handlePointerMove = (event: PointerEvent) => {
       pointerRef.current = { x: event.clientX, y: event.clientY };
-      scheduleDragTargetUpdate();
+      scheduleDragTargetUpdate('pointer');
     };
-    const handleScrollOrResize = () => scheduleDragTargetUpdate();
+    const handleScrollOrResize = () => scheduleDragTargetUpdate('scroll');
 
     window.addEventListener('pointermove', handlePointerMove, true);
     window.addEventListener('scroll', handleScrollOrResize, true);
     window.addEventListener('resize', handleScrollOrResize);
-    scheduleDragTargetUpdate();
+    scheduleDragTargetUpdate('pointer');
 
     return () => {
       window.removeEventListener('pointermove', handlePointerMove, true);
@@ -390,6 +464,7 @@ export const Dashboard: React.FC = () => {
   }, [activeItem, scheduleDragTargetUpdate]);
 
   const handleDragStart = (event: DragStartEvent) => {
+    dragSessionRef.current += 1;
     const data = event.active.data.current as DragData | undefined;
     const { islands, vault } = useStore.getState();
     preDragSnapshot.current = { islands, vault };
@@ -421,8 +496,8 @@ export const Dashboard: React.FC = () => {
       isPointer,
     };
     dragTargetRef.current = null;
-    setDragTarget(null);
-    setIndicatorRect(null);
+    resolvedPointerRef.current = null;
+    setDragPreview(null);
 
     const activatorX = activator && 'clientX' in activator && typeof (activator as PointerEvent).clientX === 'number'
       ? (activator as PointerEvent).clientX
@@ -473,6 +548,7 @@ export const Dashboard: React.FC = () => {
     const dragData = active.data?.current as DragData | undefined;
     const snapshot = preDragSnapshot.current;
     const dragInfo = activeDragRef.current;
+    const session = dragSessionRef.current;
 
     inFlightCount.current += 1;
 
@@ -505,9 +581,9 @@ export const Dashboard: React.FC = () => {
 
       let target: DragTarget | null = null;
       if (dragInfo.isPointer) {
-        // Resolve synchronously from the latest pointer position and DOM geometry so a
-        // drop never uses a stale animation frame.
-        updateDragTarget();
+        // Keep the previewed target unless the pointer moved since the last update;
+        // resolve synchronously when it did so a fast drop is never stale.
+        updateDragTarget('drop');
         target = dragTargetRef.current;
       } else if (event.over) {
         target = resolveKeyboardDragTarget(snapshot.islands, snapshot.vault, dragInfo, event.over.id);
@@ -643,7 +719,7 @@ export const Dashboard: React.FC = () => {
         addPendingOperation(numericGroupId);
         setIsLoading(true);
         try {
-          await executeCommand({
+          const result = await executeCommand({
             type: 'move-island',
             payload: {
               islandId: numericGroupId,
@@ -653,6 +729,10 @@ export const Dashboard: React.FC = () => {
               toWindowId: windowId,
             },
           });
+          if (result.ok && !result.skipped) {
+            cleanupPendingOperation();
+            await waitForIslandsStructure(nextIslands);
+          }
         } finally {
           setIsLoading(false);
         }
@@ -685,7 +765,7 @@ export const Dashboard: React.FC = () => {
       addPendingOperation(tabId);
       setIsLoading(true);
       try {
-        await executeCommand({
+        const result = await executeCommand({
           type: 'move-tab',
           payload: {
             tabId,
@@ -698,6 +778,10 @@ export const Dashboard: React.FC = () => {
             fingerprint: activeTab.url ? { url: activeTab.url, title: activeTab.title } : undefined,
           },
         });
+        if (result.ok && !result.skipped) {
+          cleanupPendingOperation();
+          await waitForIslandsStructure(nextIslands);
+        }
       } finally {
         setIsLoading(false);
       }
@@ -705,8 +789,10 @@ export const Dashboard: React.FC = () => {
       logger.error('Dashboard', 'Drag end handling failed:', error);
     } finally {
       cleanupPendingOperation();
-      preDragSnapshot.current = null;
-      clearDragTargeting();
+      if (dragSessionRef.current === session) {
+        preDragSnapshot.current = null;
+        clearDragTargeting();
+      }
     }
   };
 
@@ -746,7 +832,7 @@ export const Dashboard: React.FC = () => {
              <div ref={containerRef} className="flex flex-1 overflow-hidden relative overscroll-none">
               <LivePanel
                 dividerPosition={dividerPosition}
-                islands={islands}
+                islands={displayedIslands}
                 handleTabClick={handleTabClick}
                 moveToVault={moveToVault}
                 saveToVault={saveToVault}
@@ -763,7 +849,7 @@ export const Dashboard: React.FC = () => {
                 showVault={showVault}
                 isCreatingIsland={isCreatingIsland}
                 creatingTabId={creatingTabId}
-                vaultItems={vault}
+                vaultItems={displayedVault}
                 showDebugOverlays={appearanceSettings.showDebugOverlays}
               />
               {showVault && (
@@ -782,7 +868,7 @@ export const Dashboard: React.FC = () => {
                   </div>
                   <VaultPanel
                     dividerPosition={dividerPosition}
-                    vault={vault}
+                    vault={displayedVault}
                     removeFromVault={removeFromVault}
                     isDraggingLiveItem={!isDraggingVaultItem && activeItem !== null}
                     isDraggingGroup={isDraggingGroup}
@@ -832,7 +918,6 @@ export const Dashboard: React.FC = () => {
         bytesAvailable={quotaExceededPending?.bytesAvailable ?? 0}
         onAction={handleQuotaExceededAction}
       />
-      <DropIndicator target={dragTarget} indicator={indicatorRect} />
       <HistoryToast />
     </div>
   );

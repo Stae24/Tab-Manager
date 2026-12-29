@@ -78,6 +78,18 @@ export const useTabSync = () => {
     const currentIds = new Set(pendingOperations);
     const trackedIds = new Set(operationTimeouts.current.keys());
 
+    // Chrome events that arrive while an operation is pending are deferred and
+    // syncLiveTabs returns early during the lock. Refresh once the last pending
+    // operation ends so the store reflects the completed move right away.
+    if (currentIds.size === 0 && trackedIds.size > 0) {
+      if (refreshTimeout.current) {
+        clearTimeout(refreshTimeout.current);
+        refreshTimeout.current = null;
+      }
+      pendingRefresh.current = false;
+      useStore.getState().syncLiveTabs();
+    }
+
     currentIds.forEach((id) => {
       if (!operationTimeouts.current.has(id)) {
         const timeout = setTimeout(() => {

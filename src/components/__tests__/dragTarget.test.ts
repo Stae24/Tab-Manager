@@ -2,9 +2,9 @@ import { describe, it, expect } from 'vitest';
 import {
   applyDragTargetToLive,
   applyDragTargetToVault,
+  buildDragPreview,
   computeLiveFlatIndex,
   computeLiveIslandFlatIndex,
-  getDropIndicatorRect,
   resolveDragTarget,
   resolveKeyboardDragTarget,
 } from '../dnd/dragTarget';
@@ -13,7 +13,6 @@ import type {
   DragPoint,
   DragRect,
   DragTarget,
-  IndicatorRect,
   PanelGeometry,
   RenderedRootItem,
 } from '../dnd/dragTarget';
@@ -216,9 +215,32 @@ describe('resolveDragTarget - tabs at root and inside groups', () => {
       [group, rootTabItem('live-tab-3', 168, 208)],
       ['live-group-1', 'live-tab-3']
     );
-    // Pointer above the group: insert at root 0 (group is kept in remaining root).
+    // Pointer above the group header: insert at root 0 (group is kept in remaining root).
     const target = resolveDragTarget(geo, point(200, 2), activeTab('live-tab-2', 'live-group-1'));
-    expect(target).toEqual({ panel: 'live', containerId: 'live-group-1', index: 0 });
+    expect(target).toEqual({ panel: 'live', containerId: 'root', index: 0 });
+  });
+
+  it('maps the group header above its first tab to the root slot before the group even below the group midpoint', () => {
+    // Tall header: group midpoint is 80, first tab starts at 90. A pointer at 85 is
+    // below the group midpoint but still in the header, so it must not jump after
+    // the group or into its tabs when the preview reflows.
+    const tallGroup = groupItem('live-group-1', 0, 160, [
+      { id: 'live-tab-1', top: 90, bottom: 130 },
+      { id: 'live-tab-2', top: 130, bottom: 150 },
+    ]);
+    const belowTab = rootTabItem('live-tab-3', 168, 208);
+    const tallGeometry = makeGeometry([tallGroup, belowTab], ['live-group-1', 'live-tab-3']);
+
+    expect(resolveDragTarget(tallGeometry, point(200, 85), activeTab('live-tab-3', 'live-tab-3'))).toEqual({
+      panel: 'live',
+      containerId: 'root',
+      index: 0,
+    });
+    expect(resolveDragTarget(tallGeometry, point(200, 85), activeTab('live-tab-2', 'live-group-1'))).toEqual({
+      panel: 'live',
+      containerId: 'root',
+      index: 0,
+    });
   });
 });
 
@@ -246,11 +268,15 @@ describe('resolveDragTarget - zero-gap seam between expanded groups', () => {
     });
   });
 
-  it('enters group A above the seam band and group B below it', () => {
+  it('enters group A above the seam band and group B once the pointer reaches its tab area', () => {
     const insideA = resolveDragTarget(geo, point(200, 96), active);
     expect(insideA).toEqual({ panel: 'live', containerId: 'live-group-1', index: 1 });
 
-    const inB = resolveDragTarget(geo, point(200, 105), active);
+    // The group B header (y 100..140) resolves to the root slot between the groups.
+    const inHeader = resolveDragTarget(geo, point(200, 105), active);
+    expect(inHeader).toEqual({ panel: 'live', containerId: 'root', index: 1 });
+
+    const inB = resolveDragTarget(geo, point(200, 145), active);
     expect(inB).toEqual({ panel: 'live', containerId: 'live-group-2', index: 0 });
   });
 
@@ -399,7 +425,7 @@ describe('resolveDragTarget - zones and cross-panel', () => {
       { createIslandRect: rect(0, 500, 400, 600) }
     );
     const vaultTabTarget = resolveDragTarget(geo, point(200, 550), activeTab('vault-tab-1', 'vault-tab-1', 'vault'));
-    expect(vaultTabTarget).toEqual({ panel: 'live', containerId: 'root', index: 2 });
+    expect(vaultTabTarget).toEqual({ panel: 'live', containerId: 'root', index: 1 });
     const islandTarget = resolveDragTarget(geo, point(200, 550), activeIsland('live-group-1'));
     expect(islandTarget?.zone).toBeUndefined();
   });
@@ -514,94 +540,164 @@ describe('applyDragTarget helpers and flat indexes', () => {
   });
 });
 
-describe('getDropIndicatorRect', () => {
-  const geometry = makeGeometry(
-    [
-      rootTabItem('live-tab-1', 0, 40),
-      rootTabItem('live-tab-2', 48, 88),
-      rootTabItem('live-tab-3', 96, 136),
-    ],
-    ['live-tab-1', 'live-tab-2', 'live-tab-3']
-  );
-  const active = activeTab('live-tab-3', 'live-tab-3');
+describe('buildDragPreview', () => {
+  const island = makeIsland(1, [makeTab(1, 1), makeTab(2, 1)]);
+  const rootTab = makeTab(3, -1, 2);
+  const islands: LiveItem[] = [island, rootTab];
 
-  it('places the root indicator in the gap between neighbors', () => {
-    const result: IndicatorRect | null = getDropIndicatorRect(geometry, active, {
+  it('moves a nested tab to a root slot in the preview', () => {
+    const preview = buildDragPreview(islands, [], activeTab('live-tab-2', 'live-group-1'), {
       panel: 'live',
       containerId: 'root',
       index: 1,
     });
-    expect(result).toEqual({ top: 44, left: 0, width: 400 });
+    expect(preview?.islands.map((item) => item.id)).toEqual(['live-group-1', 'live-tab-2', 'live-tab-3']);
+    const group = preview?.islands[0] as Island;
+    expect(group.tabs.map((tab) => tab.id)).toEqual(['live-tab-1']);
   });
 
-  it('places the root indicator above the first and below the last row', () => {
-    expect(getDropIndicatorRect(geometry, active, { panel: 'live', containerId: 'root', index: 0 })).toEqual({
-      top: -1,
-      left: 0,
-      width: 400,
-    });
-    expect(getDropIndicatorRect(geometry, active, { panel: 'live', containerId: 'root', index: 2 })).toEqual({
-      top: 89,
-      left: 0,
-      width: 400,
-    });
-  });
-
-  it('places a group indicator between remaining tabs', () => {
-    const geo = makeGeometry(
-      [groupItem('live-group-1', 0, 160, [
-        { id: 'live-tab-1', top: 70, bottom: 110 },
-        { id: 'live-tab-2', top: 114, bottom: 154 },
-      ])],
-      ['live-group-1']
-    );
-    const groupActive = activeTab('live-tab-3', 'live-tab-3');
-    const between = getDropIndicatorRect(geo, groupActive, {
+  it('moves a root tab into a group in the preview', () => {
+    const preview = buildDragPreview(islands, [], activeTab('live-tab-3', 'live-tab-3'), {
       panel: 'live',
       containerId: 'live-group-1',
       index: 1,
     });
-    expect(between?.top).toBe(112);
-    expect(between?.left).toBe(8);
-    expect(between?.width).toBe(384);
+    expect(preview?.islands.map((item) => item.id)).toEqual(['live-group-1']);
+    const group = preview?.islands[0] as Island;
+    expect(group.tabs.map((tab) => tab.id)).toEqual(['live-tab-1', 'live-tab-3', 'live-tab-2']);
+  });
 
-    const append = getDropIndicatorRect(geo, groupActive, {
+  it('returns null for no target and for the create-island zone', () => {
+    expect(buildDragPreview(islands, [], activeTab('live-tab-3', 'live-tab-3'), null)).toBeNull();
+    expect(buildDragPreview(islands, [], activeTab('live-tab-3', 'live-tab-3'), {
       panel: 'live',
-      containerId: 'live-group-1',
+      containerId: 'root',
       index: 2,
-    });
-    expect(append?.top).toBe(155);
-  });
-
-  it('excludes the active tab from group indicator neighbors', () => {
-    const geo = makeGeometry(
-      [groupItem('live-group-1', 0, 160, [
-        { id: 'live-tab-1', top: 70, bottom: 110 },
-        { id: 'live-tab-2', top: 114, bottom: 154 },
-      ])],
-      ['live-group-1']
-    );
-    const result = getDropIndicatorRect(geo, activeTab('live-tab-1', 'live-group-1'), {
-      panel: 'live',
-      containerId: 'live-group-1',
-      index: 0,
-    });
-    expect(result?.top).toBe(113);
-  });
-
-  it('returns null for create-island and cross-panel targets', () => {
-    const geo = makeGeometry([rootTabItem('live-tab-1', 0, 40)], ['live-tab-1']);
-    expect(getDropIndicatorRect(geo, active, {
-      panel: 'live',
-      containerId: 'root',
-      index: 0,
       zone: 'create-island',
     })).toBeNull();
-    expect(getDropIndicatorRect(geo, active, {
+  });
+
+  it('moves a live tab to the end of the vault preview and back', () => {
+    const vault: VaultItem[] = [makeVaultTab('vault-tab-1')];
+    const toVault = buildDragPreview(islands, vault, activeTab('live-tab-3', 'live-tab-3'), {
       panel: 'vault',
       containerId: 'root',
-      index: 0,
-    })).toBeNull();
+      index: vault.length,
+    });
+    expect(toVault?.islands.map((item) => item.id)).toEqual(['live-group-1']);
+    expect(toVault?.vault.map((item) => item.id)).toEqual(['vault-tab-1', 'live-tab-3']);
+
+    const toLive = buildDragPreview(islands, vault, activeTab('vault-tab-1', 'vault-tab-1', 'vault'), {
+      panel: 'live',
+      containerId: 'root',
+      index: islands.length,
+    });
+    expect(toLive?.vault).toEqual([]);
+    expect(toLive?.islands.map((item) => item.id)).toEqual(['live-group-1', 'live-tab-3', 'vault-tab-1']);
+  });
+});
+
+describe('live preview targeting remains stable while the preview moves rows', () => {
+  type PreviewState = { islands: LiveItem[]; vault: VaultItem[] } | null;
+
+  // Simple layout model: root gap 8, tab 40 tall, group header 30, inner tab 36 with gap 4.
+  const layoutGeometry = (panel: 'live', islands: LiveItem[]): PanelGeometry => {
+    const renderedRoot: RenderedRootItem[] = [];
+    let y = 0;
+    for (const item of islands) {
+      if ('tabs' in item) {
+        const top = y;
+        const tabs = item.collapsed
+          ? undefined
+          : item.tabs.map((tab, i) => {
+              const tabTop = top + 30 + 4 + i * (36 + 4);
+              return { id: String(tab.id), rect: rect(8, tabTop, 392, tabTop + 36) };
+            });
+        const height = item.collapsed ? 30 : 30 + 8 + item.tabs.length * 36 + Math.max(0, item.tabs.length - 1) * 4;
+        renderedRoot.push({ id: String(item.id), isIsland: true, collapsed: item.collapsed, rect: rect(0, top, 400, top + height), tabs });
+        y = top + height + 8;
+      } else {
+        renderedRoot.push({ id: String(item.id), isIsland: false, collapsed: false, rect: rect(0, y, 400, y + 40) });
+        y += 48;
+      }
+    }
+    return makeGeometry(renderedRoot, islands.map((item) => String(item.id)));
+  };
+
+  const movePointer = (
+    islands: LiveItem[],
+    active: ActiveDragInfo,
+    y: number
+  ): { target: DragTarget | null; preview: PreviewState } => {
+    const target = resolveDragTarget(layoutGeometry('live', islands), point(200, y), active);
+    const preview = buildDragPreview(islands, [], active, target);
+    return { target, preview };
+  };
+
+  it('enters a group at 1px above its drawn bottom border with no extra travel', () => {
+    const islands: LiveItem[] = [makeIsland(1, [makeTab(1, 1), makeTab(2, 1)]), makeTab(3, -1, 2)];
+    const active = activeTab('live-tab-3', 'live-tab-3');
+    const root = layoutGeometry('live', islands);
+    const groupBottom = root.renderedRoot[0].rect.bottom;
+    const atBorder = movePointer(islands, active, groupBottom - 1);
+    expect(atBorder.target).toEqual({ panel: 'live', containerId: 'live-group-1', index: 2 });
+
+    // Re-resolve with the preview drawn: the target must stay in the group.
+    const again = movePointer(atBorder.preview?.islands ?? islands, active, groupBottom - 1);
+    expect(again.target).toEqual({ panel: 'live', containerId: 'live-group-1', index: 2 });
+  });
+
+  it('exits a group below its drawn border without overshooting the next root tab', () => {
+    const islands: LiveItem[] = [makeIsland(1, [makeTab(1, 1), makeTab(2, 1)]), makeTab(3, -1, 2)];
+    const active = activeTab('live-tab-2', 'live-group-1');
+    const root = layoutGeometry('live', islands);
+    const groupBottom = root.renderedRoot[0].rect.bottom;
+
+    const inside = movePointer(islands, active, groupBottom - 1);
+    expect(inside.target).toEqual({ panel: 'live', containerId: 'live-group-1', index: 1 });
+
+    const justBelow = movePointer(islands, active, groupBottom + 1);
+    expect(justBelow.target).toEqual({ panel: 'live', containerId: 'root', index: 1 });
+
+    // With the preview showing the tab at the root slot, the target stays there.
+    const previewIslands = justBelow.preview?.islands ?? islands;
+    expect(previewIslands.map((item) => item.id)).toEqual(['live-group-1', 'live-tab-2', 'live-tab-3']);
+    const held = movePointer(previewIslands, active, groupBottom + 1);
+    expect(held.target).toEqual({ panel: 'live', containerId: 'root', index: 1 });
+
+    // Jitter around the held position does not change the target.
+    for (const delta of [-3, -2, -1, 0, 1, 2, 3]) {
+      expect(movePointer(previewIslands, active, groupBottom + 1 + delta).target).toEqual({
+        panel: 'live',
+        containerId: 'root',
+        index: 1,
+      });
+    }
+
+    // Moving down past the drawn midpoint of the next tab moves the target after it.
+    const heldGeometry = layoutGeometry('live', previewIslands);
+    const nextTab = heldGeometry.renderedRoot[2];
+    const belowMid = movePointer(previewIslands, active, (nextTab.rect.top + nextTab.rect.bottom) / 2 + 1);
+    expect(belowMid.target).toEqual({ panel: 'live', containerId: 'root', index: 2 });
+  });
+
+  it('does not flip back and forth when the pointer sweeps 1px at a time with preview applied', () => {
+    const islands: LiveItem[] = [makeIsland(1, [makeTab(1, 1), makeTab(2, 1)]), makeTab(3, -1, 2), makeTab(4, -1, 3)];
+    const active = activeTab('live-tab-2', 'live-group-1');
+    let current: LiveItem[] = islands;
+    let previousOrdinal = -1;
+    for (let y = 10; y <= 260; y += 1) {
+      const result = movePointer(current, active, y);
+      expect(result.target).not.toBeNull();
+      const target = result.target as DragTarget;
+      const ordinal = target.containerId === 'live-group-1'
+        ? target.index
+        : target.index === 0 ? 0 : target.index === 1 ? 2 : target.index === 2 ? 3 : 4;
+      expect(ordinal).toBeGreaterThanOrEqual(previousOrdinal);
+      previousOrdinal = ordinal;
+      current = result.preview?.islands ?? current;
+    }
+    expect(previousOrdinal).toBe(4);
   });
 });
 

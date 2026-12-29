@@ -103,6 +103,7 @@ async function runUiScaleDragScenario(
       vRowIndex: rows.indexOf(vRow),
       vRect: { top: vr.top, bottom: vr.bottom, height: vr.height, left: vr.left, width: vr.width },
       g2Rect: { top: g2r.top, bottom: g2r.bottom, height: g2r.height },
+      g2TabId: g2El?.getAttribute('data-tab-id') ?? '',
       groupLeft: gr.left,
       groupWidth: gr.width,
     };
@@ -120,27 +121,37 @@ async function runUiScaleDragScenario(
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
   }));
 
-  const indicator = await dashboard.evaluate(() => {
-    const ind = document.querySelector('[data-testid="drop-indicator"]') as HTMLElement | null;
-    const r = ind?.getBoundingClientRect();
-    return ind && r
-      ? {
-          panel: ind.dataset.targetPanel ?? '',
-          container: ind.dataset.targetContainer ?? '',
-          index: Number(ind.dataset.targetIndex),
-          centerY: r.top + r.height / 2,
-          left: r.left,
-          width: r.width,
-        }
-      : null;
-  });
-  if (!indicator) throw new Error('Missing scaled indicator');
-  expect(indicator.panel).toBe('live');
-  expect(indicator.container).toBe('root');
-  expect(indicator.index).toBe(layout.vRowIndex + 1);
-  expect(Math.abs(indicator.centerY - (layout.vRect.bottom + 1))).toBeLessThanOrEqual(3);
-  expect(Math.abs(indicator.left - layout.vRect.left)).toBeLessThanOrEqual(3);
-  expect(Math.abs(indicator.width - layout.vRect.width)).toBeLessThanOrEqual(3);
+  const preview = await dashboard.evaluate(({ vTitle: tv, g2TabId }) => {
+    const panel = document.getElementById('live-dropzone') as HTMLElement | null;
+    if (!panel) return null;
+    const rows = Array.from(panel.querySelectorAll<HTMLElement>('[data-root-item-id]')).sort(
+      (a, b) => (a.firstElementChild as HTMLElement).getBoundingClientRect().top - (b.firstElementChild as HTMLElement).getBoundingClientRect().top
+    );
+    const rowTitle = (row: HTMLElement, title: string) =>
+      Array.from(row.querySelectorAll('span')).some((s) => (s.textContent ?? '').trim() === title);
+    const vRow = rows.find((row) => rowTitle(row, tv));
+    const activeEl = panel.querySelector<HTMLElement>(`[data-tab-id="${g2TabId}"]`);
+    if (!vRow || !activeEl) return null;
+    const activeRow = activeEl.closest<HTMLElement>('[data-root-item-id]');
+    const island = activeEl.closest<HTMLElement>('[data-island-id]');
+    const vRect = (vRow.firstElementChild as HTMLElement).getBoundingClientRect();
+    const aRect = activeEl.getBoundingClientRect();
+    return {
+      container: island ? (island.dataset.islandId ?? '') : 'root',
+      index: activeRow ? rows.indexOf(activeRow) : -1,
+      vIndex: rows.indexOf(vRow),
+      vRect: { bottom: vRect.bottom, left: vRect.left, width: vRect.width },
+      aRect: { top: aRect.top, left: aRect.left, width: aRect.width },
+    };
+  }, { vTitle, g2TabId: layout.g2TabId });
+  if (!preview) throw new Error('Missing scaled drag preview');
+  expect(preview.container).toBe('root');
+  expect(preview.vIndex).toBe(layout.vRowIndex);
+  expect(preview.index).toBe(layout.vRowIndex + 1);
+  expect(preview.aRect.top).toBeGreaterThanOrEqual(preview.vRect.bottom - 1);
+  expect(Math.abs((preview.aRect.top - preview.vRect.bottom) - 8 * uiScale)).toBeLessThanOrEqual(2 + 2 * uiScale);
+  expect(Math.abs(preview.aRect.left - preview.vRect.left)).toBeLessThanOrEqual(3);
+  expect(Math.abs(preview.aRect.width - preview.vRect.width)).toBeLessThanOrEqual(3);
 
   await dashboard.mouse.up();
   await expect.poll(async () => {
@@ -154,19 +165,28 @@ async function runUiScaleDragScenario(
   expect(finalV.index ?? 0).toBeLessThan(finalG2.index ?? 0);
 }
 
+interface PreviewSample {
+  container: string;
+  index: number;
+  prevId: string;
+  nextId: string;
+}
+
 async function sampleSeamDrag(options: {
   dashboard: Page;
   source: Locator;
   groupBHeader: Locator;
   listSelector: string;
   panelPrefix: string;
+  sourceTitle: string;
   tabGap: number;
   holdMs?: number;
 }) {
-  const { dashboard, source, groupBHeader, listSelector, panelPrefix, tabGap, holdMs = 250 } = options;
-  const [srcBox, groupBBox] = await Promise.all([
+  const { dashboard, source, groupBHeader, listSelector, panelPrefix, sourceTitle, tabGap, holdMs = 250 } = options;
+  const [srcBox, groupBBox, groupBId] = await Promise.all([
     waitForStableBox(source),
     waitForStableBox(groupBHeader),
+    groupBHeader.evaluate((el) => el.closest('[data-root-item-id]')?.getAttribute('data-root-item-id') ?? ''),
   ]);
 
   const baselineListHeight = await dashboard.evaluate((selector) => {
@@ -174,11 +194,11 @@ async function sampleSeamDrag(options: {
     return list ? list.getBoundingClientRect().height : 0;
   }, listSelector);
 
-  await dashboard.evaluate(({ selector, panel }) => {
+  await dashboard.evaluate(({ selector, panelSelector, title }) => {
     const w = window as unknown as Record<string, unknown>;
     w.__maxListHeight = 0;
     w.__stopHeightSample = false;
-    w.__gapIndicatorSamples = [];
+    w.__previewSamples = [];
     const sample = () => {
       if (w.__stopHeightSample) return;
       const list = document.querySelector(selector) as HTMLElement | null;
@@ -187,18 +207,33 @@ async function sampleSeamDrag(options: {
         const prev = w.__maxListHeight as number;
         if (h > prev) w.__maxListHeight = h;
       }
-      const indicator = document.querySelector('[data-testid="drop-indicator"]') as HTMLElement | null;
-      if (indicator) {
-        const rect = indicator.getBoundingClientRect();
-        (w.__gapIndicatorSamples as Array<{ centerY: number; viewportHeight: number }>).push({
-          centerY: rect.top + rect.height / 2,
-          viewportHeight: window.innerHeight,
+      const panel = document.querySelector(panelSelector) as HTMLElement | null;
+      const span = panel
+        ? Array.from(panel.querySelectorAll('span')).find((el) => (el.textContent ?? '').trim() === title)
+        : null;
+      const active = span?.closest<HTMLElement>('[data-tab-id]') ?? null;
+      if (panel && active) {
+        const island = active.closest<HTMLElement>('[data-island-id]');
+        const rootRow = active.closest<HTMLElement>('[data-root-item-id]');
+        const rows = Array.from(panel.querySelectorAll<HTMLElement>('[data-root-item-id]')).sort(
+          (a, b) => (a.firstElementChild as HTMLElement).getBoundingClientRect().top - (b.firstElementChild as HTMLElement).getBoundingClientRect().top
+        );
+        const rootIndex = rootRow ? rows.indexOf(rootRow) : -1;
+        (w.__previewSamples as PreviewSample[]).push({
+          container: island ? (island.dataset.islandId ?? '') : 'root',
+          index: island
+            ? Array.from(island.querySelectorAll<HTMLElement>('[data-tab-id]')).sort(
+                (a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top
+              ).indexOf(active)
+            : rootIndex,
+          prevId: rootIndex > 0 ? (rows[rootIndex - 1].dataset.rootItemId ?? '') : '',
+          nextId: rootIndex >= 0 && rootIndex < rows.length - 1 ? (rows[rootIndex + 1].dataset.rootItemId ?? '') : '',
         });
       }
       requestAnimationFrame(sample);
     };
     requestAnimationFrame(sample);
-  }, { selector: listSelector, panel: panelPrefix });
+  }, { selector: listSelector, panelSelector: panelPrefix, title: sourceTitle });
 
   const seamX = groupBBox.x + groupBBox.width / 2;
   const seamY = groupBBox.y - Math.max(tabGap / 2, 1);
@@ -210,7 +245,7 @@ async function sampleSeamDrag(options: {
   await dashboard.waitForTimeout(60);
   await dashboard.evaluate(() => {
     const w = window as unknown as Record<string, unknown>;
-    w.__gapIndicatorSamples = [];
+    w.__previewSamples = [];
   });
   await dashboard.waitForTimeout(holdMs);
   await dashboard.mouse.up();
@@ -220,16 +255,28 @@ async function sampleSeamDrag(options: {
     w.__stopHeightSample = true;
     return {
       maxListHeight: w.__maxListHeight as number,
-      indicatorSamples: (w.__gapIndicatorSamples as Array<{ centerY: number; viewportHeight: number }>) ?? [],
+      previewSamples: (w.__previewSamples as PreviewSample[]) ?? [],
     };
   });
 
   return {
     baselineListHeight,
     maxListHeight: samples.maxListHeight,
-    indicatorSamples: samples.indicatorSamples,
+    previewSamples: samples.previewSamples,
     groupBBox,
+    groupBId,
   };
+}
+
+function expectSeamPreview(sampled: { previewSamples: PreviewSample[]; groupBId: string }): void {
+  expect(sampled.previewSamples.length).toBeGreaterThan(0);
+  for (const sample of sampled.previewSamples) {
+    expect(sample).toEqual(sampled.previewSamples[0]);
+    expect(sample.container).toBe('root');
+    expect(sample.nextId).toBe(sampled.groupBId);
+    expect(sample.prevId).not.toBe('');
+    expect(sample.prevId).not.toBe(sampled.groupBId);
+  }
 }
 
 interface GroupBorderStats {
@@ -472,10 +519,9 @@ async function runSeamAndCrossGroupScenario(
     tabGap: number;
     groupTabGap?: number;
     tabDensity?: 'minified' | 'spacious';
-    checkIndicator?: boolean;
   }
 ) {
-  const { prefix, tabGap, groupTabGap, tabDensity, checkIndicator } = options;
+  const { prefix, tabGap, groupTabGap, tabDensity } = options;
   const settings: AppearancePatch = { tabGap };
   if (groupTabGap !== undefined) settings.groupTabGap = groupTabGap;
   if (tabDensity !== undefined) settings.tabDensity = tabDensity;
@@ -529,21 +575,14 @@ async function runSeamAndCrossGroupScenario(
     groupBHeader: groupHeaderForTitle(dashboard, groupBTitle),
     listSelector: '#live-dropzone div.relative.shrink-0',
     panelPrefix: '#live-dropzone',
+    sourceTitle: src2Title,
     tabGap,
   });
 
   const allowedHeightDelta = Math.max(0, tabGap - (groupTabGap ?? DEFAULT_GROUP_TAB_GAP)) + 4;
   expect(sampled.maxListHeight - sampled.baselineListHeight).toBeLessThanOrEqual(allowedHeightDelta);
 
-  if (checkIndicator) {
-    expect(sampled.indicatorSamples.length).toBeGreaterThan(0);
-    const expectedY = sampled.groupBBox.y - tabGap / 2;
-    for (const indicator of sampled.indicatorSamples) {
-      expect(Math.abs(indicator.centerY - expectedY)).toBeLessThanOrEqual(8);
-      expect(indicator.centerY).toBeGreaterThanOrEqual(0);
-      expect(indicator.centerY).toBeLessThanOrEqual(indicator.viewportHeight);
-    }
-  }
+  expectSeamPreview(sampled);
 
   await expect.poll(async () => {
     const tabs = await getChromeTabs(sw);
@@ -1157,7 +1196,6 @@ test.describe('Drag and drop', () => {
       await runSeamAndCrossGroupScenario(dashboard, serviceWorker, context, {
         prefix: `E2E Matrix ${gap}`,
         tabGap: gap,
-        checkIndicator: true,
       });
     });
   }
@@ -1226,14 +1264,16 @@ test.describe('Drag and drop', () => {
     await expect(dashboard.getByText('E2E Collapsed B1', { exact: true })).toHaveCount(0);
     await waitForTitle(dashboard, 'E2E Collapsed C1');
 
-    await sampleSeamDrag({
+    const sampled = await sampleSeamDrag({
       dashboard,
       source: cardForTitle(dashboard, 'E2E Collapsed C1'),
       groupBHeader: groupHeaderForTitle(dashboard, 'E2E Collapsed Group B'),
       listSelector: '#live-dropzone div.relative.shrink-0',
       panelPrefix: '#live-dropzone',
+      sourceTitle: 'E2E Collapsed C1',
       tabGap: 8,
     });
+    expectSeamPreview(sampled);
 
     await expect.poll(async () => {
       const tabs = await getChromeTabs(serviceWorker);
@@ -1278,8 +1318,10 @@ test.describe('Drag and drop', () => {
       groupBHeader: groupHeaderForTitle(dashboard, 'E2E Upward Group B'),
       listSelector: '#live-dropzone div.relative.shrink-0',
       panelPrefix: '#live-dropzone',
+      sourceTitle: 'E2E Upward B1',
       tabGap: 8,
     });
+    expectSeamPreview(sampled);
 
     const allowedHeightDelta = Math.max(0, 8 - DEFAULT_GROUP_TAB_GAP) + 4;
     expect(sampled.maxListHeight - sampled.baselineListHeight).toBeLessThanOrEqual(allowedHeightDelta);
@@ -1328,8 +1370,10 @@ test.describe('Drag and drop', () => {
       groupBHeader,
       listSelector: '#vault-dropzone div.relative.shrink-0',
       panelPrefix: '#vault-dropzone',
+      sourceTitle: 'E2E Vault A2',
       tabGap: 16,
     });
+    expectSeamPreview(sampled);
 
     const allowedHeightDelta = Math.max(0, 16 - DEFAULT_GROUP_TAB_GAP) + 4;
     expect(sampled.maxListHeight - sampled.baselineListHeight).toBeLessThanOrEqual(allowedHeightDelta);
@@ -1479,7 +1523,7 @@ test.describe('Drag and drop', () => {
       });
 
       const targetX = to.x + to.width / 2;
-      const targetY = to.y + to.height * 0.75;
+      const targetY = to.y + to.height + 1;
       await dashboard.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
       await dashboard.mouse.down();
       await dashboard.mouse.move(from.x + from.width / 2, from.y + from.height / 2 + 12, { steps: 4 });
@@ -1792,7 +1836,8 @@ test.describe('Drag and drop', () => {
     await dashboard.mouse.down();
     await dashboard.mouse.move(x, startY + 12, { steps: 4 });
 
-    const samples: Array<{ pointerY: number; container: string; index: number; rowTops: number[]; listHeight: number; rowIds: string[] }> = [];
+    const activeId = `live-tab-${g2.id}`;
+    const samples: Array<{ pointerY: number; container: string; index: number; vMidY: number; rowCount: number; maxOverlap: number }> = [];
     const ys: number[] = [];
     for (let y = startY + 12; y <= endY + 0.5; y += 4) ys.push(Math.min(y, endY));
     if (ys[ys.length - 1] !== endY) ys.push(endY);
@@ -1802,40 +1847,66 @@ test.describe('Drag and drop', () => {
       await dashboard.evaluate(() => new Promise<void>((resolve) => {
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
       }));
-      const sample = await dashboard.evaluate(() => {
-        const ind = document.querySelector('[data-testid="drop-indicator"]') as HTMLElement | null;
-        const rows = Array.from(document.querySelectorAll('#live-dropzone [data-root-item-id]')) as HTMLElement[];
-        const list = document.querySelector('#live-dropzone div.relative.shrink-0') as HTMLElement | null;
+      const sample = await dashboard.evaluate(({ activeId: aid, vTitle: tv }) => {
+        const panel = document.getElementById('live-dropzone') as HTMLElement | null;
+        if (!panel) return null;
+        const rows = Array.from(panel.querySelectorAll<HTMLElement>('[data-root-item-id]')).sort(
+          (a, b) => (a.firstElementChild as HTMLElement).getBoundingClientRect().top - (b.firstElementChild as HTMLElement).getBoundingClientRect().top
+        );
+        const rowRects = rows.map((row) => (row.firstElementChild as HTMLElement).getBoundingClientRect());
+        let maxOverlap = 0;
+        for (let i = 1; i < rowRects.length; i += 1) {
+          maxOverlap = Math.max(maxOverlap, rowRects[i - 1].bottom - rowRects[i].top);
+        }
+        const vRow = rows.find((row) => Array.from(row.querySelectorAll('span')).some((s) => (s.textContent ?? '').trim() === tv));
+        const vRect = vRow?.firstElementChild?.getBoundingClientRect();
+        const activeEl = panel.querySelector<HTMLElement>(`[data-tab-id="${aid}"]`);
+        if (!activeEl) return null;
+        const island = activeEl.closest<HTMLElement>('[data-island-id]');
+        const rootRow = activeEl.closest<HTMLElement>('[data-root-item-id]');
+        const rootIndex = rootRow ? rows.indexOf(rootRow) : -1;
         return {
-          container: ind?.dataset.targetContainer ?? '',
-          index: ind ? Number(ind.dataset.targetIndex) : -1,
-          rowTops: rows.map((row) => row.firstElementChild?.getBoundingClientRect().top ?? 0),
-          rowIds: rows.map((row) => row.dataset.rootItemId ?? ''),
-          listHeight: list?.getBoundingClientRect().height ?? 0,
+          container: island ? (island.dataset.islandId ?? '') : 'root',
+          index: island
+            ? Array.from(island.querySelectorAll<HTMLElement>('[data-tab-id]')).sort(
+                (a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top
+              ).indexOf(activeEl)
+            : rootIndex,
+          vMidY: vRect ? vRect.top + vRect.height / 2 : -1,
+          rowCount: rows.length,
+          maxOverlap,
         };
-      });
+      }, { activeId, vTitle });
+      if (!sample) throw new Error('Missing frame-exit preview sample');
       samples.push({ pointerY: y, ...sample });
     }
 
     let beforeNextCount = 0;
     let afterNextCount = 0;
+    let previousOrdinal = -1;
     for (const sample of samples) {
       expect(sample.container).not.toBe('');
-      expect(sample.rowIds).toEqual(layout.rowIds);
-      expect(sample.listHeight).toBeCloseTo(layout.listHeight, 0);
-      sample.rowTops.forEach((top, i) => expect(top).toBeCloseTo(layout.rowTops[i], 0));
-      if (sample.pointerY > layout.groupRect.bottom + 1 && sample.pointerY < vMid) {
+      expect([layout.rowIds.length, layout.rowIds.length + 1]).toContain(sample.rowCount);
+      expect(sample.maxOverlap).toBeLessThanOrEqual(1);
+      expect(sample.vMidY).toBeGreaterThan(0);
+      let ordinal: number;
+      if (sample.container === layout.groupId) {
+        ordinal = sample.index;
+      } else {
+        expect(sample.container).toBe('root');
+        if (sample.index === layout.vRowIndex) ordinal = 2;
+        else if (sample.index === layout.vRowIndex + 1) ordinal = 3;
+        else throw new Error(`Unexpected preview root index ${sample.index}`);
+      }
+      expect(ordinal).toBeGreaterThanOrEqual(previousOrdinal);
+      previousOrdinal = ordinal;
+      if (ordinal === 2) {
         beforeNextCount += 1;
-        expect(sample.container).toBe('root');
-        expect(sample.index).toBe(layout.vRowIndex);
+        expect(sample.pointerY).toBeLessThanOrEqual(sample.vMidY + 1);
       }
-      if (sample.pointerY < vMid && sample.container === 'root') {
-        expect(sample.index).toBeLessThanOrEqual(layout.vRowIndex);
-      }
-      if (sample.pointerY >= vMid) {
+      if (ordinal === 3) {
         afterNextCount += 1;
-        expect(sample.container).toBe('root');
-        expect(sample.index).toBe(layout.vRowIndex + 1);
+        expect(sample.pointerY).toBeGreaterThanOrEqual(sample.vMidY - 1);
       }
     }
     expect(beforeNextCount).toBeGreaterThan(0);
@@ -1914,21 +1985,36 @@ test.describe('Drag and drop', () => {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
     }));
 
-    const during = await dashboard.evaluate(() => {
-      const ind = document.querySelector('[data-testid="drop-indicator"]') as HTMLElement | null;
-      const rows = Array.from(document.querySelectorAll('#live-dropzone [data-root-item-id]')) as HTMLElement[];
-      const list = document.querySelector('#live-dropzone div.relative.shrink-0') as HTMLElement | null;
+    const uActiveId = `live-tab-${uTab.id}`;
+    const during = await dashboard.evaluate(({ activeId: aid }) => {
+      const panel = document.getElementById('live-dropzone') as HTMLElement | null;
+      if (!panel) return null;
+      const active = panel.querySelector<HTMLElement>(`[data-tab-id="${aid}"]`);
+      if (!active) return null;
+      const island = active.closest<HTMLElement>('[data-island-id]');
+      const tabs = island
+        ? Array.from(island.querySelectorAll<HTMLElement>('[data-tab-id]')).sort(
+            (a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top
+          )
+        : [];
+      const rows = Array.from(panel.querySelectorAll<HTMLElement>('[data-root-item-id]')).sort(
+        (a, b) => (a.firstElementChild as HTMLElement).getBoundingClientRect().top - (b.firstElementChild as HTMLElement).getBoundingClientRect().top
+      );
+      const rects = rows.map((row) => (row.firstElementChild as HTMLElement).getBoundingClientRect());
+      let maxOverlap = 0;
+      for (let i = 1; i < rects.length; i += 1) maxOverlap = Math.max(maxOverlap, rects[i - 1].bottom - rects[i].top);
       return {
-        container: ind?.dataset.targetContainer ?? '',
-        index: ind ? Number(ind.dataset.targetIndex) : -1,
-        rowTops: rows.map((row) => row.firstElementChild?.getBoundingClientRect().top ?? 0),
-        listHeight: list?.getBoundingClientRect().height ?? 0,
+        container: island ? (island.dataset.islandId ?? '') : 'root',
+        index: island ? tabs.indexOf(active) : rows.findIndex((row) => row.contains(active)),
+        tabCount: tabs.length,
+        maxOverlap,
       };
-    });
+    }, { activeId: uActiveId });
+    if (!during) throw new Error('Missing border-enter preview');
     expect(during.container).toBe(layout.groupId);
     expect(during.index).toBe(2);
-    expect(during.listHeight).toBeCloseTo(layout.listHeight, 0);
-    during.rowTops.forEach((top, i) => expect(top).toBeCloseTo(layout.rowTops[i], 0));
+    expect(during.tabCount).toBe(3);
+    expect(during.maxOverlap).toBeLessThanOrEqual(1);
 
     await dashboard.mouse.up();
     await expect.poll(async () => {
@@ -2010,77 +2096,80 @@ test.describe('Drag and drop', () => {
 
     const startY = meta.firstTop + 1;
     const endY = meta.lastBottom - 1;
-    const pageSamples = await dashboard.evaluate(async ({ x, startY: sy, endY: ey }) => {
+    const pageSamples = await dashboard.evaluate(async ({ x, startY: sy, endY: ey, activeId: aid }) => {
       const waitFrames = () => new Promise<void>((resolve) => {
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
       });
-      const out: Array<{ y: number; panel: string; container: string; index: number; zone: string }> = [];
+      const out: Array<{ y: number; container: string; index: number; ordinal: number }> = [];
       for (let y = sy; y <= ey; y += 1) {
         document.body.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, bubbles: true }));
         await waitFrames();
-        const ind = document.querySelector('[data-testid="drop-indicator"]') as HTMLElement | null;
-        out.push({
-          y,
-          panel: ind?.dataset.targetPanel ?? '',
-          container: ind?.dataset.targetContainer ?? '',
-          index: ind ? Number(ind.dataset.targetIndex) : -1,
-          zone: ind?.dataset.targetZone ?? '',
-        });
+        const panel = document.getElementById('live-dropzone') as HTMLElement | null;
+        if (!panel) continue;
+        const rows = Array.from(panel.querySelectorAll<HTMLElement>('[data-root-item-id]')).sort(
+          (a, b) => (a.firstElementChild as HTMLElement).getBoundingClientRect().top - (b.firstElementChild as HTMLElement).getBoundingClientRect().top
+        );
+        let ordinal = -1;
+        let container = '';
+        let index = -1;
+        let seen = 0;
+        for (let ri = 0; ri < rows.length; ri += 1) {
+          const row = rows[ri];
+          const visual = row.firstElementChild as HTMLElement;
+          if (visual.hasAttribute('data-island-id')) {
+            const tabs = Array.from(visual.querySelectorAll<HTMLElement>('[data-tab-id]')).sort(
+              (a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top
+            );
+            for (let ti = 0; ti < tabs.length; ti += 1) {
+              const tabId = tabs[ti].getAttribute('data-tab-id') ?? '';
+              if (tabId === aid) {
+                ordinal = seen;
+                container = row.dataset.rootItemId ?? visual.getAttribute('data-island-id') ?? '';
+                index = ti;
+              } else {
+                seen += 1;
+              }
+            }
+          } else {
+            const id = visual.getAttribute('data-tab-id') ?? row.dataset.rootItemId ?? '';
+            if (id === aid) {
+              ordinal = seen;
+              container = 'root';
+              index = ri;
+            } else {
+              seen += 1;
+            }
+          }
+        }
+        out.push({ y, container, index, ordinal });
       }
       return out;
-    }, { x: meta.x, startY, endY });
+    }, { x: meta.x, startY, endY, activeId });
 
-    const flatKeys: string[] = [];
-    const rootStart: number[] = [];
-    for (const row of meta.rows) {
-      rootStart.push(flatKeys.length);
-      if (row.isIsland) {
-        for (const id of row.tabIds) {
-          if (id !== activeId) flatKeys.push(`tab:${id}`);
-        }
-      } else {
-        flatKeys.push(`root:${row.id}`);
-      }
-    }
-    expect(flatKeys.length).toBeGreaterThan(2);
+    const flatItemCount = meta.rows.reduce((acc, row) => acc + (row.isIsland ? row.tabIds.length : 1), 0) - 1;
+    expect(flatItemCount).toBeGreaterThan(2);
 
     let previous = -1;
+    let previousSample: { y: number; container: string; index: number; ordinal: number } | null = null;
     const containers = new Set<string>();
     for (const sample of pageSamples) {
-      expect(sample.panel).toBe('live');
       expect(sample.container).not.toBe('');
-      expect(sample.zone).toBe('');
       containers.add(sample.container);
-      let ordinal: number;
-      if (sample.container === 'root') {
-        ordinal = sample.index >= rootStart.length ? flatKeys.length : rootStart[sample.index];
-      } else {
-        const rowIndex = meta.rows.findIndex((row) => row.id === sample.container);
-        expect(rowIndex).toBeGreaterThanOrEqual(0);
-        ordinal = rootStart[rowIndex] + sample.index;
+      if (sample.ordinal < previous) {
+        throw new Error(`Non-monotonic preview: prev=${JSON.stringify(previousSample)} cur=${JSON.stringify(sample)}`);
       }
-      expect(ordinal).toBeGreaterThanOrEqual(previous);
-      previous = ordinal;
+      expect(sample.ordinal).toBeGreaterThanOrEqual(0);
+      previous = sample.ordinal;
+      previousSample = sample;
     }
     expect(pageSamples[0].container).toBe('root');
     expect(pageSamples[0].index).toBe(0);
     const lastSample = pageSamples[pageSamples.length - 1];
     expect(lastSample.container).toBe('root');
-    expect(lastSample.index).toBe(rootStart.length);
-    expect(previous).toBe(flatKeys.length);
+    expect(lastSample.index).toBe(meta.rows.length);
+    expect(previous).toBe(flatItemCount);
     expect(containers.has('root')).toBe(true);
     expect([...containers].some((container) => container !== 'root')).toBe(true);
-
-    const after = await dashboard.evaluate(() => {
-      const rows = Array.from(document.querySelectorAll('#live-dropzone [data-root-item-id]')) as HTMLElement[];
-      const list = document.querySelector('#live-dropzone div.relative.shrink-0') as HTMLElement | null;
-      return {
-        rowTops: rows.map((row) => row.firstElementChild?.getBoundingClientRect().top ?? 0),
-        listHeight: list?.getBoundingClientRect().height ?? 0,
-      };
-    });
-    expect(after.listHeight).toBeCloseTo(meta.listHeight, 0);
-    after.rowTops.forEach((top, i) => expect(top).toBeCloseTo(meta.rows[i].top, 0));
 
     await dashboard.mouse.move(meta.x, endY);
     await dashboard.evaluate(() => new Promise<void>((resolve) => {
@@ -2161,6 +2250,9 @@ test.describe('Drag and drop', () => {
     await dashboard.mouse.move(aBox.x + aBox.width / 2, aBox.y + aBox.height / 2 + 12, { steps: 4 });
     await dashboard.mouse.move(targetX, targetY, { steps: 12 });
 
+    const aId = `live-tab-${aTab.id}`;
+    const bId = `live-tab-${bTab.id}`;
+    const cId = `live-tab-${cTab.id}`;
     for (const delta of [0, 2, -2, 2, -2]) {
       await dashboard.mouse.move(targetX, targetY + delta);
       await dashboard.evaluate(() => new Promise<void>((resolve) => {
@@ -2169,12 +2261,22 @@ test.describe('Drag and drop', () => {
       const during = await readLayout();
       expect(during.tabTransforms.every((transform) => transform === 'none')).toBe(true);
       expect(during.islandTransforms.every((transform) => transform === 'none')).toBe(true);
-      expect(during.listHeight).toBeCloseTo(baseline.listHeight, 0);
-      during.rowBoxes.forEach((box, i) => {
-        expect(box.top).toBeCloseTo(baseline.rowBoxes[i].top, 0);
-        expect(box.height).toBeCloseTo(baseline.rowBoxes[i].height, 0);
+      const preview = await dashboard.evaluate(() => {
+        const rows = Array.from(document.querySelectorAll('#live-dropzone [data-root-item-id]')).sort(
+          (a, b) => (a.firstElementChild as HTMLElement).getBoundingClientRect().top - (b.firstElementChild as HTMLElement).getBoundingClientRect().top
+        );
+        const rects = rows.map((row) => (row.firstElementChild as HTMLElement).getBoundingClientRect());
+        let maxOverlap = 0;
+        for (let i = 1; i < rects.length; i += 1) maxOverlap = Math.max(maxOverlap, rects[i - 1].bottom - rects[i].top);
+        return {
+          order: rows.map((row) => row.getAttribute('data-root-item-id') ?? ''),
+          maxOverlap,
+        };
       });
-      expect(during.tabBoxes).toEqual(baseline.tabBoxes);
+      expect(preview.maxOverlap).toBeLessThanOrEqual(1);
+      expect(preview.order.indexOf(bId)).toBeGreaterThanOrEqual(0);
+      expect(preview.order.indexOf(bId)).toBeLessThan(preview.order.indexOf(cId));
+      expect(preview.order.indexOf(cId)).toBeLessThan(preview.order.indexOf(aId));
     }
     await dashboard.mouse.up();
     await expect.poll(async () => {
@@ -2234,20 +2336,31 @@ test.describe('Drag and drop', () => {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
     }));
 
-    const toVault = await dashboard.evaluate(() => {
-      const ind = document.querySelector('[data-testid="drop-indicator"]') as HTMLElement | null;
-      const r = ind?.getBoundingClientRect();
+    const liveActiveId = `live-tab-${aTab.id}`;
+    const toVault = await dashboard.evaluate(({ activeId }) => {
+      const panel = document.getElementById('vault-dropzone') as HTMLElement | null;
+      if (!panel) return null;
+      const rows = Array.from(panel.querySelectorAll<HTMLElement>('[data-root-item-id]')).sort(
+        (a, b) => (a.firstElementChild as HTMLElement).getBoundingClientRect().top - (b.firstElementChild as HTMLElement).getBoundingClientRect().top
+      );
+      const activeRow = rows.find((row) => row.querySelector(`[data-tab-id="${activeId}"]`));
+      const activeEl = activeRow?.querySelector<HTMLElement>(`[data-tab-id="${activeId}"]`);
+      const stillInLive = Boolean(document.querySelector(`#live-dropzone [data-tab-id="${activeId}"]`));
       return {
-        panel: ind?.dataset.targetPanel ?? '',
-        container: ind?.dataset.targetContainer ?? '',
-        index: ind ? Number(ind.dataset.targetIndex) : -1,
-        top: r ? r.top + r.height / 2 : -1,
+        panel: activeRow ? 'vault' : '',
+        container: activeRow ? 'root' : '',
+        index: activeRow ? rows.indexOf(activeRow) : -1,
+        isLast: Boolean(activeRow && rows.indexOf(activeRow) === rows.length - 1),
+        hasIsland: Boolean(activeEl?.closest('[data-island-id]')),
+        stillInLive,
       };
-    });
-    expect(toVault.panel).toBe('vault');
-    expect(toVault.container).toBe('root');
-    expect(toVault.index).toBe(vaultMeta.count);
-    expect(Math.abs(toVault.top - (vaultMeta.lastBottom + 1))).toBeLessThanOrEqual(3);
+    }, { activeId: liveActiveId });
+    expect(toVault?.panel).toBe('vault');
+    expect(toVault?.container).toBe('root');
+    expect(toVault?.index).toBe(vaultMeta.count);
+    expect(toVault?.isLast).toBe(true);
+    expect(toVault?.hasIsland).toBe(false);
+    expect(toVault?.stillInLive).toBe(false);
 
     await dashboard.mouse.up();
     await expect.poll(async () => {
@@ -2281,20 +2394,32 @@ test.describe('Drag and drop', () => {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
     }));
 
-    const toLive = await dashboard.evaluate(() => {
-      const ind = document.querySelector('[data-testid="drop-indicator"]') as HTMLElement | null;
-      const r = ind?.getBoundingClientRect();
+    const toLive = await dashboard.evaluate(({ title }) => {
+      const livePanel = document.getElementById('live-dropzone') as HTMLElement | null;
+      const vaultPanel = document.getElementById('vault-dropzone') as HTMLElement | null;
+      if (!livePanel || !vaultPanel) return null;
+      const rows = Array.from(livePanel.querySelectorAll<HTMLElement>('[data-root-item-id]')).sort(
+        (a, b) => (a.firstElementChild as HTMLElement).getBoundingClientRect().top - (b.firstElementChild as HTMLElement).getBoundingClientRect().top
+      );
+      const liveSpan = Array.from(livePanel.querySelectorAll('span')).find((s) => (s.textContent ?? '').trim() === title);
+      const activeEl = liveSpan?.closest<HTMLElement>('[data-tab-id]') ?? null;
+      const activeRow = activeEl?.closest<HTMLElement>('[data-root-item-id]') ?? null;
+      const inVault = Array.from(vaultPanel.querySelectorAll('span')).some((s) => (s.textContent ?? '').trim() === title);
       return {
-        panel: ind?.dataset.targetPanel ?? '',
-        container: ind?.dataset.targetContainer ?? '',
-        index: ind ? Number(ind.dataset.targetIndex) : -1,
-        top: r ? r.top + r.height / 2 : -1,
+        panel: activeEl ? 'live' : '',
+        container: activeEl ? 'root' : '',
+        index: activeEl ? rows.indexOf(activeRow as HTMLElement) : -1,
+        isLast: Boolean(activeEl && activeRow && rows.indexOf(activeRow) === rows.length - 1),
+        hasIsland: Boolean(activeEl?.closest('[data-island-id]')),
+        stillInVault: inVault,
       };
-    });
-    expect(toLive.panel).toBe('live');
-    expect(toLive.container).toBe('root');
-    expect(toLive.index).toBe(liveMeta.count);
-    expect(Math.abs(toLive.top - (liveMeta.lastBottom + 1))).toBeLessThanOrEqual(3);
+    }, { title: aTitle });
+    expect(toLive?.panel).toBe('live');
+    expect(toLive?.container).toBe('root');
+    expect(toLive?.index).toBe(liveMeta.count);
+    expect(toLive?.isLast).toBe(true);
+    expect(toLive?.hasIsland).toBe(false);
+    expect(toLive?.stillInVault).toBe(false);
 
     await dashboard.mouse.up();
     const restoredTab = await waitForTab(serviceWorker, (tab) =>
@@ -2305,8 +2430,8 @@ test.describe('Drag and drop', () => {
     const finalB = finalTabs.find((tab) => tab.id === bTab.id);
     if (!finalB) throw new Error('Missing live B tab');
     expect(restoredTab.index ?? 0).toBeGreaterThan(finalB.index ?? 0);
-    const indicatorAfterDrop = await dashboard.evaluate(() => Boolean(document.querySelector('[data-testid="drop-indicator"]')));
-    expect(indicatorAfterDrop).toBe(false);
+    await expect(dashboard.locator(`#live-dropzone [data-tab-id="live-tab-${aTab.id}"]`)).toHaveCount(0);
+    await expect(dashboard.locator(`#live-dropzone [data-tab-id="live-tab-${restoredTab.id}"]`)).toHaveCount(1);
   });
 
   test('96 dragging a root tab to reorder persists and can be undone', async ({ context, serviceWorker, dashboard }) => {
@@ -2449,17 +2574,20 @@ test.describe('Drag and drop', () => {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
     }));
 
-    const readIndicator = () => dashboard.evaluate(() => {
-      const ind = document.querySelector('[data-testid="drop-indicator"]') as HTMLElement | null;
-      const r = ind?.getBoundingClientRect();
-      const rows = Array.from(document.querySelectorAll('#live-dropzone [data-root-item-id]')) as HTMLElement[];
+    const readPreview = () => dashboard.evaluate(({ activeId: aid }) => {
+      const panel = document.getElementById('live-dropzone') as HTMLElement | null;
+      if (!panel) return null;
+      const rows = Array.from(panel.querySelectorAll<HTMLElement>('[data-root-item-id]')).sort(
+        (a, b) => (a.firstElementChild as HTMLElement).getBoundingClientRect().top - (b.firstElementChild as HTMLElement).getBoundingClientRect().top
+      );
+      const activeEl = panel.querySelector<HTMLElement>(`[data-tab-id="${aid}"]`);
+      const activeRow = activeEl?.closest<HTMLElement>('[data-root-item-id]');
+      const island = activeEl?.closest<HTMLElement>('[data-island-id]');
       return {
-        panel: ind?.dataset.targetPanel ?? '',
-        container: ind?.dataset.targetContainer ?? '',
-        index: ind ? Number(ind.dataset.targetIndex) : -1,
-        centerY: r ? r.top + r.height / 2 : -1,
-        left: r?.left ?? -1,
-        width: r?.width ?? -1,
+        panel: activeEl ? 'live' : '',
+        container: activeEl ? (island ? (island.dataset.islandId ?? '') : 'root') : '',
+        index: activeRow ? rows.indexOf(activeRow) : -1,
+        activeId: activeRow?.dataset.rootItemId ?? '',
         rows: rows.map((row) => ({
           id: row.dataset.rootItemId ?? '',
           rect: (() => {
@@ -2468,12 +2596,15 @@ test.describe('Drag and drop', () => {
           })(),
         })),
       };
-    });
+    }, { activeId: layout.activeId });
 
-    const beforeScroll = await readIndicator();
+    const beforeScroll = await readPreview();
+    if (!beforeScroll) throw new Error('Missing preview before scroll');
     expect(beforeScroll.panel).toBe('live');
     expect(beforeScroll.container).toBe('root');
     expect(beforeScroll.index).toBe(layout.targetRowIndex);
+    expect(beforeScroll.activeId).toBe(layout.activeId);
+    expect(beforeScroll.rows.length).toBe(layout.rowCount);
 
     const scrollResult = await dashboard.evaluate(async () => {
       const scrollEl = document.querySelector('[data-drop-scroll="live"]') as HTMLElement | null;
@@ -2488,24 +2619,20 @@ test.describe('Drag and drop', () => {
     if (!scrollResult) throw new Error('Missing scroll element');
     expect(scrollResult.scrollTop).toBeGreaterThan(10);
 
-    const afterScroll = await readIndicator();
+    const afterScroll = await readPreview();
+    if (!afterScroll) throw new Error('Missing preview after scroll');
     expect(afterScroll.panel).toBe('live');
     expect(afterScroll.container).toBe('root');
     expect(afterScroll.index).toBeGreaterThan(beforeScroll.index);
     expect(afterScroll.rows.length).toBe(layout.rowCount);
+    expect(afterScroll.activeId).toBe(layout.activeId);
     const remainingRows = afterScroll.rows.filter((row) => row.id !== layout.activeId && row.rect);
+    const activeRow = afterScroll.rows.find((row) => row.id === layout.activeId);
     const prevRow = afterScroll.index > 0 ? remainingRows[afterScroll.index - 1] : undefined;
     const nextRow = afterScroll.index < remainingRows.length ? remainingRows[afterScroll.index] : undefined;
-    const expectedCenterY = prevRow?.rect && nextRow?.rect
-      ? (prevRow.rect.bottom + nextRow.rect.top) / 2
-      : nextRow?.rect
-        ? nextRow.rect.top - 1
-        : prevRow?.rect
-          ? prevRow.rect.bottom + 1
-          : -1;
-    if (expectedCenterY !== -1) {
-      expect(Math.abs(afterScroll.centerY - expectedCenterY)).toBeLessThanOrEqual(3);
-    }
+    if (!activeRow?.rect) throw new Error('Missing preview active row rect');
+    if (prevRow?.rect) expect(activeRow.rect.top).toBeGreaterThanOrEqual(prevRow.rect.bottom - 1);
+    if (nextRow?.rect) expect(activeRow.rect.bottom).toBeLessThanOrEqual(nextRow.rect.top + 1);
 
     await dashboard.mouse.up();
     await expect.poll(async () => {
@@ -2582,15 +2709,25 @@ test.describe('Drag and drop', () => {
     await dashboard.mouse.move(enterX, enterLayout.groupRect.bottom - 1, { steps: 14 });
     await dashboard.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 
-    const enterIndicator = await dashboard.evaluate(() => {
-      const ind = document.querySelector('[data-testid="drop-indicator"]') as HTMLElement | null;
-      return ind ? { panel: ind.dataset.targetPanel ?? '', container: ind.dataset.targetContainer ?? '', index: Number(ind.dataset.targetIndex) } : null;
-    });
-    const enterDuring = await readLiveGeometry();
-    expect(enterIndicator).toEqual({ panel: 'live', container: `live-group-${groupId}`, index: 2 });
-    expect(enterDuring.rowIds).toEqual(enterBaseline.rowIds);
-    enterDuring.rowTops.forEach((top, i) => expect(top).toBeCloseTo(enterBaseline.rowTops[i], 0));
-    expect(enterDuring.listHeight).toBeCloseTo(enterBaseline.listHeight, 0);
+    const enterPreview = await dashboard.evaluate(({ activeId: aid }) => {
+      const panel = document.getElementById('live-dropzone') as HTMLElement | null;
+      const active = panel?.querySelector<HTMLElement>(`[data-tab-id="${aid}"]`);
+      const island = active?.closest<HTMLElement>('[data-island-id]');
+      if (!panel || !active) return null;
+      const tabs = island
+        ? Array.from(island.querySelectorAll<HTMLElement>('[data-tab-id]')).sort(
+            (a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top
+          )
+        : [];
+      const rows = Array.from(panel.querySelectorAll<HTMLElement>('[data-root-item-id]'));
+      return {
+        panel: 'live',
+        container: island ? (island.dataset.islandId ?? '') : 'root',
+        index: island ? tabs.indexOf(active) : rows.findIndex((row) => row.contains(active)),
+        tabCount: tabs.length,
+      };
+    }, { activeId: `live-tab-${uTab.id}` });
+    expect(enterPreview).toEqual({ panel: 'live', container: `live-group-${groupId}`, index: 2, tabCount: 3 });
     await dashboard.mouse.up();
 
     await expect.poll(async () => {
@@ -2616,14 +2753,27 @@ test.describe('Drag and drop', () => {
     await dashboard.mouse.move(exitX, vBox.y + vBox.height * 0.75, { steps: 12 });
     await dashboard.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 
-    const exitIndicator = await dashboard.evaluate(() => {
-      const ind = document.querySelector('[data-testid="drop-indicator"]') as HTMLElement | null;
-      return ind ? { panel: ind.dataset.targetPanel ?? '', container: ind.dataset.targetContainer ?? '', index: Number(ind.dataset.targetIndex) } : null;
-    });
-    const exitDuring = await readLiveGeometry();
-    expect(exitIndicator).toEqual({ panel: 'live', container: 'root', index: exitBaseline.rowIds.length });
-    exitDuring.rowTops.forEach((top, i) => expect(top).toBeCloseTo(exitBaseline.rowTops[i], 0));
-    expect(exitDuring.listHeight).toBeCloseTo(exitBaseline.listHeight, 0);
+    const exitPreview = await dashboard.evaluate(({ activeId: aid }) => {
+      const panel = document.getElementById('live-dropzone') as HTMLElement | null;
+      const active = panel?.querySelector<HTMLElement>(`[data-tab-id="${aid}"]`);
+      const island = active?.closest<HTMLElement>('[data-island-id]');
+      const activeRow = active?.closest<HTMLElement>('[data-root-item-id]');
+      if (!panel || !active) return null;
+      const rows = Array.from(panel.querySelectorAll<HTMLElement>('[data-root-item-id]')).sort(
+        (a, b) => (a.firstElementChild as HTMLElement).getBoundingClientRect().top - (b.firstElementChild as HTMLElement).getBoundingClientRect().top
+      );
+      return {
+        panel: 'live',
+        container: island ? (island.dataset.islandId ?? '') : 'root',
+        index: activeRow ? rows.indexOf(activeRow) : -1,
+        rowCount: rows.length,
+        isLast: Boolean(activeRow && rows.indexOf(activeRow) === rows.length - 1),
+      };
+    }, { activeId: `live-tab-${uTab.id}` });
+    expect(exitPreview).not.toBeNull();
+    expect(exitPreview?.container).toBe('root');
+    expect(exitPreview?.index, JSON.stringify({ baseline: exitBaseline.rowIds, exitPreview })).toBe(exitBaseline.rowIds.length);
+    expect(exitPreview?.isLast).toBe(true);
     await dashboard.mouse.up();
 
     await expect.poll(async () => {
@@ -2746,30 +2896,39 @@ test.describe('Drag and drop', () => {
     await dashboard.mouse.move(targetX, targetY, { steps: 12 });
     await dashboard.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 
-    const during = await dashboard.evaluate(({ targetTitle, nextTitle }) => {
-      const rows = Array.from(document.querySelectorAll('#live-dropzone [data-root-item-id]')) as HTMLElement[];
-      const findRect = (title: string) => {
-        const row = rows.find((r) => Array.from(r.querySelectorAll('span')).some((s) => (s.textContent ?? '').trim() === title));
-        const visual = row?.firstElementChild as HTMLElement | null | undefined;
-        if (!visual) return null;
-        const r = visual.getBoundingClientRect();
-        return { top: r.top, bottom: r.bottom, left: r.left, width: r.width };
-      };
-      const ind = document.querySelector('[data-testid="drop-indicator"]') as HTMLElement | null;
-      const ir = ind?.getBoundingClientRect();
+    const during = await dashboard.evaluate(({ targetTitle, nextTitle, sourceTitle }) => {
+      const panel = document.getElementById('live-dropzone') as HTMLElement | null;
+      if (!panel) return null;
+      const rows = Array.from(panel.querySelectorAll<HTMLElement>('[data-root-item-id]')).sort(
+        (a, b) => (a.firstElementChild as HTMLElement).getBoundingClientRect().top - (b.firstElementChild as HTMLElement).getBoundingClientRect().top
+      );
+      const rowTitles = (row: HTMLElement) => Array.from(row.querySelectorAll('span')).map((s) => (s.textContent ?? '').trim());
+      const targetRow = rows.find((row) => rowTitles(row).includes(targetTitle));
+      const nextRow = rows.find((row) => rowTitles(row).includes(nextTitle));
+      const activeRow = rows.find((row) => rowTitles(row).includes(sourceTitle));
+      if (!targetRow || !nextRow || !activeRow) return null;
+      const activeEl = activeRow.querySelector<HTMLElement>('[data-tab-id]');
+      const tr = (targetRow.firstElementChild as HTMLElement).getBoundingClientRect();
+      const ar = (activeRow.firstElementChild as HTMLElement).getBoundingClientRect();
+      const nr = (nextRow.firstElementChild as HTMLElement).getBoundingClientRect();
       return {
-        indicator: ind && ir ? { panel: ind.dataset.targetPanel ?? '', container: ind.dataset.targetContainer ?? '', index: Number(ind.dataset.targetIndex), centerY: ir.top + ir.height / 2 } : null,
-        targetRect: findRect(targetTitle),
-        nextRect: findRect(nextTitle),
+        container: activeEl?.closest('[data-island-id]') ? 'group' : 'root',
+        targetIndex: rows.indexOf(targetRow),
+        activeIndex: rows.indexOf(activeRow),
+        nextIndex: rows.indexOf(nextRow),
+        gapAfterTarget: ar.top - tr.bottom,
+        gapAfterActive: nr.top - ar.bottom,
       };
-    }, { targetTitle: targetEntry.title, nextTitle: nextEntry.title });
-    if (!during.indicator) throw new Error('Missing virtualized drag indicator');
-    if (!during.targetRect || !during.nextRect) throw new Error('Missing virtualized neighbor rows');
-    expect(during.indicator.panel).toBe('live');
-    expect(during.indicator.container).toBe('root');
-    expect(during.indicator.index).toBe(targetPos + 1);
-    const expectedCenterY = (during.targetRect.bottom + during.nextRect.top) / 2;
-    expect(Math.abs(during.indicator.centerY - expectedCenterY)).toBeLessThanOrEqual(3);
+    }, { targetTitle: targetEntry.title, nextTitle: nextEntry.title, sourceTitle: sourceEntry.title });
+    if (!during) throw new Error('Missing virtualized live preview');
+    expect(during.container).toBe('root');
+    expect(during.activeIndex).toBe(during.targetIndex + 1);
+    expect(during.nextIndex).toBe(during.activeIndex + 1);
+    expect(during.gapAfterTarget).toBeGreaterThanOrEqual(-1);
+    expect(during.gapAfterTarget).toBeLessThanOrEqual(16);
+    expect(during.gapAfterActive).toBeGreaterThanOrEqual(-1);
+    expect(during.gapAfterActive).toBeLessThanOrEqual(16);
+    expect(Math.abs(during.gapAfterTarget - during.gapAfterActive)).toBeLessThanOrEqual(4);
     await dashboard.mouse.up();
 
     await expect.poll(async () => {
@@ -2826,11 +2985,20 @@ test.describe('Drag and drop', () => {
     await dashboard.mouse.move(boxB.x + boxB.width / 2 + 12, boxB.y + boxB.height / 2, { steps: 4 });
     await dashboard.mouse.move(boxA.x + boxA.width / 2, boxA.y + boxA.height / 2, { steps: 12 });
     await dashboard.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-    const groupIndicator = await dashboard.evaluate(() => {
-      const ind = document.querySelector('[data-testid="drop-indicator"]') as HTMLElement | null;
-      return ind ? { panel: ind.dataset.targetPanel ?? '', container: ind.dataset.targetContainer ?? '', index: Number(ind.dataset.targetIndex) } : null;
+    const groupPreview = await dashboard.evaluate(() => {
+      const panel = document.getElementById('vault-dropzone') as HTMLElement | null;
+      if (!panel) return null;
+      const rows = Array.from(panel.querySelectorAll<HTMLElement>('[data-root-item-id]')).sort(
+        (a, b) => (a.firstElementChild as HTMLElement).getBoundingClientRect().top - (b.firstElementChild as HTMLElement).getBoundingClientRect().top
+      );
+      const order = rows.map((row) => row.getAttribute('data-root-item-id') ?? '');
+      const activeIsland = panel.querySelector('[data-island-id="vault-cfg-b"]');
+      return { panel: activeIsland ? 'vault' : '', order, activeRootIndex: order.indexOf('vault-cfg-b') };
     });
-    expect(groupIndicator).toEqual({ panel: 'vault', container: 'root', index: 0 });
+    if (!groupPreview) throw new Error('Missing vault group preview');
+    expect(groupPreview.panel).toBe('vault');
+    expect(groupPreview.order).toEqual(['vault-cfg-b', 'vault-cfg-a', 'vault-cfg-loose']);
+    expect(groupPreview.activeRootIndex).toBe(0);
     await dashboard.mouse.up();
 
     await expect.poll(async () => {
@@ -2859,11 +3027,34 @@ test.describe('Drag and drop', () => {
     await dashboard.mouse.move(looseBox.x + looseBox.width / 2, looseBox.y + looseBox.height / 2 - 12, { steps: 4 });
     await dashboard.mouse.move(x, groupARect.bottom - 1, { steps: 14 });
     await dashboard.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-    const tabIndicator = await dashboard.evaluate(() => {
-      const ind = document.querySelector('[data-testid="drop-indicator"]') as HTMLElement | null;
-      return ind ? { panel: ind.dataset.targetPanel ?? '', container: ind.dataset.targetContainer ?? '', index: Number(ind.dataset.targetIndex) } : null;
-    });
-    expect(tabIndicator).toEqual({ panel: 'vault', container: 'vault-cfg-a', index: 2 });
+    const tabPreview = await dashboard.evaluate(({ title }) => {
+      const panel = document.getElementById('vault-dropzone') as HTMLElement | null;
+      if (!panel) return null;
+      const span = Array.from(panel.querySelectorAll('span')).find((s) => (s.textContent ?? '').trim() === title);
+      const active = span?.closest<HTMLElement>('[data-tab-id]') ?? null;
+      const island = active?.closest<HTMLElement>('[data-island-id]') ?? null;
+      const tabs = island
+        ? Array.from(island.querySelectorAll<HTMLElement>('[data-tab-id]')).sort(
+            (a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top
+          )
+        : [];
+      const rows = Array.from(panel.querySelectorAll<HTMLElement>('[data-root-item-id]')).sort(
+        (a, b) => (a.firstElementChild as HTMLElement).getBoundingClientRect().top - (b.firstElementChild as HTMLElement).getBoundingClientRect().top
+      );
+      return {
+        panel: active ? 'vault' : '',
+        container: island ? (island.dataset.islandId ?? '') : 'root',
+        index: island ? tabs.indexOf(active) : -1,
+        tabCount: tabs.length,
+        rootOrder: rows.map((row) => row.getAttribute('data-root-item-id') ?? ''),
+      };
+    }, { title: looseTitle });
+    if (!tabPreview) throw new Error('Missing vault tab preview');
+    expect(tabPreview.panel).toBe('vault');
+    expect(tabPreview.container).toBe('vault-cfg-a');
+    expect(tabPreview.index).toBe(2);
+    expect(tabPreview.tabCount).toBe(3);
+    expect(tabPreview.rootOrder).toEqual(['vault-cfg-b', 'vault-cfg-a']);
     await dashboard.mouse.up();
 
     await expect.poll(async () => {
@@ -2986,6 +3177,7 @@ test.describe('Drag and drop', () => {
     expect(scrollInfo.rendered).toBeLessThan(items.length);
     expect(scrollInfo.visible.length).toBeGreaterThanOrEqual(4);
     const targetEntry = scrollInfo.visible[1];
+    const nextEntry = scrollInfo.visible[2];
     const sourceEntry = scrollInfo.visible[3];
     const targetPos = items.findIndex((item) => item.id === targetEntry.id);
     const sourcePos = items.findIndex((item) => item.id === sourceEntry.id);
@@ -3002,11 +3194,45 @@ test.describe('Drag and drop', () => {
     await dashboard.mouse.move(targetX, targetY, { steps: 12 });
     await dashboard.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 
-    const indicator = await dashboard.evaluate(() => {
-      const ind = document.querySelector('[data-testid="drop-indicator"]') as HTMLElement | null;
-      return ind ? { panel: ind.dataset.targetPanel ?? '', container: ind.dataset.targetContainer ?? '', index: Number(ind.dataset.targetIndex) } : null;
-    });
-    expect(indicator).toEqual({ panel: 'vault', container: 'root', index: targetPos + 1 });
+    const during = await dashboard.evaluate(({ targetTitle, nextTitle, sourceTitle }) => {
+      const panel = document.getElementById('vault-dropzone') as HTMLElement | null;
+      if (!panel) return null;
+      const rows = Array.from(panel.querySelectorAll<HTMLElement>('[data-root-item-id]')).sort(
+        (a, b) => (a.firstElementChild as HTMLElement).getBoundingClientRect().top - (b.firstElementChild as HTMLElement).getBoundingClientRect().top
+      );
+      const rowTitles = (row: HTMLElement) => Array.from(row.querySelectorAll('span')).map((s) => (s.textContent ?? '').trim());
+      const targetRow = rows.find((row) => rowTitles(row).includes(targetTitle));
+      const nextRow = rows.find((row) => rowTitles(row).includes(nextTitle));
+      const activeRow = rows.find((row) => rowTitles(row).includes(sourceTitle));
+      if (!targetRow || !nextRow || !activeRow) return null;
+      const activeEl = activeRow.querySelector<HTMLElement>('[data-tab-id]');
+      const tr = (targetRow.firstElementChild as HTMLElement).getBoundingClientRect();
+      const ar = (activeRow.firstElementChild as HTMLElement).getBoundingClientRect();
+      const nr = (nextRow.firstElementChild as HTMLElement).getBoundingClientRect();
+      return {
+        panel: activeEl ? 'vault' : '',
+        container: activeEl?.closest('[data-island-id]') ? 'group' : 'root',
+        activeId: activeEl?.getAttribute('data-tab-id') ?? '',
+        rootItemId: activeRow.getAttribute('data-root-item-id') ?? '',
+        targetIndex: rows.indexOf(targetRow),
+        activeIndex: rows.indexOf(activeRow),
+        nextIndex: rows.indexOf(nextRow),
+        gapAfterTarget: ar.top - tr.bottom,
+        gapAfterActive: nr.top - ar.bottom,
+      };
+    }, { targetTitle: targetEntry.title, nextTitle: nextEntry.title, sourceTitle: sourceEntry.title });
+    if (!during) throw new Error('Missing virtualized vault preview');
+    expect(during.panel).toBe('vault');
+    expect(during.container).toBe('root');
+    expect(during.activeId).toBe(sourceEntry.id);
+    expect(during.rootItemId).toBe(sourceEntry.id);
+    expect(during.activeIndex).toBe(during.targetIndex + 1);
+    expect(during.nextIndex).toBe(during.activeIndex + 1);
+    expect(during.gapAfterTarget).toBeGreaterThanOrEqual(-1);
+    expect(during.gapAfterTarget).toBeLessThanOrEqual(16);
+    expect(during.gapAfterActive).toBeGreaterThanOrEqual(-1);
+    expect(during.gapAfterActive).toBeLessThanOrEqual(16);
+    expect(Math.abs(during.gapAfterTarget - during.gapAfterActive)).toBeLessThanOrEqual(4);
     await dashboard.mouse.up();
 
     await expect.poll(async () => {
