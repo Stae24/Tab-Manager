@@ -18,6 +18,9 @@ export interface MoveTabParams {
   toGroupId: number;
   fromWindowId: number;
   toWindowId: number;
+  /** Group metadata so undo/redo can recreate a group Chrome dissolved when it became empty. */
+  fromGroup?: GroupDescriptor;
+  toGroup?: GroupDescriptor;
 }
 
 export interface MoveIslandParams {

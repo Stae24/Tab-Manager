@@ -57,6 +57,7 @@ import { Island as IslandType, Tab as TabType, UniversalId, LiveItem, VaultItem 
 import { ErrorBoundary } from './ErrorBoundary';
 import { logger } from '../utils/logger';
 import { HistoryToast } from './HistoryToast';
+import type { GroupDescriptor } from '../store/commands/types';
 import {
   DND_ACTIVATION_DISTANCE,
   DIVIDER_POSITION_MIN,
@@ -119,6 +120,17 @@ function islandsStructureMatches(current: LiveItem[], expected: LiveItem[]): boo
 
 /** Wait until the store reflects the dropped order so the preview can be removed
  * without flashing the old order first. */
+function readLiveGroupDescriptor(islands: LiveItem[], groupId: number): GroupDescriptor | undefined {
+  if (groupId === -1) return undefined;
+  const island = islands.find((item) => 'tabs' in item && parseNumericId(item.id) === groupId);
+  if (!island || !('tabs' in island)) return undefined;
+  return {
+    title: island.title || '',
+    color: island.color || 'grey',
+    collapsed: island.collapsed === true,
+  };
+}
+
 function waitForIslandsStructure(expected: LiveItem[], timeoutMs = 800): Promise<void> {
   return new Promise((resolve) => {
     let settled = false;
@@ -766,6 +778,8 @@ export const Dashboard: React.FC = () => {
         ? -1
         : (parseNumericId(target.containerId) ?? -1);
       const windowId = activeTab.windowId ?? -1;
+      const fromGroup = readLiveGroupDescriptor(snapshot.islands, fromGroupId);
+      const toGroup = readLiveGroupDescriptor(snapshot.islands, toGroupId);
 
       addPendingOperation(tabId);
       setIsLoading(true);
@@ -780,12 +794,16 @@ export const Dashboard: React.FC = () => {
             toGroupId,
             fromWindowId: windowId,
             toWindowId: windowId,
+            fromGroup,
+            toGroup,
             fingerprint: activeTab.url ? { url: activeTab.url, title: activeTab.title } : undefined,
           },
         });
         if (result.ok && !result.skipped) {
           cleanupPendingOperation();
-          await waitForIslandsStructure(nextIslands);
+          await waitForIslandsStructure(
+            nextIslands.filter((item) => !('tabs' in item && Array.isArray(item.tabs) && item.tabs.length === 0))
+          );
         }
       } finally {
         setIsLoading(false);

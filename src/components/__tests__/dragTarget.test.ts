@@ -910,6 +910,95 @@ describe('resolveKeyboardDragTarget', () => {
     expect(resolveKeyboardDragTarget(islands, vault, active, 'missing')).toBeNull();
   });
 
+  it('targets the hovered slot for cross-panel keyboard drops', () => {
+    const vaultGroup: VaultIsland = makeVaultIsland('vault-group-1', [
+      makeVaultTab('vault-tab-1'),
+      makeVaultTab('vault-tab-2', 2),
+    ]);
+    const vaultTab = makeVaultTab('vault-tab-3', 3);
+    const vaultList: VaultItem[] = [vaultGroup, vaultTab];
+    const liveTab = activeTab('live-tab-3', 'live-tab-3');
+    // Expanded group: join at the group end.
+    expect(resolveKeyboardDragTarget(islands, vaultList, liveTab, 'vault-group-1')).toEqual({
+      panel: 'vault',
+      containerId: 'vault-group-1',
+      index: 2,
+    });
+    // Tab inside a group: insert before that tab.
+    expect(resolveKeyboardDragTarget(islands, vaultList, liveTab, 'vault-tab-2')).toEqual({
+      panel: 'vault',
+      containerId: 'vault-group-1',
+      index: 1,
+    });
+    // Root tab: insert before that tab, not at the end of the panel.
+    expect(resolveKeyboardDragTarget(islands, vaultList, liveTab, 'vault-tab-3')).toEqual({
+      panel: 'vault',
+      containerId: 'root',
+      index: 1,
+    });
+    // Collapsed group: root slot before the group.
+    const collapsedVault: VaultItem[] = [{ ...vaultGroup, collapsed: true }, vaultTab];
+    expect(resolveKeyboardDragTarget(islands, collapsedVault, liveTab, 'vault-group-1')).toEqual({
+      panel: 'vault',
+      containerId: 'root',
+      index: 0,
+    });
+    expect(resolveKeyboardDragTarget(islands, collapsedVault, liveTab, 'vault-tab-2')).toEqual({
+      panel: 'vault',
+      containerId: 'root',
+      index: 0,
+    });
+    // Islands always target the root slot of the hovered root item.
+    const islandActive = activeIsland('live-group-10');
+    expect(resolveKeyboardDragTarget(islands, vaultList, islandActive, 'vault-group-1')).toEqual({
+      panel: 'vault',
+      containerId: 'root',
+      index: 0,
+    });
+    expect(resolveKeyboardDragTarget(islands, vaultList, islandActive, 'vault-tab-2')).toEqual({
+      panel: 'vault',
+      containerId: 'root',
+      index: 0,
+    });
+    expect(resolveKeyboardDragTarget(islands, vaultList, islandActive, 'vault-tab-3')).toEqual({
+      panel: 'vault',
+      containerId: 'root',
+      index: 1,
+    });
+  });
+
+  it('handles vault drags inside vault and targets live slots over items', () => {
+    const liveGroup = makeIsland(10, [makeTab(1, 10, 0), makeTab(2, 10, 1)]);
+    const liveRootTab = makeTab(3, -1, 2);
+    const liveList: LiveItem[] = [liveGroup, liveRootTab];
+    const activeVault = activeTab('vault-tab-1', 'vault-tab-1', 'vault');
+    expect(resolveKeyboardDragTarget(liveList, vault, activeVault, 'live-group-10')).toEqual({
+      panel: 'live',
+      containerId: 'live-group-10',
+      index: 2,
+    });
+    expect(resolveKeyboardDragTarget(liveList, vault, activeVault, 'live-tab-2')).toEqual({
+      panel: 'live',
+      containerId: 'live-group-10',
+      index: 1,
+    });
+    expect(resolveKeyboardDragTarget(liveList, vault, activeVault, 'live-tab-3')).toEqual({
+      panel: 'live',
+      containerId: 'root',
+      index: 1,
+    });
+    expect(resolveKeyboardDragTarget(islands, vault, activeVault, 'live-tab-3')).toEqual({
+      panel: 'live',
+      containerId: 'root',
+      index: 1,
+    });
+    expect(resolveKeyboardDragTarget(islands, vault, activeVault, 'live-tab-1')).toEqual({
+      panel: 'live',
+      containerId: 'live-group-10',
+      index: 0,
+    });
+  });
+
   it('handles vault drags inside vault and to live append', () => {
     const vaultTab = vault[0];
     const active = activeTab('vault-tab-1', 'vault-tab-1', 'vault');

@@ -157,6 +157,44 @@ async function recreateTabEntries(entries: TabRestoreEntry[]): Promise<{
   return { warnings, created, idRemap };
 }
 
+interface AppliedMoveGroup {
+  groupId: number;
+  idRemap?: Record<string, string>;
+}
+
+/** Group a moved tab, recreating the group when Chrome dissolved it after losing its last tab. */
+async function applyMoveTabGroup(
+  tabId: number,
+  groupId: number,
+  descriptor?: GroupDescriptor
+): Promise<AppliedMoveGroup> {
+  if (groupId === -1) {
+    try {
+      await tabService.ungroupTab(tabId);
+    } catch (error) {
+      logger.warn('[MoveTabHandler] Failed to ungroup tab:', error);
+    }
+    return { groupId };
+  }
+  try {
+    await tabService.groupTab(tabId, groupId);
+    return { groupId };
+  } catch (error) {
+    if (!descriptor) throw error;
+    const newGroupId = await tabService.createIsland(
+      [tabId],
+      descriptor.title,
+      descriptor.color as chrome.tabGroups.Color
+    );
+    if (newGroupId === null) throw error;
+    await applyGroupDescriptor(newGroupId, descriptor);
+    return {
+      groupId: newGroupId,
+      idRemap: newGroupId !== groupId ? { [`group:${groupId}`]: String(newGroupId) } : undefined,
+    };
+  }
+}
+
 async function handleMoveTab(record: Extract<CommandRecord, { type: 'move-tab' }>, direction: Direction): Promise<CommandResult> {
   const p = record.payload;
   const validation = await validateTabExists(p.tabId, p.fingerprint);
@@ -167,37 +205,23 @@ async function handleMoveTab(record: Extract<CommandRecord, { type: 'move-tab' }
   const targetIndex = direction === 'forward' ? p.toIndex : p.fromIndex;
   const targetGroupId = direction === 'forward' ? p.toGroupId : p.fromGroupId;
   const targetWindowId = direction === 'forward' ? p.toWindowId : p.fromWindowId;
+  const targetDescriptor = direction === 'forward' ? p.toGroup : p.fromGroup;
   const previousIndex = direction === 'forward' ? p.fromIndex : p.toIndex;
   const previousGroupId = direction === 'forward' ? p.fromGroupId : p.toGroupId;
   const previousWindowId = direction === 'forward' ? p.fromWindowId : p.toWindowId;
+  const previousDescriptor = direction === 'forward' ? p.fromGroup : p.toGroup;
   let moved = false;
 
   try {
     await tabService.moveTab(p.tabId, targetIndex, targetWindowId);
     moved = true;
-    if (targetGroupId !== -1) {
-      await tabService.groupTab(p.tabId, targetGroupId);
-    } else {
-      try {
-        await tabService.ungroupTab(p.tabId);
-      } catch (error) {
-        logger.warn('[MoveTabHandler] Failed to ungroup tab:', error);
-      }
-    }
-    return { ok: true };
+    const applied = await applyMoveTabGroup(p.tabId, targetGroupId, targetDescriptor);
+    return { ok: true, idRemap: applied.idRemap };
   } catch (error) {
     if (moved) {
       try {
         await tabService.moveTab(p.tabId, previousIndex, previousWindowId);
-        if (previousGroupId !== -1) {
-          await tabService.groupTab(p.tabId, previousGroupId);
-        } else {
-          try {
-            await tabService.ungroupTab(p.tabId);
-          } catch (rollbackError) {
-            logger.warn('[MoveTabHandler] Failed to restore ungrouped state:', rollbackError);
-          }
-        }
+        await applyMoveTabGroup(p.tabId, previousGroupId, previousDescriptor);
       } catch (rollbackError) {
         logger.warn('[MoveTabHandler] Rollback failed:', rollbackError);
       }

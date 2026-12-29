@@ -163,6 +163,31 @@ describe('command handlers', () => {
     expect(tabService.groupTab).toHaveBeenLastCalledWith(4, 10);
   });
 
+  it('recreates a dissolved source group when undoing a move out of it', async () => {
+    tabService.groupTab.mockRejectedValueOnce(new Error('No group with id: 20'));
+    tabService.createIsland.mockResolvedValueOnce(88);
+    const record: CommandRecord = {
+      type: 'move-tab',
+      payload: {
+        tabId: 5,
+        fromIndex: 2,
+        toIndex: 3,
+        fromGroupId: 20,
+        toGroupId: -1,
+        fromWindowId: 1,
+        toWindowId: 1,
+        fromGroup: { title: 'Solo Group', color: 'blue', collapsed: true },
+      },
+    };
+    const result = await executeRecord(record, 'backward', createVaultContext([]).ctx);
+    expect(result).toEqual({ ok: true, idRemap: { 'group:20': '88' } });
+    expect(tabService.moveTab).toHaveBeenCalledWith(5, 2, 1);
+    expect(tabService.groupTab).toHaveBeenCalledWith(5, 20);
+    expect(tabService.createIsland).toHaveBeenCalledWith([5], 'Solo Group', 'blue');
+    expect(tabService.updateTabGroup).toHaveBeenCalledWith(88, { title: 'Solo Group', color: 'blue' });
+    expect(tabService.updateTabGroupCollapse).toHaveBeenCalledWith(88, true);
+  });
+
   it('recreates closed tabs with new IDs on undo and closes them again on redo', async () => {
     const entries: TabRestoreEntry[] = [
       {

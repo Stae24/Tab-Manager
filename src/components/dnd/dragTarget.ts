@@ -652,15 +652,42 @@ export function resolveKeyboardDragTarget(
 
   const overPanel: DragPanel = overLive ? 'live' : 'vault';
   const overList: RootLike[] = overLive ? islands : vault;
-
-  if (overPanel !== active.sourcePanel) {
-    return { panel: overPanel, containerId: 'root', index: overList.length };
-  }
-
   const overItem = getItemAtLocation(overList, overLoc.containerId, overLoc.index);
   if (!overItem) return null;
-
   const overIsGroup = 'tabs' in overItem && Array.isArray(overItem.tabs);
+
+  if (overPanel !== active.sourcePanel) {
+    // Cross-panel keyboard drops use the hovered item's slot in the destination:
+    // islands stay at the root, tabs can join an expanded group or target a tab slot.
+    if (active.kind === 'island') {
+      const rootIndex = overLoc.containerId === 'root'
+        ? overLoc.index
+        : getRootIndexForContainer(overList, overLoc.containerId);
+      return { panel: overPanel, containerId: 'root', index: rootIndex };
+    }
+    if (overLoc.containerId === 'root' && overIsGroup) {
+      const group = overItem;
+      const tabList = 'tabs' in group && Array.isArray(group.tabs) ? group.tabs : [];
+      if (!group.collapsed) {
+        return { panel: overPanel, containerId: group.id, index: tabList.length };
+      }
+      return { panel: overPanel, containerId: 'root', index: overLoc.index };
+    }
+    if (overLoc.containerId === 'root') {
+      return { panel: overPanel, containerId: 'root', index: overLoc.index };
+    }
+    const parent = overList.find((item) => String(item.id) === String(overLoc.containerId));
+    if (!parent || !('tabs' in parent) || !Array.isArray(parent.tabs)) return null;
+    if (parent.collapsed) {
+      const rootIndex = getRootIndexForContainer(overList, overLoc.containerId);
+      return { panel: overPanel, containerId: 'root', index: rootIndex };
+    }
+    const remainingTabs = parent.tabs.filter((tab) => String(tab.id) !== active.id);
+    const overRemainingTabIndex = remainingTabs.findIndex((tab) => String(tab.id) === overStr);
+    if (overRemainingTabIndex === -1) return null;
+    return { panel: overPanel, containerId: overLoc.containerId, index: overRemainingTabIndex };
+  }
+
   const overRootId = overLoc.containerId === 'root'
     ? String(overItem.id)
     : String(overLoc.containerId);

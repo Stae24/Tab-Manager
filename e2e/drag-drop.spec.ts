@@ -664,6 +664,22 @@ async function twoFrames(dashboard: Page): Promise<void> {
   }));
 }
 
+/** Wait until the drag preview is gone so the next drag measures the settled list. */
+async function waitForPreviewCleared(dashboard: Page): Promise<void> {
+  await expect.poll(async () => dashboard.evaluate(() => {
+    for (const panelId of ['live-dropzone', 'vault-dropzone']) {
+      const panelEl = document.getElementById(panelId);
+      if (!panelEl) continue;
+      const items = Array.from(panelEl.querySelectorAll<HTMLElement>('[data-tab-id], [data-island-id]'));
+      for (const el of items) {
+        const inlineOpacity = Number(el.style.opacity);
+        if (Number.isFinite(inlineOpacity) && inlineOpacity < 1) return false;
+      }
+    }
+    return true;
+  }), { timeout: 10_000 }).toBe(true);
+}
+
 async function rowRects(
   dashboard: Page,
   panel: 'live' | 'vault'
@@ -741,6 +757,21 @@ async function panelCenterX(dashboard: Page, panel: 'live' | 'vault'): Promise<n
   return x;
 }
 
+async function dragWithinPanel(
+  dashboard: Page,
+  sourceBox: { x: number; y: number; width: number; height: number },
+  targetX: number,
+  targetY: number
+): Promise<void> {
+  const sourceX = sourceBox.x + sourceBox.width / 2;
+  const sourceY = sourceBox.y + sourceBox.height / 2;
+  await dashboard.mouse.move(sourceX, sourceY);
+  await dashboard.mouse.down();
+  await dashboard.mouse.move(sourceX + 12, sourceY, { steps: 4 });
+  await dashboard.mouse.move(targetX, targetY, { steps: 12 });
+  await twoFrames(dashboard);
+}
+
 async function dragAcrossPanels(
   dashboard: Page,
   sourceBox: { x: number; y: number; width: number; height: number },
@@ -810,6 +841,11 @@ async function activePlacement(dashboard: Page, panel: 'live' | 'vault', activeI
     };
   }, { panelName: panel, id: activeId });
 }
+
+const CORE_FORMAT_VARIANTS: Array<{ name: string; settings: Record<string, unknown> }> = [
+  { name: 'gap0-minified', settings: { tabGap: 0, groupTabGap: 0, tabDensity: 'minified' } },
+  { name: 'gap0-compact', settings: { tabGap: 0, tabDensity: 'compact' } },
+];
 
 test.describe('Drag and drop', () => {
   test('59 drags a tab inside a group to reorder it', async ({ context, serviceWorker, dashboard }) => {
@@ -2984,7 +3020,7 @@ test.describe('Drag and drop', () => {
     expect(finalTabs.find((tab) => tab.id === g2.id)?.groupId).toBe(groupId);
   });
 
-  for (const scale of [0.5, 2.0] as const) {
+  for (const scale of [0.5, 1.25, 2.0] as const) {
     test(`101 (${scale}) uiScale extremes keep indicator geometry and drop correct`, async ({ context, serviceWorker, dashboard }) => {
       await runUiScaleDragScenario(dashboard, serviceWorker, context, scale);
     });
@@ -3763,6 +3799,723 @@ test.describe('Drag and drop', () => {
       return tabs.some((tab) => tab.url === 'https://head-vault-v1.test/' || tab.url === 'https://head-vault-v2.test/');
     }, { timeout: 10_000 }).toBe(false);
     expect((await chromeTabByTitle(serviceWorker, markerTitle)).id).toBe(marker.id);
+  });
+
+  for (const variant of CORE_FORMAT_VARIANTS) {
+    test(`113 (${variant.name}) root and group tabs reorder and seam targeting at the smallest gap`, async ({ context, serviceWorker, dashboard }) => {
+      await applySettingsAndReload(dashboard, serviceWorker, variant.settings);
+      const prefix = `E2E ${variant.name}`;
+      const g1Title = `${prefix} G1`;
+      const g2Title = `${prefix} G2`;
+      const h1Title = `${prefix} H1`;
+      const h2Title = `${prefix} H2`;
+      const aTitle = `${prefix} A`;
+      const bTitle = `${prefix} B`;
+      const groupOneTitle = `${prefix} Group One`;
+      const groupTwoTitle = `${prefix} Group Two`;
+      for (const title of [g1Title, g2Title, h1Title, h2Title, aTitle, bTitle]) await createTabPage(context, title);
+      for (const title of [g1Title, g2Title, h1Title, h2Title, aTitle, bTitle]) await waitForTitle(dashboard, title);
+      const g1 = await chromeTabByTitle(serviceWorker, g1Title);
+      const g2 = await chromeTabByTitle(serviceWorker, g2Title);
+      const h1 = await chromeTabByTitle(serviceWorker, h1Title);
+      const h2 = await chromeTabByTitle(serviceWorker, h2Title);
+      const aTab = await chromeTabByTitle(serviceWorker, aTitle);
+      const bTab = await chromeTabByTitle(serviceWorker, bTitle);
+      if (g1.id === undefined || g2.id === undefined || h1.id === undefined || h2.id === undefined || aTab.id === undefined || bTab.id === undefined) {
+        throw new Error('Missing tab ids');
+      }
+      const groupOneId = await groupRealTabs(serviceWorker, [g1.id, g2.id], groupOneTitle);
+      const groupTwoId = await groupRealTabs(serviceWorker, [h1.id, h2.id], groupTwoTitle);
+      await waitForTitle(dashboard, groupOneTitle);
+      await waitForTitle(dashboard, groupTwoTitle);
+
+      // Root tab reorder.
+      const aBox = await waitForStableBox(cardForTitleInPanel(dashboard, '#live-dropzone', aTitle));
+      const bRect = await tabRectByTitle(dashboard, 'live', bTitle);
+      const aActiveId = `live-tab-${aTab.id}`;
+      const bId = `live-tab-${bTab.id}`;
+      await dragWithinPanel(dashboard, aBox, aBox.x + aBox.width / 2, bRect.top + bRect.height * 0.75);
+      const rootPreview = await activePlacement(dashboard, 'live', aActiveId);
+      if (!rootPreview) throw new Error('Missing root reorder preview');
+      expect(rootPreview.container).toBe('root');
+      expect(rootPreview.rootOrder.slice(-2)).toEqual([bId, aActiveId]);
+      await dashboard.mouse.up();
+      await expect.poll(async () => {
+        const tabs = await getChromeTabs(serviceWorker);
+        return (tabs.find((tab) => tab.id === aTab.id)?.index ?? -1) > (tabs.find((tab) => tab.id === bTab.id)?.index ?? -1);
+      }, { timeout: 10_000 }).toBe(true);
+      await waitForPreviewCleared(dashboard);
+
+      // Group header reorder.
+      const headerOne = await waitForStableBox(groupHeaderForTitle(dashboard, groupOneTitle));
+      const headerTwoBox = await waitForStableBox(groupHeaderForTitle(dashboard, groupTwoTitle));
+      await dragWithinPanel(dashboard, headerOne, headerTwoBox.x + headerTwoBox.width / 2, headerTwoBox.y + headerTwoBox.height / 2);
+      const groupOneActiveId = `live-group-${groupOneId}`;
+      const groupTwoIdStr = `live-group-${groupTwoId}`;
+      const groupPreview = await activePlacement(dashboard, 'live', groupOneActiveId);
+      if (!groupPreview) throw new Error('Missing group reorder preview');
+      expect(groupPreview.container).toBe('root');
+      expect(groupPreview.rootOrder.indexOf(groupTwoIdStr)).toBeLessThan(groupPreview.rootOrder.indexOf(groupOneActiveId));
+      await dashboard.mouse.up();
+      await expect.poll(async () => {
+        const [one, two] = await Promise.all([
+          groupHeaderForTitle(dashboard, groupOneTitle).boundingBox(),
+          groupHeaderForTitle(dashboard, groupTwoTitle).boundingBox(),
+        ]);
+        return one && two ? two.y < one.y : false;
+      }, { timeout: 10_000 }).toBe(true);
+      await waitForPreviewCleared(dashboard);
+
+      // Root tab dropped on the zero-gap seam between the two expanded groups.
+      const groupTwoRect = await rowRectByTitle(dashboard, 'live', groupTwoTitle);
+      const groupOneRect = await rowRectByTitle(dashboard, 'live', groupOneTitle);
+      const seamY = (groupTwoRect.bottom + groupOneRect.top) / 2;
+      const seamX = groupTwoRect.left + groupTwoRect.width / 2;
+      const bBox = await waitForStableBox(cardForTitleInPanel(dashboard, '#live-dropzone', bTitle));
+      const bActiveId = `live-tab-${bTab.id}`;
+      await dragWithinPanel(dashboard, bBox, seamX, seamY);
+      const seamPreview = await activePlacement(dashboard, 'live', bActiveId);
+      if (!seamPreview) throw new Error('Missing seam preview');
+      expect(seamPreview.container).toBe('root');
+      expect(seamPreview.rootOrder.indexOf(bActiveId)).toBe(seamPreview.rootOrder.indexOf(groupTwoIdStr) + 1);
+      expect(seamPreview.rootOrder.indexOf(bActiveId)).toBe(seamPreview.rootOrder.indexOf(groupOneActiveId) - 1);
+      await dashboard.mouse.up();
+      await expect.poll(async () => {
+        const tabs = await getChromeTabs(serviceWorker);
+        const finalB = tabs.find((tab) => tab.id === bTab.id);
+        const finalH2 = tabs.find((tab) => tab.id === h2.id);
+        const finalG1 = tabs.find((tab) => tab.id === g1.id);
+        if (!finalB || !finalH2 || !finalG1) return false;
+        return finalB.groupId === -1 && (finalH2.index ?? 0) < (finalB.index ?? 0) && (finalB.index ?? 0) < (finalG1.index ?? 0);
+      }, { timeout: 10_000 }).toBe(true);
+    });
+
+    test(`114 (${variant.name}) group border entry and exit work at the smallest gap`, async ({ context, serviceWorker, dashboard }) => {
+      await applySettingsAndReload(dashboard, serviceWorker, variant.settings);
+      const prefix = `E2E ${variant.name} Border`;
+      const g1Title = `${prefix} G1`;
+      const g2Title = `${prefix} G2`;
+      const r1Title = `${prefix} R1`;
+      const r2Title = `${prefix} R2`;
+      const groupTitle = `${prefix} Group`;
+      for (const title of [g1Title, g2Title, r1Title, r2Title]) await createTabPage(context, title);
+      for (const title of [g1Title, g2Title, r1Title, r2Title]) await waitForTitle(dashboard, title);
+      const g1 = await chromeTabByTitle(serviceWorker, g1Title);
+      const g2 = await chromeTabByTitle(serviceWorker, g2Title);
+      const r1 = await chromeTabByTitle(serviceWorker, r1Title);
+      const r2 = await chromeTabByTitle(serviceWorker, r2Title);
+      if (g1.id === undefined || g2.id === undefined || r1.id === undefined || r2.id === undefined) throw new Error('Missing tab ids');
+      const groupId = await groupRealTabs(serviceWorker, [g1.id, g2.id], groupTitle);
+      await waitForTitle(dashboard, groupTitle);
+      const liveGroupId = `live-group-${groupId}`;
+
+      // Enter at the group bottom border.
+      const r2Box = await waitForStableBox(cardForTitleInPanel(dashboard, '#live-dropzone', r2Title));
+      const groupRect = await rowRectByTitle(dashboard, 'live', groupTitle);
+      const g2Rect = await tabRectByTitle(dashboard, 'live', g2Title);
+      const r2ActiveId = `live-tab-${r2.id}`;
+      await dragWithinPanel(dashboard, r2Box, g2Rect.left + g2Rect.width / 2, groupRect.bottom - 1);
+      const enterPreview = await activePlacement(dashboard, 'live', r2ActiveId);
+      if (!enterPreview) throw new Error('Missing group entry preview');
+      expect(enterPreview.container).toBe(liveGroupId);
+      expect(enterPreview.index).toBe(2);
+      expect(enterPreview.tabCount).toBe(3);
+      await dashboard.mouse.up();
+      await expect.poll(async () => {
+        const tabs = await getChromeTabs(serviceWorker);
+        const finalR2 = tabs.find((tab) => tab.id === r2.id);
+        const finalG1 = tabs.find((tab) => tab.id === g1.id);
+        const finalG2 = tabs.find((tab) => tab.id === g2.id);
+        if (!finalR2 || !finalG1 || !finalG2) return null;
+        return {
+          groupId: finalR2.groupId === groupId,
+          order: [finalG1.index, finalG2.index, finalR2.index].join(','),
+          ascending: (finalG1.index ?? 0) < (finalG2.index ?? 0) && (finalG2.index ?? 0) < (finalR2.index ?? 0),
+        };
+      }, { timeout: 10_000 }).toEqual({ groupId: true, order: expect.any(String), ascending: true });
+      await waitForPreviewCleared(dashboard);
+
+      // Exit 1px below the group bottom border.
+      const r2InGroupBox = await waitForStableBox(cardForTitleInPanel(dashboard, '#live-dropzone', r2Title));
+      const groupAfterRect = await rowRectByTitle(dashboard, 'live', groupTitle);
+      const g2AfterRect = await tabRectByTitle(dashboard, 'live', g2Title);
+      await dragWithinPanel(dashboard, r2InGroupBox, g2AfterRect.left + g2AfterRect.width / 2, groupAfterRect.bottom + 1);
+      const exitPreview = await activePlacement(dashboard, 'live', r2ActiveId);
+      if (!exitPreview) throw new Error('Missing group exit preview');
+      expect(exitPreview.container).toBe('root');
+      expect(exitPreview.rootOrder.indexOf(r2ActiveId)).toBe(exitPreview.rootOrder.indexOf(liveGroupId) + 1);
+      expect(exitPreview.rootOrder[exitPreview.rootOrder.indexOf(r2ActiveId) + 1]).toBe(`live-tab-${r1.id}`);
+      await dashboard.mouse.up();
+      await expect.poll(async () => {
+        const tabs = await getChromeTabs(serviceWorker);
+        const finalR2 = tabs.find((tab) => tab.id === r2.id);
+        const finalG2 = tabs.find((tab) => tab.id === g2.id);
+        const finalR1 = tabs.find((tab) => tab.id === r1.id);
+        if (!finalR2 || !finalG2 || !finalR1) return false;
+        return finalR2.groupId === -1 && (finalG2.index ?? 0) < (finalR2.index ?? 0) && (finalR2.index ?? 0) < (finalR1.index ?? 0);
+      }, { timeout: 10_000 }).toBe(true);
+    });
+
+    test(`115 (${variant.name}) cross-panel drags target root and group slots in both directions`, async ({ context, serviceWorker, dashboard }) => {
+      const prefix = `E2E ${variant.name} Cross`;
+      const vaultGroupId = 'vault-var-g';
+      const vaultLooseId = 'vault-var-loose';
+      const vaultGroupTitle = `${prefix} Vault Group`;
+      const vaultLooseTitle = `${prefix} Vault Loose`;
+      const v1Title = `${prefix} V1`;
+      const v2Title = `${prefix} V2`;
+      await routeHtmlPage(context, 'https://var-v1.test/', v1Title);
+      await seedLocalVault(serviceWorker, [
+        makeVaultGroup(vaultGroupId, vaultGroupTitle, [
+          makeVaultTab('vault-var-v1', v1Title, 'https://var-v1.test/'),
+          makeVaultTab('vault-var-v2', v2Title, 'https://var-v2.test/'),
+        ]),
+        makeVaultTab(vaultLooseId, vaultLooseTitle, 'https://var-loose.test/'),
+      ], variant.settings);
+      await dashboard.reload();
+      await dashboard.waitForLoadState('domcontentloaded');
+      await expect(dashboard.locator('#vault-dropzone').getByText(vaultLooseTitle, { exact: true })).toBeVisible({ timeout: 10_000 });
+      await expect(dashboard.locator('#vault-dropzone').getByText(v2Title, { exact: true })).toBeVisible({ timeout: 10_000 });
+
+      const lg1Title = `${prefix} LG1`;
+      const lg2Title = `${prefix} LG2`;
+      const s1Title = `${prefix} S1`;
+      const s2Title = `${prefix} S2`;
+      const liveGroupTitle = `${prefix} Live Group`;
+      for (const title of [lg1Title, lg2Title, s1Title, s2Title]) await createTabPage(context, title);
+      for (const title of [lg1Title, lg2Title, s1Title, s2Title]) await waitForTitle(dashboard, title);
+      const lg1 = await chromeTabByTitle(serviceWorker, lg1Title);
+      const lg2 = await chromeTabByTitle(serviceWorker, lg2Title);
+      const s1 = await chromeTabByTitle(serviceWorker, s1Title);
+      const s2 = await chromeTabByTitle(serviceWorker, s2Title);
+      if (lg1.id === undefined || lg2.id === undefined || s1.id === undefined || s2.id === undefined) throw new Error('Missing tab ids');
+      const liveGroupNum = await groupRealTabs(serviceWorker, [lg1.id, lg2.id], liveGroupTitle);
+      await waitForTitle(dashboard, liveGroupTitle);
+      const liveGroupId = `live-group-${liveGroupNum}`;
+
+      // Live -> vault root slot between the vault group and the loose tab.
+      const looseRow = await rowRectByTitle(dashboard, 'vault', vaultLooseTitle);
+      const vaultX = await panelCenterX(dashboard, 'vault');
+      const s1Box = await waitForStableBox(cardForTitleInPanel(dashboard, '#live-dropzone', s1Title));
+      const s1ActiveId = `live-tab-${s1.id}`;
+      await dragAcrossPanels(dashboard, s1Box, vaultX, looseRow.top + Math.min(2, looseRow.height / 3));
+      const toVault = await activePlacement(dashboard, 'vault', s1ActiveId);
+      if (!toVault) throw new Error('Missing vault root preview');
+      expect(toVault.container).toBe('root');
+      expect(toVault.index).toBe(1);
+      expect(toVault.rootOrder).toEqual([vaultGroupId, s1ActiveId, vaultLooseId]);
+      expect((await activePlacement(dashboard, 'live', s1ActiveId))?.inPanel).toBe(false);
+      await dashboard.mouse.up();
+      await expect.poll(async () => {
+        const items = await readLocalStorage<Array<{ title?: string }>>(serviceWorker, 'vault_local');
+        return (items ?? []).map((item) => item.title).join(',');
+      }, { timeout: 10_000 }).toBe(`${vaultGroupTitle},${s1Title},${vaultLooseTitle}`);
+      await expect.poll(async () => {
+        const tabs = await getChromeTabs(serviceWorker);
+        return !tabs.some((tab) => tab.id === s1.id);
+      }, { timeout: 10_000 }).toBe(true);
+      await waitForPreviewCleared(dashboard);
+
+      // Live -> vault expanded group slot.
+      const v2Rect = await tabRectByTitle(dashboard, 'vault', v2Title);
+      const s2Box = await waitForStableBox(cardForTitleInPanel(dashboard, '#live-dropzone', s2Title));
+      const s2ActiveId = `live-tab-${s2.id}`;
+      await dragAcrossPanels(dashboard, s2Box, v2Rect.left + v2Rect.width / 2, v2Rect.top + Math.min(2, v2Rect.height / 3));
+      const toVaultGroup = await activePlacement(dashboard, 'vault', s2ActiveId);
+      if (!toVaultGroup) throw new Error('Missing vault group preview');
+      expect(toVaultGroup.container).toBe(vaultGroupId);
+      expect(toVaultGroup.index).toBe(1);
+      expect(toVaultGroup.tabCount).toBe(3);
+      expect(toVaultGroup.rootOrder).toHaveLength(3);
+      expect(toVaultGroup.rootOrder[0]).toBe(vaultGroupId);
+      expect(toVaultGroup.rootOrder[2]).toBe(vaultLooseId);
+      await dashboard.mouse.up();
+      await expect.poll(async () => {
+        const items = await readLocalStorage<Array<{ id?: string; tabs?: Array<{ title?: string }> }>>(serviceWorker, 'vault_local');
+        const root = items ?? [];
+        const group = root.find((item) => item.id === vaultGroupId);
+        return {
+          count: root.length,
+          first: root[0]?.id,
+          last: root[2]?.id,
+          tabs: (group?.tabs ?? []).map((tab) => tab.title).join(','),
+        };
+      }, { timeout: 10_000 }).toEqual({ count: 3, first: vaultGroupId, last: vaultLooseId, tabs: `${v1Title},${s2Title},${v2Title}` });
+      await waitForPreviewCleared(dashboard);
+
+      // Vault -> live root slot before the live group (its header area).
+      const liveGroupRect = await rowRectByTitle(dashboard, 'live', liveGroupTitle);
+      const liveX = await panelCenterX(dashboard, 'live');
+      const looseCardBox = await waitForStableBox(cardForTitleInPanel(dashboard, '#vault-dropzone', vaultLooseTitle));
+      const liveOrderBefore = await rootOrder(dashboard, 'live');
+      await dragAcrossPanels(dashboard, looseCardBox, liveX, liveGroupRect.top + 2);
+      const toLive = await activePlacement(dashboard, 'live', vaultLooseId);
+      if (!toLive) throw new Error('Missing live root preview');
+      expect(toLive.container).toBe('root');
+      expect(toLive.index).toBe(liveOrderBefore.indexOf(liveGroupId));
+      expect(toLive.rootOrder).toEqual([liveOrderBefore[0], liveOrderBefore[1], vaultLooseId, liveGroupId]);
+      expect((await activePlacement(dashboard, 'vault', vaultLooseId))?.inPanel).toBe(false);
+      await dashboard.mouse.up();
+      const restoredLoose = await waitForTab(serviceWorker, (tab) => tab.url === 'https://var-loose.test/', 'restored vault loose tab not found');
+      expect(restoredLoose.groupId).toBe(-1);
+      expect(restoredLoose.index).toBe(liveOrderBefore.indexOf(liveGroupId));
+      await expect.poll(async () => {
+        const items = await readLocalStorage<Array<{ title?: string }>>(serviceWorker, 'vault_local');
+        return (items ?? []).map((item) => item.title).join(',');
+      }, { timeout: 10_000 }).toBe(`${vaultGroupTitle},${s1Title}`);
+      await waitForPreviewCleared(dashboard);
+
+      // Vault group tab -> live expanded group slot.
+      const lg2Rect = await tabRectByTitle(dashboard, 'live', lg2Title);
+      const v1Box = await waitForStableBox(cardForTitleInPanel(dashboard, '#vault-dropzone', v1Title));
+      const liveOrderGroup = await rootOrder(dashboard, 'live');
+      await dragAcrossPanels(dashboard, v1Box, liveX, lg2Rect.top + Math.min(2, lg2Rect.height / 3));
+      const toLiveGroup = await activePlacement(dashboard, 'live', 'vault-var-v1');
+      if (!toLiveGroup) throw new Error('Missing live group preview');
+      expect(toLiveGroup.container).toBe(liveGroupId);
+      expect(toLiveGroup.index).toBe(1);
+      expect(toLiveGroup.tabCount).toBe(3);
+      expect(toLiveGroup.rootOrder).toEqual(liveOrderGroup);
+      await dashboard.mouse.up();
+      await expect.poll(async () => {
+        return serviceWorker.evaluate(async () => {
+          const tabs = await chrome.tabs.query({});
+          const restored = tabs.find((tab) => tab.url === 'https://var-v1.test/');
+          const lg1Tab = tabs.find((tab) => tab.title === 'E2E gap0-minified Cross LG1' || tab.title === 'E2E gap0-compact Cross LG1');
+          const lg2Tab = tabs.find((tab) => tab.title === 'E2E gap0-minified Cross LG2' || tab.title === 'E2E gap0-compact Cross LG2');
+          if (!restored || !lg1Tab || !lg2Tab) return null;
+          const sorted = [...tabs].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+          return {
+            sameGroup: restored.groupId !== -1 && restored.groupId === lg1Tab.groupId && restored.groupId === lg2Tab.groupId,
+            order: sorted
+              .filter((tab) => tab.groupId === restored.groupId && restored.groupId !== -1)
+              .map((tab) => (tab.id === restored.id ? 'restored' : tab.title === lg1Tab.title ? 'LG1' : 'LG2'))
+              .join(','),
+            indexBetween: (lg1Tab.index ?? 0) < (restored.index ?? 0) && (restored.index ?? 0) < (lg2Tab.index ?? 0),
+          };
+        });
+      }, { timeout: 10_000 }).toEqual({ sameGroup: true, order: 'LG1,restored,LG2', indexBetween: true });
+      await expect.poll(async () => {
+        const items = await readLocalStorage<Array<{ title?: string; tabs?: Array<{ id?: string }> }>>(serviceWorker, 'vault_local');
+        const firstTabs = (items?.[0]?.tabs ?? []).map((tab) => tab.id ?? '');
+        return {
+          titles: (items ?? []).map((item) => item.title),
+          firstTabsCount: firstTabs.length,
+          insertedTab: firstTabs[0]?.startsWith('vault-live-tab-') ?? false,
+          lastTab: firstTabs[firstTabs.length - 1],
+        };
+      }, { timeout: 10_000 }).toEqual({ titles: [vaultGroupTitle, s1Title], firstTabsCount: 2, insertedTab: true, lastTab: 'vault-var-v2' });
+      await waitForPreviewCleared(dashboard);
+    });
+
+    test(`116 (${variant.name}) live group header dropped on the vault lands at the hovered root slot and undo restores it`, async ({ context, serviceWorker, dashboard }) => {
+      const prefix = `E2E ${variant.name} Header`;
+      const vaultGroupId = 'vault-varh-g';
+      const vaultLooseId = 'vault-varh-loose';
+      const vaultGroupTitle = `${prefix} Vault Group`;
+      const vaultLooseTitle = `${prefix} Vault Loose`;
+      const vaultV1Title = `${prefix} Vault V1`;
+      await seedLocalVault(serviceWorker, [
+        makeVaultGroup(vaultGroupId, vaultGroupTitle, [
+          makeVaultTab('vault-varh-v1', vaultV1Title, 'https://varh-v1.test/'),
+        ]),
+        makeVaultTab(vaultLooseId, vaultLooseTitle, 'https://varh-loose.test/'),
+      ], variant.settings);
+      await dashboard.reload();
+      await dashboard.waitForLoadState('domcontentloaded');
+      await expect(dashboard.locator('#vault-dropzone').getByText(vaultLooseTitle, { exact: true })).toBeVisible({ timeout: 10_000 });
+
+      const l1Title = `${prefix} L1`;
+      const l2Title = `${prefix} L2`;
+      const liveGroupTitle = `${prefix} Live Group`;
+      for (const title of [l1Title, l2Title]) await createTabPage(context, title);
+      for (const title of [l1Title, l2Title]) await waitForTitle(dashboard, title);
+      const l1 = await chromeTabByTitle(serviceWorker, l1Title);
+      const l2 = await chromeTabByTitle(serviceWorker, l2Title);
+      if (l1.id === undefined || l2.id === undefined) throw new Error('Missing live tab ids');
+      const liveGroupNum = await groupRealTabs(serviceWorker, [l1.id, l2.id], liveGroupTitle);
+      await waitForTitle(dashboard, liveGroupTitle);
+      const liveGroupId = `live-group-${liveGroupNum}`;
+
+      const looseRow = await rowRectByTitle(dashboard, 'vault', vaultLooseTitle);
+      const vaultX = await panelCenterX(dashboard, 'vault');
+      const headerBox = await waitForStableBox(groupHeaderForTitle(dashboard, liveGroupTitle));
+      await dragAcrossPanels(dashboard, headerBox, vaultX, looseRow.top + Math.min(2, looseRow.height / 3));
+      const preview = await activePlacement(dashboard, 'vault', liveGroupId);
+      if (!preview) throw new Error('Missing vault header preview');
+      expect(preview.container).toBe('root');
+      expect(preview.index).toBe(1);
+      expect(preview.tabCount).toBe(2);
+      expect(preview.rootOrder).toEqual([vaultGroupId, liveGroupId, vaultLooseId]);
+      expect((await activePlacement(dashboard, 'live', liveGroupId))?.inPanel).toBe(false);
+      await dashboard.mouse.up();
+      await expect.poll(async () => {
+        const items = await readLocalStorage<Array<{ title?: string }>>(serviceWorker, 'vault_local');
+        return (items ?? []).map((item) => item.title).join(',');
+      }, { timeout: 10_000 }).toBe(`${vaultGroupTitle},${liveGroupTitle},${vaultLooseTitle}`);
+      await expect.poll(async () => {
+        const tabs = await getChromeTabs(serviceWorker);
+        return !tabs.some((tab) => tab.id === l1.id || tab.id === l2.id);
+      }, { timeout: 10_000 }).toBe(true);
+      await waitForPreviewCleared(dashboard);
+
+      const undoButton = dashboard.getByTestId('sidebar-undo');
+      await expect(undoButton).toBeEnabled({ timeout: 10_000 });
+      await undoButton.click();
+      await expect.poll(async () => {
+        const items = await readLocalStorage<Array<{ id?: string }>>(serviceWorker, 'vault_local');
+        return (items ?? []).map((item) => item.id).join(',');
+      }, { timeout: 10_000 }).toBe(`${vaultGroupId},${vaultLooseId}`);
+      await expect.poll(async () => {
+        return serviceWorker.evaluate(async ({ l1Title: t1, l2Title: t2, expectedGroupTitle }) => {
+          const tabs = await chrome.tabs.query({});
+          const one = tabs.find((tab) => tab.title === t1);
+          const two = tabs.find((tab) => tab.title === t2);
+          if (!one || !two) return null;
+          if (one.groupId === -1 || one.groupId !== two.groupId) return null;
+          const group = await chrome.tabGroups.get(one.groupId);
+          return { title: group.title, order: [one.index, two.index].join(',') };
+        }, { l1Title, l2Title, expectedGroupTitle: liveGroupTitle });
+      }, { timeout: 10_000 }).toEqual({ title: liveGroupTitle, order: expect.any(String) });
+    });
+    test(`118 (${variant.name}) collapsed groups keep root slots for local and cross-panel drags`, async ({ context, serviceWorker, dashboard }) => {
+      const prefix = `E2E ${variant.name} Collapsed`;
+      const vaultGroupId = 'vault-coll-g';
+      const vaultGroupTitle = `${prefix} Vault Group`;
+      const vc1Title = `${prefix} VC1`;
+      const vc2Title = `${prefix} VC2`;
+      const vaultLooseId = 'vault-coll-loose';
+      const vaultLooseTitle = `${prefix} Vault Loose`;
+      await routeHtmlPage(context, 'https://coll-vc1.test/', vc1Title);
+      const vaultGroup = {
+        ...makeVaultGroup(vaultGroupId, vaultGroupTitle, [
+          makeVaultTab('vault-coll-vc1', vc1Title, 'https://coll-vc1.test/'),
+          makeVaultTab('vault-coll-vc2', vc2Title, 'https://coll-vc2.test/'),
+        ]),
+        collapsed: true,
+      };
+      await seedLocalVault(serviceWorker, [
+        vaultGroup,
+        makeVaultTab(vaultLooseId, vaultLooseTitle, 'https://coll-loose.test/'),
+      ], variant.settings);
+
+      const g1Title = `${prefix} G1`;
+      const g2Title = `${prefix} G2`;
+      const l1Title = `${prefix} L1`;
+      const l2Title = `${prefix} L2`;
+      const liveGroupTitle = `${prefix} Live Group`;
+      for (const title of [g1Title, g2Title, l1Title, l2Title]) await createTabPage(context, title);
+      for (const title of [g1Title, g2Title, l1Title, l2Title]) await waitForTitle(dashboard, title);
+      const g1 = await chromeTabByTitle(serviceWorker, g1Title);
+      const g2 = await chromeTabByTitle(serviceWorker, g2Title);
+      const l1 = await chromeTabByTitle(serviceWorker, l1Title);
+      const l2 = await chromeTabByTitle(serviceWorker, l2Title);
+      if (g1.id === undefined || g2.id === undefined || l1.id === undefined || l2.id === undefined) throw new Error('Missing tab ids');
+      const liveGroupNum = await groupRealTabs(serviceWorker, [g1.id, g2.id], liveGroupTitle);
+      await serviceWorker.evaluate(async (id) => {
+        await chrome.tabGroups.update(id, { collapsed: true });
+      }, liveGroupNum);
+      await dashboard.reload();
+      await dashboard.waitForLoadState('domcontentloaded');
+      await expect(dashboard.locator('#vault-dropzone').getByText(vaultLooseTitle, { exact: true })).toBeVisible({ timeout: 10_000 });
+      await waitForTitle(dashboard, vaultGroupTitle);
+      await waitForTitle(dashboard, liveGroupTitle);
+      await expect(dashboard.locator('#live-dropzone').getByText(g1Title, { exact: true })).toHaveCount(0);
+      await expect(dashboard.locator('#vault-dropzone').getByText(vc1Title, { exact: true })).toHaveCount(0);
+
+      // Vault loose tab -> live collapsed group: root slot before the group.
+      const liveGroupRect = await rowRectByTitle(dashboard, 'live', liveGroupTitle);
+      const liveX = await panelCenterX(dashboard, 'live');
+      const looseBox = await waitForStableBox(cardForTitleInPanel(dashboard, '#vault-dropzone', vaultLooseTitle));
+      const liveOrderBefore = await rootOrder(dashboard, 'live');
+      const groupSlot = liveOrderBefore.indexOf(`live-group-${liveGroupNum}`);
+      expect(groupSlot).toBeGreaterThanOrEqual(1);
+      await dragAcrossPanels(dashboard, looseBox, liveX, liveGroupRect.top + liveGroupRect.height * 0.25);
+      const toLivePreview = await activePlacement(dashboard, 'live', vaultLooseId);
+      if (!toLivePreview) throw new Error('Missing collapsed live group preview');
+      expect(toLivePreview.container).toBe('root');
+      expect(toLivePreview.index).toBe(groupSlot);
+      expect(toLivePreview.rootOrder).toEqual([
+        ...liveOrderBefore.slice(0, groupSlot),
+        vaultLooseId,
+        ...liveOrderBefore.slice(groupSlot),
+      ]);
+      expect((await activePlacement(dashboard, 'vault', vaultLooseId))?.inPanel).toBe(false);
+      await dashboard.mouse.up();
+      const restored = await waitForTab(serviceWorker, (tab) => tab.url === 'https://coll-loose.test/', 'restored collapsed-target tab not found');
+      expect(restored.groupId).toBe(-1);
+      expect(restored.index).toBe(groupSlot);
+      const liveGroupState = await serviceWorker.evaluate(async (id) => {
+        const tabs = await chrome.tabs.query({});
+        const group = (await chrome.tabGroups.query({})).find((entry) => entry.id === id);
+        return group
+          ? {
+              collapsed: group.collapsed,
+              title: group.title,
+              tabs: tabs.filter((tab) => tab.groupId === id).sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map((tab) => tab.id),
+            }
+          : null;
+      }, liveGroupNum);
+      expect(liveGroupState).toEqual({ collapsed: true, title: liveGroupTitle, tabs: [g1.id, g2.id] });
+      await expect.poll(async () => {
+        const items = await readLocalStorage<Array<{ id?: string; collapsed?: boolean; tabs?: Array<{ id?: string }> }>>(serviceWorker, 'vault_local');
+        const group = items?.find((item) => item.id === vaultGroupId);
+        return { root: (items ?? []).map((item) => item.id).join(','), collapsed: group?.collapsed, tabs: (group?.tabs ?? []).map((tab) => tab.id).join(',') };
+      }, { timeout: 10_000 }).toEqual({ root: vaultGroupId, collapsed: true, tabs: 'vault-coll-vc1,vault-coll-vc2' });
+      await waitForPreviewCleared(dashboard);
+
+      // Live root tab -> vault collapsed group: root slot before the group, not inside it.
+      const vaultGroupRect = await rowRectByTitle(dashboard, 'vault', vaultGroupTitle);
+      const vaultX = await panelCenterX(dashboard, 'vault');
+      const l1Box = await waitForStableBox(cardForTitleInPanel(dashboard, '#live-dropzone', l1Title));
+      const l1ActiveId = `live-tab-${l1.id}`;
+      const liveOrderNow = await rootOrder(dashboard, 'live');
+      await dragAcrossPanels(dashboard, l1Box, vaultX, vaultGroupRect.top + vaultGroupRect.height * 0.25);
+      const toVaultPreview = await activePlacement(dashboard, 'vault', l1ActiveId);
+      if (!toVaultPreview) throw new Error('Missing collapsed vault group preview');
+      expect(toVaultPreview.container).toBe('root');
+      expect(toVaultPreview.index).toBe(0);
+      expect(toVaultPreview.rootOrder).toEqual([l1ActiveId, vaultGroupId]);
+      expect((await activePlacement(dashboard, 'live', l1ActiveId))?.inPanel).toBe(false);
+      await dashboard.mouse.up();
+      await expect.poll(async () => {
+        const items = await readLocalStorage<Array<{ id?: string; title?: string; collapsed?: boolean; tabs?: Array<{ id?: string }> }>>(serviceWorker, 'vault_local');
+        const group = items?.find((item) => item.id === vaultGroupId);
+        return {
+          rootTitles: (items ?? []).map((item) => item.title).join(','),
+          groupCollapsed: group?.collapsed,
+          groupTabs: (group?.tabs ?? []).map((tab) => tab.id).join(','),
+        };
+      }, { timeout: 10_000 }).toEqual({ rootTitles: `${l1Title},${vaultGroupTitle}`, groupCollapsed: true, groupTabs: 'vault-coll-vc1,vault-coll-vc2' });
+      await expect.poll(async () => {
+        const tabs = await getChromeTabs(serviceWorker);
+        return !tabs.some((tab) => tab.id === l1.id);
+      }, { timeout: 10_000 }).toBe(true);
+      const liveStructure = await serviceWorker.evaluate(async ({ groupId, l1Id }) => {
+        const tabs = await chrome.tabs.query({});
+        const group = (await chrome.tabGroups.query({})).find((entry) => entry.id === groupId);
+        return {
+          collapsed: group?.collapsed,
+          liveOrder: tabs.filter((tab) => tab.id !== l1Id).sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map((tab) => tab.id),
+        };
+      }, { groupId: liveGroupNum, l1Id: l1.id });
+      expect(liveStructure.collapsed).toBe(true);
+      expect(liveStructure.liveOrder).not.toContain(l1.id);
+      expect(liveStructure.liveOrder.indexOf(g1.id)).toBeLessThanOrEqual(liveStructure.liveOrder.indexOf(g2.id));
+      expect(liveOrderNow).toContain(l1ActiveId);
+    });
+  }
+
+  test('117 extreme layout settings keep drag targeting and drops correct', async ({ context, serviceWorker, dashboard }) => {
+    const extremeSettings = {
+      tabGap: 0,
+      groupTabGap: 0,
+      tabDensity: 'minified',
+      compactGroupHeaders: true,
+      tabPaddingTop: 0,
+      tabPaddingBottom: 0,
+      tabPaddingLeft: 2,
+      tabPaddingRight: 2,
+      groupTabPaddingX: 32,
+      groupTabPaddingTop: 16,
+      groupTabPaddingBottom: 16,
+      groupHeaderPaddingTop: 4,
+      groupHeaderPaddingBottom: 12,
+      groupHeaderPaddingLeft: 16,
+      groupHeaderPaddingRight: 4,
+      groupHeaderGap: 24,
+      groupBorderWidth: 6,
+      tabBorderWidth: 4,
+      panelListPaddingX: 32,
+      panelListPaddingTop: 24,
+      panelListPaddingBottom: 24,
+      dropzonePadding: 80,
+    };
+    const vaultGroupId = 'vault-ext-g';
+    const vaultLooseId = 'vault-ext-loose';
+    const vaultGroupTitle = 'E2E Ext Vault Group';
+    const v1Title = 'E2E Ext V1';
+    const v2Title = 'E2E Ext V2';
+    await seedLocalVault(serviceWorker, [
+      makeVaultGroup(vaultGroupId, vaultGroupTitle, [
+        makeVaultTab('vault-ext-v1', v1Title, 'https://ext-v1.test/'),
+        makeVaultTab('vault-ext-v2', v2Title, 'https://ext-v2.test/'),
+      ]),
+      makeVaultTab(vaultLooseId, 'E2E Ext Loose', 'https://ext-loose.test/'),
+    ], extremeSettings);
+    await dashboard.reload();
+    await dashboard.waitForLoadState('domcontentloaded');
+    await expect(dashboard.locator('#vault-dropzone').getByText(v2Title, { exact: true })).toBeVisible({ timeout: 10_000 });
+
+    const g1Title = 'E2E Ext G1';
+    const g2Title = 'E2E Ext G2';
+    const s1Title = 'E2E Ext S1';
+    const s2Title = 'E2E Ext S2';
+    const liveGroupTitle = 'E2E Ext Live Group';
+    for (const title of [g1Title, g2Title, s1Title, s2Title]) await createTabPage(context, title);
+    for (const title of [g1Title, g2Title, s1Title, s2Title]) await waitForTitle(dashboard, title);
+    const g1 = await chromeTabByTitle(serviceWorker, g1Title);
+    const g2 = await chromeTabByTitle(serviceWorker, g2Title);
+    const s1 = await chromeTabByTitle(serviceWorker, s1Title);
+    const s2 = await chromeTabByTitle(serviceWorker, s2Title);
+    if (g1.id === undefined || g2.id === undefined || s1.id === undefined || s2.id === undefined) throw new Error('Missing tab ids');
+    const liveGroupNum = await groupRealTabs(serviceWorker, [g1.id, g2.id], liveGroupTitle);
+    await waitForTitle(dashboard, liveGroupTitle);
+    const liveGroupId = `live-group-${liveGroupNum}`;
+
+    // Enter at the group bottom border with thick borders and padding.
+    const s2Box = await waitForStableBox(cardForTitleInPanel(dashboard, '#live-dropzone', s2Title));
+    const groupRect = await rowRectByTitle(dashboard, 'live', liveGroupTitle);
+    const g2Rect = await tabRectByTitle(dashboard, 'live', g2Title);
+    const s2ActiveId = `live-tab-${s2.id}`;
+    await dragWithinPanel(dashboard, s2Box, g2Rect.left + g2Rect.width / 2, groupRect.bottom - 1);
+    const enterPreview = await activePlacement(dashboard, 'live', s2ActiveId);
+    if (!enterPreview) throw new Error('Missing extreme group entry preview');
+    expect(enterPreview.container).toBe(liveGroupId);
+    expect(enterPreview.index).toBe(2);
+    expect(enterPreview.tabCount).toBe(3);
+    await dashboard.mouse.up();
+    await expect.poll(async () => {
+      const tabs = await getChromeTabs(serviceWorker);
+      const finalS2 = tabs.find((tab) => tab.id === s2.id);
+      const finalG1 = tabs.find((tab) => tab.id === g1.id);
+      const finalG2 = tabs.find((tab) => tab.id === g2.id);
+      if (!finalS2 || !finalG1 || !finalG2) return false;
+      return finalS2.groupId === liveGroupNum && (finalG1.index ?? 0) < (finalG2.index ?? 0) && (finalG2.index ?? 0) < (finalS2.index ?? 0);
+    }, { timeout: 10_000 }).toBe(true);
+    await waitForPreviewCleared(dashboard);
+
+    // Live -> vault expanded group with thick padding and borders.
+    const v2Rect = await tabRectByTitle(dashboard, 'vault', v2Title);
+    const s1Box = await waitForStableBox(cardForTitleInPanel(dashboard, '#live-dropzone', s1Title));
+    const s1ActiveId = `live-tab-${s1.id}`;
+    await dragAcrossPanels(dashboard, s1Box, v2Rect.left + v2Rect.width / 2, v2Rect.top + Math.min(2, v2Rect.height / 3));
+    const vaultPreview = await activePlacement(dashboard, 'vault', s1ActiveId);
+    if (!vaultPreview) throw new Error('Missing extreme vault group preview');
+    expect(vaultPreview.container).toBe(vaultGroupId);
+    expect(vaultPreview.index).toBe(1);
+    expect(vaultPreview.tabCount).toBe(3);
+    expect(vaultPreview.rootOrder).toEqual([vaultGroupId, vaultLooseId]);
+    await dashboard.mouse.up();
+    await expect.poll(async () => {
+      const items = await readLocalStorage<Array<{ id?: string; tabs?: Array<{ title?: string }> }>>(serviceWorker, 'vault_local');
+      const group = items?.find((item) => item.id === vaultGroupId);
+      return (group?.tabs ?? []).map((tab) => tab.title).join(',');
+    }, { timeout: 10_000 }).toBe(`${v1Title},${s1Title},${v2Title}`);
+    await waitForPreviewCleared(dashboard);
+
+    // Vault -> live before the first root row with large panel padding.
+    const liveRows = await rowRects(dashboard, 'live');
+    const firstRow = liveRows[0];
+    if (!firstRow) throw new Error('Missing first live row');
+    const liveX = firstRow.left + firstRow.width / 2;
+    const looseBox = await waitForStableBox(cardForTitleInPanel(dashboard, '#vault-dropzone', 'E2E Ext Loose'));
+    const orderBefore = await rootOrder(dashboard, 'live');
+    await dragAcrossPanels(dashboard, looseBox, liveX, firstRow.top + Math.min(2, firstRow.height / 3));
+    const livePreview = await activePlacement(dashboard, 'live', vaultLooseId);
+    if (!livePreview) throw new Error('Missing extreme live root preview');
+    expect(livePreview.container).toBe('root');
+    expect(livePreview.index).toBe(0);
+    expect(livePreview.rootOrder).toEqual([vaultLooseId, ...orderBefore]);
+    await dashboard.mouse.up();
+    const restored = await waitForTab(serviceWorker, (tab) => tab.url === 'https://ext-loose.test/', 'restored extreme vault tab not found');
+    expect(restored.groupId).toBe(-1);
+    expect(restored.index).toBe(0);
+    await expect.poll(async () => {
+      const items = await readLocalStorage<Array<{ id?: string }>>(serviceWorker, 'vault_local');
+      return (items ?? []).map((item) => item.id).join(',');
+    }, { timeout: 10_000 }).toBe(vaultGroupId);
+  });
+
+  test('119 exiting the last tab of a single-tab group dissolves it and undo restores the group', async ({ context, serviceWorker, dashboard }) => {
+    const bTitle = 'E2E Solo Exit B';
+    const cTitle = 'E2E Solo Exit C';
+    const soloTitle = 'E2E Solo Exit Solo';
+    const groupTitle = 'E2E Solo Exit Group';
+    for (const title of [soloTitle, bTitle, cTitle]) await createTabPage(context, title);
+    for (const title of [soloTitle, bTitle, cTitle]) await waitForTitle(dashboard, title);
+    const bTab = await chromeTabByTitle(serviceWorker, bTitle);
+    const cTab = await chromeTabByTitle(serviceWorker, cTitle);
+    const soloTab = await chromeTabByTitle(serviceWorker, soloTitle);
+    if (bTab.id === undefined || cTab.id === undefined || soloTab.id === undefined) throw new Error('Missing tab ids');
+    const soloGroupId = await groupRealTabs(serviceWorker, [soloTab.id], groupTitle);
+    await waitForTitle(dashboard, groupTitle);
+
+    const soloBox = await waitForStableBox(cardForTitleInPanel(dashboard, '#live-dropzone', soloTitle));
+    const bRect = await tabRectByTitle(dashboard, 'live', bTitle);
+    const soloActiveId = `live-tab-${soloTab.id}`;
+    const bId = `live-tab-${bTab.id}`;
+    const cId = `live-tab-${cTab.id}`;
+    await dragWithinPanel(dashboard, soloBox, bRect.left + bRect.width / 2, bRect.top + bRect.height * 0.75);
+    const exitPreview = await activePlacement(dashboard, 'live', soloActiveId);
+    if (!exitPreview) throw new Error('Missing single-tab group exit preview');
+    expect(exitPreview.container).toBe('root');
+    expect(exitPreview.rootOrder.indexOf(soloActiveId)).toBe(exitPreview.rootOrder.indexOf(bId) + 1);
+    expect(exitPreview.rootOrder.indexOf(soloActiveId)).toBe(exitPreview.rootOrder.indexOf(cId) - 1);
+    await dashboard.mouse.up();
+    await expect.poll(async () => {
+      const tabs = await getChromeTabs(serviceWorker);
+      const finalSolo = tabs.find((tab) => tab.id === soloTab.id);
+      const finalB = tabs.find((tab) => tab.id === bTab.id);
+      const finalC = tabs.find((tab) => tab.id === cTab.id);
+      if (!finalSolo || !finalB || !finalC) return null;
+      return {
+        groupId: finalSolo.groupId,
+        bGroupId: finalB.groupId,
+        ascending: (finalB.index ?? 0) < (finalSolo.index ?? 0) && (finalSolo.index ?? 0) < (finalC.index ?? 0),
+      };
+    }, { timeout: 10_000 }).toEqual({ groupId: -1, bGroupId: -1, ascending: true });
+    await expect.poll(async () => {
+      const groups = await serviceWorker.evaluate(async () => chrome.tabGroups.query({}));
+      return groups.some((group) => group.id === soloGroupId);
+    }, { timeout: 10_000 }).toBe(false);
+    await expect(dashboard.getByText(groupTitle, { exact: true })).toHaveCount(0);
+    await waitForPreviewCleared(dashboard);
+
+    const undoButton = dashboard.getByTestId('sidebar-undo');
+    await expect(undoButton).toBeEnabled({ timeout: 10_000 });
+    await undoButton.click();
+    await expect.poll(async () => {
+      const state = await serviceWorker.evaluate(async ({ soloId, bId: bTabId }) => {
+        const tabs = await chrome.tabs.query({});
+        const solo = tabs.find((tab) => tab.id === soloId);
+        const b = tabs.find((tab) => tab.id === bTabId);
+        if (!solo || !b) return null;
+        let group: chrome.tabGroups.TabGroup | null = null;
+        if (solo.groupId !== -1) {
+          group = await chrome.tabGroups.get(solo.groupId).catch(() => null);
+        }
+        return {
+          grouped: solo.groupId !== -1 && group !== null,
+          title: group?.title ?? null,
+          beforeB: (solo.index ?? 0) < (b.index ?? 0),
+          bUngrouped: b.groupId === -1,
+        };
+      }, { soloId: soloTab.id, bId: bTab.id });
+      return state;
+    }, { timeout: 10_000 }).toEqual({ grouped: true, title: groupTitle, beforeB: true, bUngrouped: true });
+    await waitForTitle(dashboard, groupTitle);
+
+    // Redo after the recreated group uses the remapped group id.
+    const redoButton = dashboard.getByTestId('sidebar-redo');
+    await expect(redoButton).toBeEnabled({ timeout: 10_000 });
+    await redoButton.click();
+    await expect.poll(async () => {
+      const state = await serviceWorker.evaluate(async ({ soloId, bId: bTabId, cId: cTabId }) => {
+        const tabs = await chrome.tabs.query({});
+        const solo = tabs.find((tab) => tab.id === soloId);
+        const b = tabs.find((tab) => tab.id === bTabId);
+        const c = tabs.find((tab) => tab.id === cTabId);
+        if (!solo || !b || !c) return null;
+        const groups = await chrome.tabGroups.query({});
+        return {
+          ungrouped: solo.groupId === -1,
+          between: (b.index ?? 0) < (solo.index ?? 0) && (solo.index ?? 0) < (c.index ?? 0),
+          groupGone: !groups.some((group) => group.title === 'E2E Solo Exit Group'),
+        };
+      }, { soloId: soloTab.id, bId: bTab.id, cId: cTab.id });
+      return state;
+    }, { timeout: 10_000 }).toEqual({ ungrouped: true, between: true, groupGone: true });
   });
 
 });
