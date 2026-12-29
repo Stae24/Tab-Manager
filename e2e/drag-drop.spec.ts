@@ -55,6 +55,105 @@ async function waitForStableBox(locator: Locator) {
   return previous;
 }
 
+async function runUiScaleDragScenario(
+  dashboard: Page,
+  sw: Worker,
+  context: BrowserContext,
+  uiScale: number
+): Promise<void> {
+  await applySettingsAndReload(dashboard, sw, {
+    uiScale,
+    tabGap: 8,
+    groupTabGap: DEFAULT_GROUP_TAB_GAP,
+  });
+  if (uiScale > 1) {
+    await dashboard.setViewportSize({ width: 1280, height: 1200 });
+  }
+  const suffix = String(uiScale);
+  const g1Title = `E2E Scaled ${suffix} G1`;
+  const g2Title = `E2E Scaled ${suffix} G2`;
+  const vTitle = `E2E Scaled ${suffix} V`;
+  const groupTitle = `E2E Scaled ${suffix} Group`;
+  for (const title of [g1Title, g2Title, vTitle]) await createTabPage(context, title);
+  for (const title of [g1Title, g2Title, vTitle]) await waitForTitle(dashboard, title);
+
+  const g1 = await chromeTabByTitle(sw, g1Title);
+  const g2 = await chromeTabByTitle(sw, g2Title);
+  const vTab = await chromeTabByTitle(sw, vTitle);
+  if (g1.id === undefined || g2.id === undefined || vTab.id === undefined) throw new Error('Missing tab ids');
+  await groupRealTabs(sw, [g1.id, g2.id], groupTitle);
+  await waitForTitle(dashboard, groupTitle);
+
+  const layout = await dashboard.evaluate(({ g1Title: t1, g2Title: t2, vTitle: tv }) => {
+    const rows = Array.from(document.querySelectorAll('#live-dropzone [data-root-item-id]')) as HTMLElement[];
+    const rowTitle = (row: HTMLElement, title: string) => Array.from(row.querySelectorAll('span')).some((s) => (s.textContent ?? '').trim() === title);
+    const groupRow = rows.find((row) => rowTitle(row, t1));
+    const vRow = rows.find((row) => rowTitle(row, tv));
+    if (!groupRow || !vRow) return null;
+    const groupVisual = groupRow.firstElementChild as HTMLElement;
+    const vVisual = vRow.firstElementChild as HTMLElement;
+    const g2El = Array.from(groupVisual.querySelectorAll<HTMLElement>('[data-tab-id]')).find((el) =>
+      Array.from(el.querySelectorAll('span')).some((s) => (s.textContent ?? '').trim() === t2)
+    );
+    const gr = groupVisual.getBoundingClientRect();
+    const vr = vVisual.getBoundingClientRect();
+    const g2r = g2El?.getBoundingClientRect();
+    if (!g2r) return null;
+    return {
+      vRowIndex: rows.indexOf(vRow),
+      vRect: { top: vr.top, bottom: vr.bottom, height: vr.height, left: vr.left, width: vr.width },
+      g2Rect: { top: g2r.top, bottom: g2r.bottom, height: g2r.height },
+      groupLeft: gr.left,
+      groupWidth: gr.width,
+    };
+  }, { g1Title, g2Title, vTitle });
+  if (!layout) throw new Error('Missing scaled layout');
+
+  const x = layout.groupLeft + layout.groupWidth / 2;
+  const startY = layout.g2Rect.top + layout.g2Rect.height / 2;
+  const targetY = layout.vRect.top + layout.vRect.height * 0.75;
+  await dashboard.mouse.move(x, startY);
+  await dashboard.mouse.down();
+  await dashboard.mouse.move(x, startY + 12, { steps: 4 });
+  await dashboard.mouse.move(x, targetY, { steps: 12 });
+  await dashboard.evaluate(() => new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  }));
+
+  const indicator = await dashboard.evaluate(() => {
+    const ind = document.querySelector('[data-testid="drop-indicator"]') as HTMLElement | null;
+    const r = ind?.getBoundingClientRect();
+    return ind && r
+      ? {
+          panel: ind.dataset.targetPanel ?? '',
+          container: ind.dataset.targetContainer ?? '',
+          index: Number(ind.dataset.targetIndex),
+          centerY: r.top + r.height / 2,
+          left: r.left,
+          width: r.width,
+        }
+      : null;
+  });
+  if (!indicator) throw new Error('Missing scaled indicator');
+  expect(indicator.panel).toBe('live');
+  expect(indicator.container).toBe('root');
+  expect(indicator.index).toBe(layout.vRowIndex + 1);
+  expect(Math.abs(indicator.centerY - (layout.vRect.bottom + 1))).toBeLessThanOrEqual(3);
+  expect(Math.abs(indicator.left - layout.vRect.left)).toBeLessThanOrEqual(3);
+  expect(Math.abs(indicator.width - layout.vRect.width)).toBeLessThanOrEqual(3);
+
+  await dashboard.mouse.up();
+  await expect.poll(async () => {
+    const tabs = await getChromeTabs(sw);
+    return tabs.find((tab) => tab.id === g2.id)?.groupId;
+  }, { timeout: 10_000 }).toBe(-1);
+  const finalTabs = await getChromeTabs(sw);
+  const finalV = finalTabs.find((tab) => tab.id === vTab.id);
+  const finalG2 = finalTabs.find((tab) => tab.id === g2.id);
+  if (!finalV || !finalG2) throw new Error('Missing final tabs');
+  expect(finalV.index ?? 0).toBeLessThan(finalG2.index ?? 0);
+}
+
 async function sampleSeamDrag(options: {
   dashboard: Page;
   source: Locator;
@@ -422,7 +521,7 @@ async function runSeamAndCrossGroupScenario(
       .locator('xpath=ancestor::div[@data-index][1]')
       .getByText(src1Title, { exact: true })
   ).toBeVisible({ timeout: 10_000 });
-  await dashboard.waitForTimeout(100);
+  await dashboard.waitForTimeout(450);
 
   const sampled = await sampleSeamDrag({
     dashboard,
@@ -2258,92 +2357,7 @@ test.describe('Drag and drop', () => {
   });
 
   test('97 uiScale drag uses viewport coordinates for indicator and drop', async ({ context, serviceWorker, dashboard }) => {
-    await applySettingsAndReload(dashboard, serviceWorker, {
-      uiScale: 0.8,
-      tabGap: 8,
-      groupTabGap: DEFAULT_GROUP_TAB_GAP,
-    });
-    const g1Title = 'E2E Scaled Exit G1';
-    const g2Title = 'E2E Scaled Exit G2';
-    const vTitle = 'E2E Scaled Exit V';
-    for (const title of [g1Title, g2Title, vTitle]) await createTabPage(context, title);
-    for (const title of [g1Title, g2Title, vTitle]) await waitForTitle(dashboard, title);
-
-    const g1 = await chromeTabByTitle(serviceWorker, g1Title);
-    const g2 = await chromeTabByTitle(serviceWorker, g2Title);
-    const vTab = await chromeTabByTitle(serviceWorker, vTitle);
-    if (g1.id === undefined || g2.id === undefined || vTab.id === undefined) throw new Error('Missing tab ids');
-    await groupRealTabs(serviceWorker, [g1.id, g2.id], 'E2E Scaled Exit Group');
-    await waitForTitle(dashboard, 'E2E Scaled Exit Group');
-
-    const layout = await dashboard.evaluate(({ g1Title: t1, g2Title: t2, vTitle: tv }) => {
-      const rows = Array.from(document.querySelectorAll('#live-dropzone [data-root-item-id]')) as HTMLElement[];
-      const rowTitle = (row: HTMLElement, title: string) => Array.from(row.querySelectorAll('span')).some((s) => (s.textContent ?? '').trim() === title);
-      const groupRow = rows.find((row) => rowTitle(row, t1));
-      const vRow = rows.find((row) => rowTitle(row, tv));
-      if (!groupRow || !vRow) return null;
-      const groupVisual = groupRow.firstElementChild as HTMLElement;
-      const vVisual = vRow.firstElementChild as HTMLElement;
-      const g2El = Array.from(groupVisual.querySelectorAll<HTMLElement>('[data-tab-id]')).find((el) =>
-        Array.from(el.querySelectorAll('span')).some((s) => (s.textContent ?? '').trim() === t2)
-      );
-      const gr = groupVisual.getBoundingClientRect();
-      const vr = vVisual.getBoundingClientRect();
-      const g2r = g2El?.getBoundingClientRect();
-      if (!g2r) return null;
-      return {
-        vRowIndex: rows.indexOf(vRow),
-        vRect: { top: vr.top, bottom: vr.bottom, height: vr.height, left: vr.left, width: vr.width },
-        g2Rect: { top: g2r.top, bottom: g2r.bottom, height: g2r.height },
-        groupLeft: gr.left,
-        groupWidth: gr.width,
-      };
-    }, { g1Title, g2Title, vTitle });
-    if (!layout) throw new Error('Missing scaled layout');
-
-    const x = layout.groupLeft + layout.groupWidth / 2;
-    const startY = layout.g2Rect.top + layout.g2Rect.height / 2;
-    const targetY = layout.vRect.top + layout.vRect.height * 0.75;
-    await dashboard.mouse.move(x, startY);
-    await dashboard.mouse.down();
-    await dashboard.mouse.move(x, startY + 12, { steps: 4 });
-    await dashboard.mouse.move(x, targetY, { steps: 12 });
-    await dashboard.evaluate(() => new Promise<void>((resolve) => {
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-    }));
-
-    const indicator = await dashboard.evaluate(() => {
-      const ind = document.querySelector('[data-testid="drop-indicator"]') as HTMLElement | null;
-      const r = ind?.getBoundingClientRect();
-      return ind && r
-        ? {
-            panel: ind.dataset.targetPanel ?? '',
-            container: ind.dataset.targetContainer ?? '',
-            index: Number(ind.dataset.targetIndex),
-            centerY: r.top + r.height / 2,
-            left: r.left,
-            width: r.width,
-          }
-        : null;
-    });
-    if (!indicator) throw new Error('Missing scaled indicator');
-    expect(indicator.panel).toBe('live');
-    expect(indicator.container).toBe('root');
-    expect(indicator.index).toBe(layout.vRowIndex + 1);
-    expect(Math.abs(indicator.centerY - (layout.vRect.bottom + 1))).toBeLessThanOrEqual(3);
-    expect(Math.abs(indicator.left - layout.vRect.left)).toBeLessThanOrEqual(3);
-    expect(Math.abs(indicator.width - layout.vRect.width)).toBeLessThanOrEqual(3);
-
-    await dashboard.mouse.up();
-    await expect.poll(async () => {
-      const tabs = await getChromeTabs(serviceWorker);
-      return tabs.find((tab) => tab.id === g2.id)?.groupId;
-    }, { timeout: 10_000 }).toBe(-1);
-    const finalTabs = await getChromeTabs(serviceWorker);
-    const finalV = finalTabs.find((tab) => tab.id === vTab.id);
-    const finalG2 = finalTabs.find((tab) => tab.id === g2.id);
-    if (!finalV || !finalG2) throw new Error('Missing final tabs');
-    expect(finalV.index ?? 0).toBeLessThan(finalG2.index ?? 0);
+    await runUiScaleDragScenario(dashboard, serviceWorker, context, 0.8);
   });
 
   test('98 reordering multi-tab groups can be undone with flat island indexes', async ({ context, serviceWorker, dashboard }) => {
@@ -2498,6 +2512,507 @@ test.describe('Drag and drop', () => {
       const tabs = await getChromeTabs(serviceWorker);
       const current = tabs.find((tab) => tab.id === sourceTab.id);
       return current ? (current.index ?? 0) > sourceIndexBefore : false;
+    }, { timeout: 10_000 }).toBe(true);
+  });
+
+  test('100 drag targeting works with compact density, compact headers, custom padding, zero tab gap and max group gap', async ({ context, serviceWorker, dashboard }) => {
+    await applySettingsAndReload(dashboard, serviceWorker, {
+      tabGap: 0,
+      groupTabGap: 16,
+      tabDensity: 'compact',
+      compactGroupHeaders: true,
+      tabPaddingTop: 2,
+      tabPaddingBottom: 6,
+      tabPaddingLeft: 6,
+      tabPaddingRight: 6,
+      groupHeaderPaddingTop: 4,
+      groupHeaderPaddingBottom: 4,
+    });
+    const g1Title = 'E2E Compact G1';
+    const g2Title = 'E2E Compact G2';
+    const uTitle = 'E2E Compact U';
+    const vTitle = 'E2E Compact V';
+    const groupTitle = 'E2E Compact Group';
+    for (const title of [g1Title, g2Title, uTitle, vTitle]) await createTabPage(context, title);
+    for (const title of [g1Title, g2Title, uTitle, vTitle]) await waitForTitle(dashboard, title);
+
+    const g1 = await chromeTabByTitle(serviceWorker, g1Title);
+    const g2 = await chromeTabByTitle(serviceWorker, g2Title);
+    const uTab = await chromeTabByTitle(serviceWorker, uTitle);
+    const vTab = await chromeTabByTitle(serviceWorker, vTitle);
+    if (g1.id === undefined || g2.id === undefined || uTab.id === undefined || vTab.id === undefined) {
+      throw new Error('Missing tab ids');
+    }
+    const groupId = await groupRealTabs(serviceWorker, [g1.id, g2.id], groupTitle);
+    await waitForTitle(dashboard, groupTitle);
+
+    const readLiveGeometry = () => dashboard.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll('#live-dropzone [data-root-item-id]')) as HTMLElement[];
+      const list = document.querySelector('#live-dropzone div.relative.shrink-0') as HTMLElement | null;
+      return {
+        rowIds: rows.map((row) => row.dataset.rootItemId ?? ''),
+        rowTops: rows.map((row) => (row.firstElementChild as HTMLElement).getBoundingClientRect().top),
+        listHeight: list?.getBoundingClientRect().height ?? 0,
+      };
+    });
+
+    const enterLayout = await dashboard.evaluate(({ g1Title: t1, uTitle: tu }) => {
+      const rows = Array.from(document.querySelectorAll('#live-dropzone [data-root-item-id]')) as HTMLElement[];
+      const rowTitle = (row: HTMLElement, title: string) => Array.from(row.querySelectorAll('span')).some((s) => (s.textContent ?? '').trim() === title);
+      const groupRow = rows.find((row) => rowTitle(row, t1));
+      const uRow = rows.find((row) => rowTitle(row, tu));
+      if (!groupRow || !uRow) return null;
+      const gr = (groupRow.firstElementChild as HTMLElement).getBoundingClientRect();
+      const ur = (uRow.firstElementChild as HTMLElement).getBoundingClientRect();
+      return {
+        groupId: groupRow.dataset.rootItemId ?? '',
+        groupRect: { top: gr.top, bottom: gr.bottom, left: gr.left, width: gr.width },
+        uRect: { top: ur.top, bottom: ur.bottom, height: ur.height },
+      };
+    }, { g1Title, uTitle });
+    if (!enterLayout) throw new Error('Missing compact enter layout');
+    expect(enterLayout.groupId).toBe(`live-group-${groupId}`);
+    const enterBaseline = await readLiveGeometry();
+
+    const enterX = enterLayout.groupRect.left + enterLayout.groupRect.width / 2;
+    const enterStartY = enterLayout.uRect.top + enterLayout.uRect.height / 2;
+    await dashboard.mouse.move(enterX, enterStartY);
+    await dashboard.mouse.down();
+    await dashboard.mouse.move(enterX, enterStartY - 12, { steps: 4 });
+    await dashboard.mouse.move(enterX, enterLayout.groupRect.bottom - 1, { steps: 14 });
+    await dashboard.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+
+    const enterIndicator = await dashboard.evaluate(() => {
+      const ind = document.querySelector('[data-testid="drop-indicator"]') as HTMLElement | null;
+      return ind ? { panel: ind.dataset.targetPanel ?? '', container: ind.dataset.targetContainer ?? '', index: Number(ind.dataset.targetIndex) } : null;
+    });
+    const enterDuring = await readLiveGeometry();
+    expect(enterIndicator).toEqual({ panel: 'live', container: `live-group-${groupId}`, index: 2 });
+    expect(enterDuring.rowIds).toEqual(enterBaseline.rowIds);
+    enterDuring.rowTops.forEach((top, i) => expect(top).toBeCloseTo(enterBaseline.rowTops[i], 0));
+    expect(enterDuring.listHeight).toBeCloseTo(enterBaseline.listHeight, 0);
+    await dashboard.mouse.up();
+
+    await expect.poll(async () => {
+      const tabs = await getChromeTabs(serviceWorker);
+      return tabs.find((tab) => tab.id === uTab.id)?.groupId ?? -2;
+    }, { timeout: 10_000 }).toBe(groupId);
+    const groupRoot = groupHeaderForTitle(dashboard, groupTitle).locator('xpath=ancestor::div[@data-index][1]');
+    await expect(groupRoot.getByText(uTitle, { exact: true })).toBeVisible({ timeout: 10_000 });
+    await dashboard.waitForTimeout(450);
+
+    const exitBaseline = await readLiveGeometry();
+    expect(exitBaseline.rowIds).not.toContain(`live-tab-${uTab.id}`);
+
+    const [vBox, uBox] = await Promise.all([
+      waitForStableBox(cardForTitle(dashboard, vTitle)),
+      waitForStableBox(cardForTitle(dashboard, uTitle)),
+    ]);
+    const exitX = vBox.x + vBox.width / 2;
+    const exitStartY = uBox.y + uBox.height / 2;
+    await dashboard.mouse.move(exitX, exitStartY);
+    await dashboard.mouse.down();
+    await dashboard.mouse.move(exitX, exitStartY + 12, { steps: 4 });
+    await dashboard.mouse.move(exitX, vBox.y + vBox.height * 0.75, { steps: 12 });
+    await dashboard.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+
+    const exitIndicator = await dashboard.evaluate(() => {
+      const ind = document.querySelector('[data-testid="drop-indicator"]') as HTMLElement | null;
+      return ind ? { panel: ind.dataset.targetPanel ?? '', container: ind.dataset.targetContainer ?? '', index: Number(ind.dataset.targetIndex) } : null;
+    });
+    const exitDuring = await readLiveGeometry();
+    expect(exitIndicator).toEqual({ panel: 'live', container: 'root', index: exitBaseline.rowIds.length });
+    exitDuring.rowTops.forEach((top, i) => expect(top).toBeCloseTo(exitBaseline.rowTops[i], 0));
+    expect(exitDuring.listHeight).toBeCloseTo(exitBaseline.listHeight, 0);
+    await dashboard.mouse.up();
+
+    await expect.poll(async () => {
+      const tabs = await getChromeTabs(serviceWorker);
+      return tabs.find((tab) => tab.id === uTab.id)?.groupId ?? -2;
+    }, { timeout: 10_000 }).toBe(-1);
+    const finalTabs = await getChromeTabs(serviceWorker);
+    const finalU = finalTabs.find((tab) => tab.id === uTab.id);
+    const finalV = finalTabs.find((tab) => tab.id === vTab.id);
+    if (!finalU || !finalV) throw new Error('Missing final tabs');
+    expect(finalV.index ?? 0).toBeLessThan(finalU.index ?? 0);
+    expect(finalTabs.find((tab) => tab.id === g1.id)?.groupId).toBe(groupId);
+    expect(finalTabs.find((tab) => tab.id === g2.id)?.groupId).toBe(groupId);
+  });
+
+  for (const scale of [0.5, 2.0] as const) {
+    test(`101 (${scale}) uiScale extremes keep indicator geometry and drop correct`, async ({ context, serviceWorker, dashboard }) => {
+      await runUiScaleDragScenario(dashboard, serviceWorker, context, scale);
+    });
+  }
+
+  test('102 keyboard drag reorders a root tab', async ({ context, serviceWorker, dashboard }) => {
+    await applySettingsAndReload(dashboard, serviceWorker, { tabGap: 8 });
+    const aTitle = 'E2E Keyboard A';
+    const bTitle = 'E2E Keyboard B';
+    for (const title of [aTitle, bTitle]) await createTabPage(context, title);
+    for (const title of [aTitle, bTitle]) await waitForTitle(dashboard, title);
+    const aTab = await chromeTabByTitle(serviceWorker, aTitle);
+    const bTab = await chromeTabByTitle(serviceWorker, bTitle);
+    if (aTab.id === undefined || bTab.id === undefined) throw new Error('Missing tab ids');
+
+    const beforeTabs = await getChromeTabs(serviceWorker);
+    const beforeA = beforeTabs.find((tab) => tab.id === aTab.id);
+    const beforeB = beforeTabs.find((tab) => tab.id === bTab.id);
+    if (!beforeA || !beforeB) throw new Error('Missing initial tabs');
+    expect(beforeA.index ?? 0).toBeLessThan(beforeB.index ?? 0);
+
+    const card = cardForTitle(dashboard, aTitle);
+    await waitForStableBox(card);
+    await card.focus();
+    expect(await card.evaluate((el) => document.activeElement === el)).toBe(true);
+    await dashboard.keyboard.press('Space');
+    await dashboard.waitForTimeout(200);
+    await dashboard.keyboard.press('ArrowDown');
+    await dashboard.waitForTimeout(250);
+    await dashboard.keyboard.press('Space');
+
+    await expect.poll(async () => {
+      const tabs = await getChromeTabs(serviceWorker);
+      const currentA = tabs.find((tab) => tab.id === aTab.id);
+      const currentB = tabs.find((tab) => tab.id === bTab.id);
+      if (!currentA || !currentB) return false;
+      return (currentB.index ?? 0) < (currentA.index ?? 0);
+    }, { timeout: 10_000 }).toBe(true);
+    const [aBox, bBox] = await Promise.all([
+      waitForStableBox(cardForTitle(dashboard, aTitle)),
+      waitForStableBox(cardForTitle(dashboard, bTitle)),
+    ]);
+    expect(bBox.y).toBeLessThan(aBox.y);
+  });
+
+  test('103 pointer drag maps virtualized rows to the full snapshot order', async ({ context, serviceWorker, dashboard }) => {
+    await dashboard.setViewportSize({ width: 900, height: 600 });
+    await applySettingsAndReload(dashboard, serviceWorker, { tabGap: 8, tabDensity: 'spacious' });
+    const prefix = 'E2E Virtual';
+    const titles = Array.from({ length: 32 }, (_, i) => `${prefix} ${String(i).padStart(2, '0')}`);
+    for (const title of titles) await createTabPage(context, title);
+    await expect.poll(async () => {
+      const tabs = await getChromeTabs(serviceWorker);
+      return tabs.filter((tab) => titles.includes(tab.title ?? '')).length;
+    }, { timeout: 20_000 }).toBe(titles.length);
+    await waitForTitle(dashboard, titles[0]);
+    await dashboard.waitForTimeout(350);
+
+    const scrollInfo = await dashboard.evaluate(async ({ prefix: p }) => {
+      const scrollEl = document.querySelector('[data-drop-scroll="live"]') as HTMLElement | null;
+      if (!scrollEl) return null;
+      scrollEl.scrollTop = 520;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const sr = scrollEl.getBoundingClientRect();
+      const rows = Array.from(document.querySelectorAll('#live-dropzone [data-root-item-id]')) as HTMLElement[];
+      const visible: Array<{ id: string; title: string; top: number; bottom: number; left: number; width: number }> = [];
+      for (const row of rows) {
+        const visual = row.firstElementChild as HTMLElement | null;
+        if (!visual) continue;
+        const r = visual.getBoundingClientRect();
+        const title = Array.from(row.querySelectorAll('span')).map((s) => (s.textContent ?? '').trim()).find((t) => t.startsWith(p)) ?? '';
+        if (!title) continue;
+        const center = (r.top + r.bottom) / 2;
+        if (center <= sr.top + 10 || center >= sr.bottom - 10) continue;
+        visible.push({ id: row.dataset.rootItemId ?? '', title, top: r.top, bottom: r.bottom, left: r.left, width: r.width });
+      }
+      visible.sort((a, b) => a.top - b.top);
+      return { rendered: rows.length, visible, scrollTop: scrollEl.scrollTop };
+    }, { prefix });
+    if (!scrollInfo) throw new Error('Missing virtualized live scroll container');
+    const allTabs = await getChromeTabs(serviceWorker);
+    expect(scrollInfo.scrollTop).toBeGreaterThan(10);
+    expect(scrollInfo.rendered).toBeLessThan(allTabs.length);
+    expect(scrollInfo.visible.length).toBeGreaterThanOrEqual(4);
+    const targetEntry = scrollInfo.visible[1];
+    const nextEntry = scrollInfo.visible[2];
+    const sourceEntry = scrollInfo.visible[3];
+    expect(sourceEntry.top).toBeGreaterThan(targetEntry.top);
+
+    const ordered = [...allTabs].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+    const targetPos = ordered.findIndex((tab) => tab.title === targetEntry.title);
+    const sourcePos = ordered.findIndex((tab) => tab.title === sourceEntry.title);
+    expect(targetPos).toBeGreaterThanOrEqual(0);
+    expect(sourcePos).toBeGreaterThan(targetPos);
+
+    const srcX = sourceEntry.left + sourceEntry.width / 2;
+    const srcY = (sourceEntry.top + sourceEntry.bottom) / 2;
+    const targetX = targetEntry.left + targetEntry.width / 2;
+    const targetY = targetEntry.top + (targetEntry.bottom - targetEntry.top) * 0.75;
+    await dashboard.mouse.move(srcX, srcY);
+    await dashboard.mouse.down();
+    await dashboard.mouse.move(srcX, srcY + 12, { steps: 4 });
+    await dashboard.mouse.move(targetX, targetY, { steps: 12 });
+    await dashboard.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+
+    const during = await dashboard.evaluate(({ targetTitle, nextTitle }) => {
+      const rows = Array.from(document.querySelectorAll('#live-dropzone [data-root-item-id]')) as HTMLElement[];
+      const findRect = (title: string) => {
+        const row = rows.find((r) => Array.from(r.querySelectorAll('span')).some((s) => (s.textContent ?? '').trim() === title));
+        const visual = row?.firstElementChild as HTMLElement | null | undefined;
+        if (!visual) return null;
+        const r = visual.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, left: r.left, width: r.width };
+      };
+      const ind = document.querySelector('[data-testid="drop-indicator"]') as HTMLElement | null;
+      const ir = ind?.getBoundingClientRect();
+      return {
+        indicator: ind && ir ? { panel: ind.dataset.targetPanel ?? '', container: ind.dataset.targetContainer ?? '', index: Number(ind.dataset.targetIndex), centerY: ir.top + ir.height / 2 } : null,
+        targetRect: findRect(targetTitle),
+        nextRect: findRect(nextTitle),
+      };
+    }, { targetTitle: targetEntry.title, nextTitle: nextEntry.title });
+    if (!during.indicator) throw new Error('Missing virtualized drag indicator');
+    if (!during.targetRect || !during.nextRect) throw new Error('Missing virtualized neighbor rows');
+    expect(during.indicator.panel).toBe('live');
+    expect(during.indicator.container).toBe('root');
+    expect(during.indicator.index).toBe(targetPos + 1);
+    const expectedCenterY = (during.targetRect.bottom + during.nextRect.top) / 2;
+    expect(Math.abs(during.indicator.centerY - expectedCenterY)).toBeLessThanOrEqual(3);
+    await dashboard.mouse.up();
+
+    await expect.poll(async () => {
+      const tabs = await getChromeTabs(serviceWorker);
+      const sorted = [...tabs].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+      const sourceIdx = sorted.findIndex((tab) => tab.title === sourceEntry.title);
+      const targetIdx = sorted.findIndex((tab) => tab.title === targetEntry.title);
+      return sourceIdx === targetIdx + 1;
+    }, { timeout: 10_000 }).toBe(true);
+  });
+
+  test('104 vault group reorder and tab entry work with compact density, compact headers and group gaps', async ({ serviceWorker, dashboard }) => {
+    await seedLocalVault(serviceWorker, [
+      makeVaultGroup('vault-cfg-a', 'E2E Vault Cfg A', [
+        makeVaultTab('vault-cfg-a1', 'E2E Vault Cfg A1', 'https://vault-cfg-a1.test/'),
+        makeVaultTab('vault-cfg-a2', 'E2E Vault Cfg A2', 'https://vault-cfg-a2.test/'),
+      ]),
+      makeVaultGroup('vault-cfg-b', 'E2E Vault Cfg B', [
+        makeVaultTab('vault-cfg-b1', 'E2E Vault Cfg B1', 'https://vault-cfg-b1.test/'),
+      ]),
+      makeVaultTab('vault-cfg-loose', 'E2E Vault Cfg Loose', 'https://vault-cfg-loose.test/'),
+    ], {
+      tabGap: 16,
+      groupTabGap: 0,
+      tabDensity: 'compact',
+      compactGroupHeaders: true,
+      tabPaddingTop: 2,
+      tabPaddingBottom: 8,
+      groupHeaderPaddingTop: 6,
+      groupHeaderPaddingBottom: 2,
+    });
+    await dashboard.reload();
+    await dashboard.waitForLoadState('domcontentloaded');
+    const vault = '#vault-dropzone';
+    const titleA = 'E2E Vault Cfg A';
+    const titleB = 'E2E Vault Cfg B';
+    const looseTitle = 'E2E Vault Cfg Loose';
+    await expect(dashboard.locator(vault).getByText(titleA).first()).toBeVisible({ timeout: 10_000 });
+    await expect(dashboard.locator(vault).getByText(titleB).first()).toBeVisible({ timeout: 10_000 });
+    await expect(dashboard.locator(vault).getByText(looseTitle, { exact: true })).toBeVisible({ timeout: 10_000 });
+
+    const vaultHeader = (title: string) => dashboard
+      .locator('#vault-dropzone span[title="Double-click to rename"]')
+      .filter({ hasText: title })
+      .first()
+      .locator('xpath=ancestor::div[contains(@class,"cursor-grab")][1]');
+    const headerA = vaultHeader(titleA);
+    const headerB = vaultHeader(titleB);
+    const [boxA, boxB] = await Promise.all([waitForStableBox(headerA), waitForStableBox(headerB)]);
+    expect(boxA.y).toBeLessThan(boxB.y);
+
+    await dashboard.mouse.move(boxB.x + boxB.width / 2, boxB.y + boxB.height / 2);
+    await dashboard.mouse.down();
+    await dashboard.mouse.move(boxB.x + boxB.width / 2 + 12, boxB.y + boxB.height / 2, { steps: 4 });
+    await dashboard.mouse.move(boxA.x + boxA.width / 2, boxA.y + boxA.height / 2, { steps: 12 });
+    await dashboard.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    const groupIndicator = await dashboard.evaluate(() => {
+      const ind = document.querySelector('[data-testid="drop-indicator"]') as HTMLElement | null;
+      return ind ? { panel: ind.dataset.targetPanel ?? '', container: ind.dataset.targetContainer ?? '', index: Number(ind.dataset.targetIndex) } : null;
+    });
+    expect(groupIndicator).toEqual({ panel: 'vault', container: 'root', index: 0 });
+    await dashboard.mouse.up();
+
+    await expect.poll(async () => {
+      const items = await readLocalStorage<Array<{ id?: string }>>(serviceWorker, 'vault_local');
+      return (items ?? []).map((item) => item.id).join(',');
+    }, { timeout: 10_000 }).toBe('vault-cfg-b,vault-cfg-a,vault-cfg-loose');
+    await expect.poll(async () => {
+      const [a, b] = await Promise.all([headerA.boundingBox(), headerB.boundingBox()]);
+      return a && b ? b.y - a.y : 0;
+    }, { timeout: 10_000 }).toBeLessThan(0);
+    await dashboard.waitForTimeout(250);
+
+    const groupARect = await dashboard.evaluate((title) => {
+      const rows = Array.from(document.querySelectorAll('#vault-dropzone [data-root-item-id]')) as HTMLElement[];
+      const row = rows.find((r) => (r.querySelector('span[title="Double-click to rename"]')?.textContent ?? '').trim().startsWith(title));
+      const visual = row?.firstElementChild as HTMLElement | null | undefined;
+      if (!visual) return null;
+      const r = visual.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, left: r.left, width: r.width };
+    }, titleA);
+    if (!groupARect) throw new Error('Missing vault group layout');
+    const looseBox = await waitForStableBox(cardForTitleInPanel(dashboard, vault, looseTitle));
+    const x = groupARect.left + groupARect.width / 2;
+    await dashboard.mouse.move(looseBox.x + looseBox.width / 2, looseBox.y + looseBox.height / 2);
+    await dashboard.mouse.down();
+    await dashboard.mouse.move(looseBox.x + looseBox.width / 2, looseBox.y + looseBox.height / 2 - 12, { steps: 4 });
+    await dashboard.mouse.move(x, groupARect.bottom - 1, { steps: 14 });
+    await dashboard.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    const tabIndicator = await dashboard.evaluate(() => {
+      const ind = document.querySelector('[data-testid="drop-indicator"]') as HTMLElement | null;
+      return ind ? { panel: ind.dataset.targetPanel ?? '', container: ind.dataset.targetContainer ?? '', index: Number(ind.dataset.targetIndex) } : null;
+    });
+    expect(tabIndicator).toEqual({ panel: 'vault', container: 'vault-cfg-a', index: 2 });
+    await dashboard.mouse.up();
+
+    await expect.poll(async () => {
+      const items = await readLocalStorage<Array<{ id?: string; tabs?: Array<{ id?: string }> }>>(serviceWorker, 'vault_local');
+      const group = items?.find((item) => item.id === 'vault-cfg-a');
+      return (group?.tabs ?? []).map((tab) => tab.id).join(',');
+    }, { timeout: 10_000 }).toBe('vault-cfg-a1,vault-cfg-a2,vault-cfg-loose');
+    const items = await readLocalStorage<Array<{ id?: string }>>(serviceWorker, 'vault_local');
+    expect(items?.map((item) => item.id)).toEqual(['vault-cfg-b', 'vault-cfg-a']);
+  });
+
+  test('105 dragging a live group to an empty vault and back keeps its tabs and group', async ({ context, serviceWorker, dashboard }) => {
+    await seedLocalVault(serviceWorker, [], { tabGap: 8 });
+    await dashboard.reload();
+    await dashboard.waitForLoadState('domcontentloaded');
+    const a1Title = 'E2E Cross Group A1';
+    const a2Title = 'E2E Cross Group A2';
+    const groupTitle = 'E2E Cross Group';
+    for (const title of [a1Title, a2Title]) await createTabPage(context, title);
+    for (const title of [a1Title, a2Title]) await waitForTitle(dashboard, title);
+    const a1 = await chromeTabByTitle(serviceWorker, a1Title);
+    const a2 = await chromeTabByTitle(serviceWorker, a2Title);
+    if (a1.id === undefined || a2.id === undefined) throw new Error('Missing tab ids');
+    await groupRealTabs(serviceWorker, [a1.id, a2.id], groupTitle);
+    await waitForTitle(dashboard, groupTitle);
+
+    const header = groupHeaderForTitle(dashboard, groupTitle);
+    const headerBox = await waitForStableBox(header);
+    const vaultCenter = await dashboard.evaluate(() => {
+      const r = document.getElementById('vault-dropzone')?.getBoundingClientRect();
+      return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+    });
+    if (!vaultCenter) throw new Error('Missing vault panel');
+    await dashboard.mouse.move(headerBox.x + headerBox.width / 2, headerBox.y + headerBox.height / 2);
+    await dashboard.mouse.down();
+    await dashboard.mouse.move(headerBox.x + headerBox.width / 2 + 12, headerBox.y + headerBox.height / 2, { steps: 4 });
+    await dashboard.mouse.move(vaultCenter.x, vaultCenter.y, { steps: 16 });
+    await dashboard.waitForTimeout(100);
+    await dashboard.mouse.up();
+
+    await expect.poll(async () => {
+      const items = await readLocalStorage<Array<{ title?: string; tabs?: Array<{ title?: string }> }>>(serviceWorker, 'vault_local');
+      const group = items?.find((item) => item.title === groupTitle);
+      return group ? (group.tabs ?? []).map((tab) => tab.title).join(',') : '';
+    }, { timeout: 10_000 }).toBe(`${a1Title},${a2Title}`);
+    await expect.poll(async () => {
+      const tabs = await getChromeTabs(serviceWorker);
+      return tabs.some((tab) => tab.title === a1Title || tab.title === a2Title);
+    }, { timeout: 10_000 }).toBe(false);
+    await expect(cardForTitleInPanel(dashboard, '#vault-dropzone', a1Title)).toBeVisible({ timeout: 10_000 });
+    await dashboard.waitForTimeout(450);
+
+    const vaultHeader = dashboard
+      .locator('#vault-dropzone span[title="Double-click to rename"]')
+      .filter({ hasText: groupTitle })
+      .first()
+      .locator('xpath=ancestor::div[contains(@class,"cursor-grab")][1]');
+    const vaultHeaderBox = await waitForStableBox(vaultHeader);
+    const liveTarget = await dashboard.evaluate(() => {
+      const r = document.getElementById('live-dropzone')?.getBoundingClientRect();
+      return r ? { x: r.left + r.width / 2, y: r.top + Math.min(120, r.height / 2) } : null;
+    });
+    if (!liveTarget) throw new Error('Missing live panel');
+    await dashboard.mouse.move(vaultHeaderBox.x + vaultHeaderBox.width / 2, vaultHeaderBox.y + vaultHeaderBox.height / 2);
+    await dashboard.mouse.down();
+    await dashboard.mouse.move(vaultHeaderBox.x + vaultHeaderBox.width / 2 - 12, vaultHeaderBox.y + vaultHeaderBox.height / 2, { steps: 4 });
+    await dashboard.mouse.move(liveTarget.x, liveTarget.y, { steps: 16 });
+    await dashboard.waitForTimeout(100);
+    await dashboard.mouse.up();
+
+    await expect.poll(async () => {
+      return serviceWorker.evaluate(async ({ url1, url2, expectedTitle }) => {
+        const tabs = await chrome.tabs.query({});
+        const restored = tabs.filter((tab) => tab.url === url1 || tab.url === url2);
+        if (restored.length !== 2) return false;
+        const groupId = restored[0].groupId ?? -1;
+        if (groupId === -1 || !restored.every((tab) => tab.groupId === groupId)) return false;
+        const group = await chrome.tabGroups.get(groupId);
+        return group.title === expectedTitle;
+      }, { url1: a1.url, url2: a2.url, expectedTitle: groupTitle });
+    }, { timeout: 12_000 }).toBe(true);
+  });
+
+  test('106 pointer drag maps virtualized vault rows to the full snapshot order', async ({ serviceWorker, dashboard }) => {
+    await dashboard.setViewportSize({ width: 900, height: 600 });
+    const prefix = 'E2E Vault Virtual';
+    const items = Array.from({ length: 34 }, (_, i) =>
+      makeVaultTab(`vault-virtual-${i}`, `${prefix} ${String(i).padStart(2, '0')}`, `https://vault-virtual-${i}.test/`)
+    );
+    await seedLocalVault(serviceWorker, items, { tabGap: 8, tabDensity: 'spacious' });
+    await dashboard.reload();
+    await dashboard.waitForLoadState('domcontentloaded');
+    await expect(dashboard.locator('#vault-dropzone').getByText(items[0].title, { exact: true })).toBeVisible({ timeout: 10_000 });
+    await dashboard.waitForTimeout(300);
+
+    const scrollInfo = await dashboard.evaluate(async ({ prefix: p }) => {
+      const scrollEl = document.querySelector('[data-drop-scroll="vault"]') as HTMLElement | null;
+      if (!scrollEl) return null;
+      scrollEl.scrollTop = 520;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const sr = scrollEl.getBoundingClientRect();
+      const rows = Array.from(document.querySelectorAll('#vault-dropzone [data-root-item-id]')) as HTMLElement[];
+      const visible: Array<{ id: string; title: string; top: number; bottom: number; left: number; width: number }> = [];
+      for (const row of rows) {
+        const visual = row.firstElementChild as HTMLElement | null;
+        if (!visual) continue;
+        const r = visual.getBoundingClientRect();
+        const title = Array.from(row.querySelectorAll('span')).map((s) => (s.textContent ?? '').trim()).find((t) => t.startsWith(p)) ?? '';
+        if (!title) continue;
+        const center = (r.top + r.bottom) / 2;
+        if (center <= sr.top + 10 || center >= sr.bottom - 10) continue;
+        visible.push({ id: row.dataset.rootItemId ?? '', title, top: r.top, bottom: r.bottom, left: r.left, width: r.width });
+      }
+      visible.sort((a, b) => a.top - b.top);
+      return { rendered: rows.length, visible, scrollTop: scrollEl.scrollTop };
+    }, { prefix });
+    if (!scrollInfo) throw new Error('Missing virtualized vault scroll container');
+    expect(scrollInfo.scrollTop).toBeGreaterThan(10);
+    expect(scrollInfo.rendered).toBeLessThan(items.length);
+    expect(scrollInfo.visible.length).toBeGreaterThanOrEqual(4);
+    const targetEntry = scrollInfo.visible[1];
+    const sourceEntry = scrollInfo.visible[3];
+    const targetPos = items.findIndex((item) => item.id === targetEntry.id);
+    const sourcePos = items.findIndex((item) => item.id === sourceEntry.id);
+    expect(targetPos).toBeGreaterThanOrEqual(0);
+    expect(sourcePos).toBeGreaterThan(targetPos);
+
+    const srcX = sourceEntry.left + sourceEntry.width / 2;
+    const srcY = (sourceEntry.top + sourceEntry.bottom) / 2;
+    const targetX = targetEntry.left + targetEntry.width / 2;
+    const targetY = targetEntry.top + (targetEntry.bottom - targetEntry.top) * 0.75;
+    await dashboard.mouse.move(srcX, srcY);
+    await dashboard.mouse.down();
+    await dashboard.mouse.move(srcX, srcY + 12, { steps: 4 });
+    await dashboard.mouse.move(targetX, targetY, { steps: 12 });
+    await dashboard.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+
+    const indicator = await dashboard.evaluate(() => {
+      const ind = document.querySelector('[data-testid="drop-indicator"]') as HTMLElement | null;
+      return ind ? { panel: ind.dataset.targetPanel ?? '', container: ind.dataset.targetContainer ?? '', index: Number(ind.dataset.targetIndex) } : null;
+    });
+    expect(indicator).toEqual({ panel: 'vault', container: 'root', index: targetPos + 1 });
+    await dashboard.mouse.up();
+
+    await expect.poll(async () => {
+      const order = await readLocalStorage<Array<{ id?: string }>>(serviceWorker, 'vault_local');
+      const ids = (order ?? []).map((item) => item.id);
+      return ids.indexOf(sourceEntry.id) === targetPos + 1;
     }, { timeout: 10_000 }).toBe(true);
   });
 

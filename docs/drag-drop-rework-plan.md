@@ -4,7 +4,9 @@
 
 Implemented and verified. All 8 blocking findings and the smaller cleanup notes are resolved below. This document is the implementation contract.
 
-Verification: `npm run test:fail-only` (clean), `npx tsc --noEmit` (clean), `npm run build` (clean), `xvfb-run -a npx playwright test e2e/drag-drop.spec.ts` (49 passed), `xvfb-run -a npx playwright test e2e/undo-redo.spec.ts` (9 passed).
+Verification: `npm run test:fail-only` (clean), `npx tsc --noEmit` (clean), `npm run build` (clean), `xvfb-run -a npx playwright test e2e/drag-drop.spec.ts e2e/undo-redo.spec.ts` (67 passed: 58 drag-drop + 9 undo-redo).
+
+Settings and edge coverage added in tests 100-106: compact density, compact group headers, custom tab/header padding, zero and maximum gaps, `uiScale` 0.5 and 2.0, keyboard drag, virtualized live and vault lists, vault group reorder, vault tab entry at a group bottom border, and live group transfer to an empty vault and back.
 
 ## Goal
 
