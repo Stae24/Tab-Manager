@@ -441,14 +441,63 @@ describe('resolveDragTarget - zones and cross-panel', () => {
     expect(target).toEqual({ panel: 'live', containerId: 'root', index: 1, zone: 'bottom' });
   });
 
-  it('appends at the destination root end for cross-panel drags', () => {
+  it('targets the hovered root slot for cross-panel tab drags', () => {
     const geo = makeGeometry(
       [rootTabItem('vault-tab-1', 0, 40), rootTabItem('vault-tab-2', 48, 88)],
       ['vault-tab-1', 'vault-tab-2'],
       'vault'
     );
-    const target = resolveDragTarget(geo, point(200, 20), activeTab('live-tab-1', 'live-tab-1', 'live'));
-    expect(target).toEqual({ panel: 'vault', containerId: 'root', index: 2 });
+    const active = activeTab('live-tab-1', 'live-tab-1', 'live');
+    expect(resolveDragTarget(geo, point(200, 10), active)).toEqual({ panel: 'vault', containerId: 'root', index: 0 });
+    expect(resolveDragTarget(geo, point(200, 60), active)).toEqual({ panel: 'vault', containerId: 'root', index: 1 });
+    expect(resolveDragTarget(geo, point(200, 120), active)).toEqual({ panel: 'vault', containerId: 'root', index: 2 });
+  });
+
+  it('targets inside an expanded group in the other panel', () => {
+    const geo = makeGeometry(
+      [
+        rootTabItem('vault-tab-0', 0, 40),
+        groupItem('vault-group-1', 48, 208, [
+          { id: 'vault-tab-1', top: 86, bottom: 126 },
+          { id: 'vault-tab-2', top: 130, bottom: 170 },
+        ]),
+        rootTabItem('vault-tab-3', 216, 256),
+      ],
+      ['vault-tab-0', 'vault-group-1', 'vault-tab-3'],
+      'vault'
+    );
+    const active = activeTab('live-tab-1', 'live-tab-1', 'live');
+    expect(resolveDragTarget(geo, point(200, 100), active)).toEqual({ panel: 'vault', containerId: 'vault-group-1', index: 0 });
+    expect(resolveDragTarget(geo, point(200, 130), active)).toEqual({ panel: 'vault', containerId: 'vault-group-1', index: 1 });
+    expect(resolveDragTarget(geo, point(200, 190), active)).toEqual({ panel: 'vault', containerId: 'vault-group-1', index: 2 });
+    expect(resolveDragTarget(geo, point(200, 65), active)).toEqual({ panel: 'vault', containerId: 'root', index: 1 });
+  });
+
+  it('treats a collapsed group in the other panel as one root row', () => {
+    const geo = makeGeometry(
+      [groupItem('vault-group-1', 0, 40, undefined, true), rootTabItem('vault-tab-2', 48, 88)],
+      ['vault-group-1', 'vault-tab-2'],
+      'vault'
+    );
+    const active = activeTab('live-tab-1', 'live-tab-1', 'live');
+    expect(resolveDragTarget(geo, point(200, 10), active)).toEqual({ panel: 'vault', containerId: 'root', index: 0 });
+    expect(resolveDragTarget(geo, point(200, 60), active)).toEqual({ panel: 'vault', containerId: 'root', index: 1 });
+    expect(resolveDragTarget(geo, point(200, 120), active)).toEqual({ panel: 'vault', containerId: 'root', index: 2 });
+  });
+
+  it('keeps cross-panel island drags at root slots', () => {
+    const geo = makeGeometry(
+      [
+        rootTabItem('vault-tab-1', 0, 40),
+        groupItem('vault-group-1', 48, 208, [{ id: 'vault-tab-2', top: 86, bottom: 126 }]),
+      ],
+      ['vault-tab-1', 'vault-group-1'],
+      'vault'
+    );
+    const active: ActiveDragInfo = { kind: 'island', id: 'live-group-1', sourcePanel: 'live', rootId: 'live-group-1' };
+    expect(resolveDragTarget(geo, point(200, 10), active)).toEqual({ panel: 'vault', containerId: 'root', index: 0 });
+    expect(resolveDragTarget(geo, point(200, 100), active)).toEqual({ panel: 'vault', containerId: 'root', index: 1 });
+    expect(resolveDragTarget(geo, point(200, 230), active)).toEqual({ panel: 'vault', containerId: 'root', index: 2 });
   });
 
   it('returns null outside the panel', () => {
@@ -594,6 +643,61 @@ describe('buildDragPreview', () => {
     });
     expect(toLive?.vault).toEqual([]);
     expect(toLive?.islands.map((item) => item.id)).toEqual(['live-group-1', 'live-tab-3', 'vault-tab-1']);
+  });
+
+  it('previews cross-panel tabs at root, group and middle slots', () => {
+    const vault: VaultItem[] = [
+      makeVaultTab('vault-tab-1'),
+      makeVaultIsland('vault-group-1', [makeVaultTab('vault-tab-2'), makeVaultTab('vault-tab-3')]),
+    ];
+    const liveTab = activeTab('live-tab-3', 'live-tab-3');
+
+    const toVaultRoot = buildDragPreview(islands, vault, liveTab, {
+      panel: 'vault',
+      containerId: 'root',
+      index: 1,
+    });
+    expect(toVaultRoot?.vault.map((item) => item.id)).toEqual(['vault-tab-1', 'live-tab-3', 'vault-group-1']);
+    expect(toVaultRoot?.islands.map((item) => item.id)).toEqual(['live-group-1']);
+
+    const toVaultGroup = buildDragPreview(islands, vault, liveTab, {
+      panel: 'vault',
+      containerId: 'vault-group-1',
+      index: 1,
+    });
+    expect(toVaultGroup?.vault.map((item) => item.id)).toEqual(['vault-tab-1', 'vault-group-1']);
+    const vaultGroup = toVaultGroup?.vault[1] as VaultIsland;
+    expect(vaultGroup.tabs.map((tab) => tab.id)).toEqual(['vault-tab-2', 'live-tab-3', 'vault-tab-3']);
+    expect(toVaultGroup?.islands.map((item) => item.id)).toEqual(['live-group-1']);
+
+    const toLiveGroup = buildDragPreview(islands, vault, activeTab('vault-tab-2', 'vault-group-1', 'vault'), {
+      panel: 'live',
+      containerId: 'live-group-1',
+      index: 1,
+    });
+    expect(toLiveGroup?.islands.map((item) => item.id)).toEqual(['live-group-1', 'live-tab-3']);
+    const liveGroup = toLiveGroup?.islands[0] as Island;
+    expect(liveGroup.tabs.map((tab) => tab.id)).toEqual(['live-tab-1', 'vault-tab-2', 'live-tab-2']);
+    expect(toLiveGroup?.vault.map((item) => item.id)).toEqual(['vault-tab-1', 'vault-group-1']);
+    const remainingVaultGroup = toLiveGroup?.vault[1] as VaultIsland;
+    expect(remainingVaultGroup.tabs.map((tab) => tab.id)).toEqual(['vault-tab-3']);
+
+    const groupDrag: ActiveDragInfo = { kind: 'island', id: 'live-group-1', sourcePanel: 'live', rootId: 'live-group-1' };
+    const groupToVault = buildDragPreview(islands, vault, groupDrag, {
+      panel: 'vault',
+      containerId: 'root',
+      index: 1,
+    });
+    expect(groupToVault?.islands.map((item) => item.id)).toEqual(['live-tab-3']);
+    expect(groupToVault?.vault.map((item) => item.id)).toEqual(['vault-tab-1', 'live-group-1', 'vault-group-1']);
+    const previewIsland = groupToVault?.vault[1];
+    expect(previewIsland && 'tabs' in previewIsland ? previewIsland.tabs.map((tab) => tab.id) : []).toEqual(['live-tab-1', 'live-tab-2']);
+
+    expect(buildDragPreview(islands, vault, groupDrag, {
+      panel: 'vault',
+      containerId: 'vault-group-1',
+      index: 0,
+    })).toBeNull();
   });
 });
 

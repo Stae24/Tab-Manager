@@ -1,5 +1,11 @@
 export type UniversalId = number | string;
 
+/** Destination slot for moving an item between or inside lists. */
+export interface ItemPlacement {
+  containerId: UniversalId | 'root';
+  index: number;
+}
+
 export interface HotkeyBinding {
   code: string;
   ctrl: boolean;

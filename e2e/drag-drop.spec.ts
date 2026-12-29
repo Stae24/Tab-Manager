@@ -10,6 +10,7 @@ import {
   makeVaultGroup,
   makeVaultTab,
   readLocalStorage,
+  routeHtmlPage,
   seedLocalVault,
   waitForTab,
   waitForTitle,
@@ -648,6 +649,168 @@ async function chromeTabByTitle(sw: Worker, title: string) {
   return waitForTab(sw, (tab) => tab.title === title);
 }
 
+interface BoxRect {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+  width: number;
+  height: number;
+}
+
+async function twoFrames(dashboard: Page): Promise<void> {
+  await dashboard.evaluate(() => new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  }));
+}
+
+async function rowRects(
+  dashboard: Page,
+  panel: 'live' | 'vault'
+): Promise<Array<BoxRect & { id: string; tabs: Array<BoxRect & { id: string }> }>> {
+  return dashboard.evaluate((panelName) => {
+    const panelEl = document.getElementById(panelName === 'live' ? 'live-dropzone' : 'vault-dropzone');
+    if (!panelEl) return [];
+    const rows = Array.from(panelEl.querySelectorAll<HTMLElement>('[data-root-item-id]'));
+    return rows.map((row) => {
+      const visual = row.firstElementChild as HTMLElement | null;
+      const r = visual?.getBoundingClientRect();
+      const tabs = visual
+        ? Array.from(visual.querySelectorAll<HTMLElement>('[data-tab-id]')).map((tabEl) => {
+            const tr = tabEl.getBoundingClientRect();
+            return { id: tabEl.getAttribute('data-tab-id') ?? '', top: tr.top, bottom: tr.bottom, left: tr.left, right: tr.right, width: tr.width, height: tr.height };
+          })
+        : [];
+      return {
+        id: row.getAttribute('data-root-item-id') ?? '',
+        top: r?.top ?? 0,
+        bottom: r?.bottom ?? 0,
+        left: r?.left ?? 0,
+        right: r?.right ?? 0,
+        width: r?.width ?? 0,
+        height: r?.height ?? 0,
+        tabs,
+      };
+    }).sort((a, b) => a.top - b.top);
+  }, panel);
+}
+
+async function rootOrder(dashboard: Page, panel: 'live' | 'vault'): Promise<string[]> {
+  return (await rowRects(dashboard, panel)).map((row) => row.id);
+}
+
+async function rowRectByTitle(dashboard: Page, panel: 'live' | 'vault', title: string): Promise<BoxRect> {
+  const box = await dashboard.evaluate(({ panelName, wantedTitle }) => {
+    const panelEl = document.getElementById(panelName === 'live' ? 'live-dropzone' : 'vault-dropzone');
+    if (!panelEl) return null;
+    const rows = Array.from(panelEl.querySelectorAll<HTMLElement>('[data-root-item-id]'));
+    const matches = (row: HTMLElement) =>
+      Array.from(row.querySelectorAll<HTMLElement>('span[title="Double-click to rename"]')).some((s) => (s.textContent ?? '').trim().startsWith(wantedTitle)) ||
+      Array.from(row.querySelectorAll('span')).some((s) => (s.textContent ?? '').trim() === wantedTitle);
+    const visual = rows.find(matches)?.firstElementChild as HTMLElement | null | undefined;
+    if (!visual) return null;
+    const r = visual.getBoundingClientRect();
+    return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height };
+  }, { panelName: panel, wantedTitle: title });
+  if (!box) throw new Error(`Missing ${panel} row for "${title}"`);
+  return box;
+}
+
+async function tabRectByTitle(dashboard: Page, panel: 'live' | 'vault', title: string): Promise<BoxRect> {
+  const box = await dashboard.evaluate(({ panelName, wantedTitle }) => {
+    const panelEl = document.getElementById(panelName === 'live' ? 'live-dropzone' : 'vault-dropzone');
+    if (!panelEl) return null;
+    const tabs = Array.from(panelEl.querySelectorAll<HTMLElement>('[data-tab-id]'));
+    const match = tabs.find((el) => Array.from(el.querySelectorAll('span')).some((s) => (s.textContent ?? '').trim() === wantedTitle));
+    if (!match) return null;
+    const r = match.getBoundingClientRect();
+    return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height };
+  }, { panelName: panel, wantedTitle: title });
+  if (!box) throw new Error(`Missing ${panel} tab for "${title}"`);
+  return box;
+}
+
+async function panelCenterX(dashboard: Page, panel: 'live' | 'vault'): Promise<number> {
+  const x = await dashboard.evaluate((panelName) => {
+    const el = document.getElementById(panelName === 'live' ? 'live-dropzone' : 'vault-dropzone');
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    return rect.left + rect.width / 2;
+  }, panel);
+  if (x === null) throw new Error(`Missing ${panel} panel`);
+  return x;
+}
+
+async function dragAcrossPanels(
+  dashboard: Page,
+  sourceBox: { x: number; y: number; width: number; height: number },
+  targetX: number,
+  targetY: number
+): Promise<void> {
+  const sourceX = sourceBox.x + sourceBox.width / 2;
+  const sourceY = sourceBox.y + sourceBox.height / 2;
+  await dashboard.mouse.move(sourceX, sourceY);
+  await dashboard.mouse.down();
+  await dashboard.mouse.move(sourceX + 12, sourceY, { steps: 4 });
+  // Reach the target height while still over the source panel, then cross the
+  // divider at that height so the first destination target matches the row.
+  await dashboard.mouse.move(sourceX, targetY, { steps: 6 });
+  await dashboard.mouse.move(targetX, targetY, { steps: 12 });
+  await twoFrames(dashboard);
+}
+
+async function activePlacement(dashboard: Page, panel: 'live' | 'vault', activeId: string) {
+  return dashboard.evaluate(({ panelName, id }) => {
+    const panelEl = document.getElementById(panelName === 'live' ? 'live-dropzone' : 'vault-dropzone');
+    if (!panelEl) return null;
+    const rows = Array.from(panelEl.querySelectorAll<HTMLElement>('[data-root-item-id]')).sort(
+      (a, b) => (a.firstElementChild as HTMLElement).getBoundingClientRect().top - (b.firstElementChild as HTMLElement).getBoundingClientRect().top
+    );
+    const rootIds = rows.map((row) => row.getAttribute('data-root-item-id') ?? '');
+    const activeEl = panelEl.querySelector<HTMLElement>(`[data-tab-id="${id}"]`);
+    const islandFromTab = activeEl?.closest<HTMLElement>('[data-island-id]');
+    const islandById = panelEl.querySelector<HTMLElement>(`[data-island-id="${id}"]`);
+    if (!activeEl && !islandById) {
+      return { panel: '', container: 'missing', index: -1, rootOrder: rootIds, tabCount: 0, inPanel: false };
+    }
+    if (activeEl && islandFromTab) {
+      const tabs = Array.from(islandFromTab.querySelectorAll<HTMLElement>('[data-tab-id]'));
+      const activeRow = islandFromTab.closest<HTMLElement>('[data-root-item-id]');
+      return {
+        panel: panelName,
+        container: islandFromTab.getAttribute('data-island-id') ?? '',
+        index: tabs.indexOf(activeEl),
+        rootOrder: rootIds,
+        rootIndex: activeRow ? rows.indexOf(activeRow) : -1,
+        tabCount: tabs.length,
+        inPanel: true,
+      };
+    }
+    if (islandById) {
+      const activeRow = islandById.closest<HTMLElement>('[data-root-item-id]');
+      return {
+        panel: panelName,
+        container: 'root',
+        index: activeRow ? rows.indexOf(activeRow) : -1,
+        rootOrder: rootIds,
+        rootIndex: activeRow ? rows.indexOf(activeRow) : -1,
+        tabCount: islandById.querySelectorAll('[data-tab-id]').length,
+        inPanel: true,
+      };
+    }
+    const activeRow = activeEl?.closest<HTMLElement>('[data-root-item-id]');
+    return {
+      panel: panelName,
+      container: 'root',
+      index: activeRow ? rows.indexOf(activeRow) : -1,
+      rootOrder: rootIds,
+      rootIndex: activeRow ? rows.indexOf(activeRow) : -1,
+      tabCount: 0,
+      inPanel: true,
+    };
+  }, { panelName: panel, id: activeId });
+}
+
 test.describe('Drag and drop', () => {
   test('59 drags a tab inside a group to reorder it', async ({ context, serviceWorker, dashboard }) => {
     await createTabPage(context, 'E2E Group Order A');
@@ -801,10 +964,12 @@ test.describe('Drag and drop', () => {
       return dragTab.id === undefined ? true : !tabs.some((tab) => tab.id === dragTab.id);
     }, { timeout: 10_000 }).toBe(true);
 
+    const liveBottom = dashboard.locator('#live-bottom');
+    await liveBottom.scrollIntoViewIfNeeded();
     await dragTo(
       dashboard,
       cardForTitleInPanel(dashboard, '#vault-dropzone', 'E2E Vault Return Drag'),
-      dashboard.locator('#live-dropzone')
+      liveBottom
     );
 
     const restoredTab = await waitForTab(serviceWorker, (tab) =>
@@ -813,6 +978,10 @@ test.describe('Drag and drop', () => {
     const groupedTab = await chromeTabByTitle(serviceWorker, 'E2E Vault Return Existing');
     expect(restoredTab.index ?? 0).toBeGreaterThan(groupedTab.index ?? 0);
     expect(restoredTab.groupId).toBe(-1);
+    await expect.poll(async () => {
+      const local = await readLocalStorage<Array<{ title?: string }>>(serviceWorker, 'vault_local');
+      return local?.some((item) => item.title === 'E2E Vault Return Drag') ?? false;
+    }, { timeout: 10_000 }).toBe(false);
   });
 
   test('64 drags a tab to the new island dropzone', async ({ context, serviceWorker, dashboard }) => {
@@ -2314,7 +2483,7 @@ test.describe('Drag and drop', () => {
     expect(afterDrop.islandTransforms.every((transform) => transform === 'none')).toBe(true);
   });
 
-  test('95 cross-panel drags show the indicator at the destination root end in both directions', async ({ context, serviceWorker, dashboard }) => {
+  test('95 cross-panel drags into the destination end area append at the root end in both directions', async ({ context, serviceWorker, dashboard }) => {
     await seedLocalVault(serviceWorker, [
       makeVaultGroup('vault-indicator-group', 'E2E Indicator Vault Group', [
         makeVaultTab('vault-indicator-tab-1', 'E2E Indicator V1', 'https://vault-indicator-1.test/'),
@@ -2343,7 +2512,7 @@ test.describe('Drag and drop', () => {
         count: rows.length,
         lastBottom: lastRect.bottom,
         centerX: panel.left + panel.width / 2,
-        centerY: panel.top + panel.height / 2,
+        centerY: Math.min(panel.bottom - 4, Math.max(lastRect.bottom + 24, panel.top + 20)),
       };
     });
     if (!vaultMeta) throw new Error('Missing vault layout');
@@ -2401,7 +2570,7 @@ test.describe('Drag and drop', () => {
         count: rows.length,
         lastBottom: lastRect?.bottom ?? 0,
         centerX: panel.left + panel.width / 2,
-        centerY: panel.top + panel.height / 2,
+        centerY: Math.min(panel.bottom - 4, Math.max((lastRect?.bottom ?? panel.top) + 24, panel.top + 20)),
       };
     });
     if (!liveMeta) throw new Error('Missing live layout');
@@ -2454,6 +2623,10 @@ test.describe('Drag and drop', () => {
     expect(restoredTab.index ?? 0).toBeGreaterThan(finalB.index ?? 0);
     await expect(dashboard.locator(`#live-dropzone [data-tab-id="live-tab-${aTab.id}"]`)).toHaveCount(0);
     await expect(dashboard.locator(`#live-dropzone [data-tab-id="live-tab-${restoredTab.id}"]`)).toHaveCount(1);
+    await expect.poll(async () => {
+      const items = await readLocalStorage<Array<{ title?: string }>>(serviceWorker, 'vault_local');
+      return items?.some((item) => item.title === aTitle) ?? false;
+    }, { timeout: 10_000 }).toBe(false);
   });
 
   test('96 dragging a root tab to reorder persists and can be undone', async ({ context, serviceWorker, dashboard }) => {
@@ -3262,6 +3435,334 @@ test.describe('Drag and drop', () => {
       const ids = (order ?? []).map((item) => item.id);
       return ids.indexOf(sourceEntry.id) === targetPos + 1;
     }, { timeout: 10_000 }).toBe(true);
+  });
+
+  test('107 live to vault root slot previews and drops at the pointer position', async ({ context, serviceWorker, dashboard }) => {
+    await seedLocalVault(serviceWorker, [
+      makeVaultGroup('vault-slot-g', 'E2E Slot Vault Group', [
+        makeVaultTab('vault-slot-g1', 'E2E Slot Vault G1', 'https://vault-slot-g1.test/'),
+      ]),
+      makeVaultTab('vault-slot-loose', 'E2E Slot Vault Loose', 'https://vault-slot-loose.test/'),
+    ], { tabGap: 8, groupTabGap: DEFAULT_GROUP_TAB_GAP });
+    await dashboard.reload();
+    await dashboard.waitForLoadState('domcontentloaded');
+    await expect(dashboard.locator('#vault-dropzone').getByText('E2E Slot Vault Loose', { exact: true })).toBeVisible({ timeout: 10_000 });
+
+    const sourceTitle = 'E2E Root Slot Source';
+    await createTabPage(context, sourceTitle);
+    await waitForTitle(dashboard, sourceTitle);
+    const sourceTab = await chromeTabByTitle(serviceWorker, sourceTitle);
+    if (sourceTab.id === undefined) throw new Error('Missing source tab id');
+    const activeId = `live-tab-${sourceTab.id}`;
+
+    const looseRow = await rowRectByTitle(dashboard, 'vault', 'E2E Slot Vault Loose');
+    const vaultX = await panelCenterX(dashboard, 'vault');
+    const sourceBox = await waitForStableBox(cardForTitleInPanel(dashboard, '#live-dropzone', sourceTitle));
+    await dragAcrossPanels(dashboard, sourceBox, vaultX, looseRow.top + 2);
+
+    const preview = await activePlacement(dashboard, 'vault', activeId);
+    if (!preview) throw new Error('Missing vault preview');
+    expect(preview.inPanel).toBe(true);
+    expect(preview.container).toBe('root');
+    expect(preview.index).toBe(1);
+    expect(preview.rootOrder).toEqual(['vault-slot-g', activeId, 'vault-slot-loose']);
+    expect((await activePlacement(dashboard, 'live', activeId))?.inPanel).toBe(false);
+    await dashboard.mouse.up();
+
+    await expect.poll(async () => {
+      const items = await readLocalStorage<Array<{ title?: string }>>(serviceWorker, 'vault_local');
+      return (items ?? []).map((item) => item.title).join(',');
+    }, { timeout: 10_000 }).toBe('E2E Slot Vault Group,E2E Root Slot Source,E2E Slot Vault Loose');
+    await expect.poll(async () => {
+      const tabs = await getChromeTabs(serviceWorker);
+      return tabs.some((tab) => tab.id === sourceTab.id);
+    }, { timeout: 10_000 }).toBe(false);
+  });
+
+  test('108 live to vault drops inside an expanded vault group at the chosen tab index', async ({ context, serviceWorker, dashboard }) => {
+    await seedLocalVault(serviceWorker, [
+      makeVaultGroup('vault-in-g', 'E2E In Vault Group', [
+        makeVaultTab('vault-in-g1', 'E2E In Vault G1', 'https://in-vault-g1.test/'),
+        makeVaultTab('vault-in-g2', 'E2E In Vault G2', 'https://in-vault-g2.test/'),
+      ]),
+      makeVaultTab('vault-in-loose', 'E2E In Vault Loose', 'https://in-vault-loose.test/'),
+    ], { tabGap: 8, groupTabGap: DEFAULT_GROUP_TAB_GAP });
+    await dashboard.reload();
+    await dashboard.waitForLoadState('domcontentloaded');
+    await expect(dashboard.locator('#vault-dropzone').getByText('E2E In Vault G2', { exact: true })).toBeVisible({ timeout: 10_000 });
+
+    const sourceTitle = 'E2E Vault Group Drop Source';
+    await createTabPage(context, sourceTitle);
+    await waitForTitle(dashboard, sourceTitle);
+    const sourceTab = await chromeTabByTitle(serviceWorker, sourceTitle);
+    if (sourceTab.id === undefined) throw new Error('Missing source tab id');
+    const activeId = `live-tab-${sourceTab.id}`;
+
+    const g2Tab = await tabRectByTitle(dashboard, 'vault', 'E2E In Vault G2');
+    const vaultX = await panelCenterX(dashboard, 'vault');
+    const sourceBox = await waitForStableBox(cardForTitleInPanel(dashboard, '#live-dropzone', sourceTitle));
+    await dragAcrossPanels(dashboard, sourceBox, vaultX, g2Tab.top + Math.min(3, g2Tab.height / 3));
+
+    const preview = await activePlacement(dashboard, 'vault', activeId);
+    if (!preview) throw new Error('Missing vault group preview');
+    expect(preview.inPanel).toBe(true);
+    expect(preview.container).toBe('vault-in-g');
+    expect(preview.index).toBe(1);
+    expect(preview.tabCount).toBe(3);
+    expect(preview.rootOrder).toEqual(['vault-in-g', 'vault-in-loose']);
+    await dashboard.mouse.up();
+
+    await expect.poll(async () => {
+      const items = await readLocalStorage<Array<{ id?: string; tabs?: Array<{ title?: string }> }>>(serviceWorker, 'vault_local');
+      const group = items?.find((item) => item.id === 'vault-in-g');
+      return (group?.tabs ?? []).map((tab) => tab.title).join(',');
+    }, { timeout: 10_000 }).toBe('E2E In Vault G1,E2E Vault Group Drop Source,E2E In Vault G2');
+    const items = await readLocalStorage<Array<{ id?: string }>>(serviceWorker, 'vault_local');
+    expect(items?.map((item) => item.id)).toEqual(['vault-in-g', 'vault-in-loose']);
+  });
+
+  test('109 vault to live root slot inserts at the chosen position and removes the vault item', async ({ context, serviceWorker, dashboard }) => {
+    await routeHtmlPage(context, 'https://out-vault-tab.test/', 'E2E Out Vault Tab');
+    await seedLocalVault(serviceWorker, [
+      makeVaultGroup('vault-out-g', 'E2E Out Vault Group', [
+        makeVaultTab('vault-out-g1', 'E2E Out Vault G1', 'https://out-vault-g1.test/'),
+      ]),
+      makeVaultTab('vault-out-tab', 'E2E Out Vault Tab', 'https://out-vault-tab.test/'),
+    ], { tabGap: 8, groupTabGap: DEFAULT_GROUP_TAB_GAP });
+    await dashboard.reload();
+    await dashboard.waitForLoadState('domcontentloaded');
+    await expect(dashboard.locator('#vault-dropzone').getByText('E2E Out Vault Tab', { exact: true })).toBeVisible({ timeout: 10_000 });
+
+    const markerTitle = 'E2E Out Live Marker';
+    await createTabPage(context, markerTitle);
+    await waitForTitle(dashboard, markerTitle);
+    const markerTab = await chromeTabByTitle(serviceWorker, markerTitle);
+    if (markerTab.id === undefined) throw new Error('Missing marker tab id');
+    const markerId = `live-tab-${markerTab.id}`;
+    const orderBefore = await rootOrder(dashboard, 'live');
+    const markerIndex = orderBefore.indexOf(markerId);
+    expect(markerIndex).toBeGreaterThan(0);
+
+    const markerRow = await rowRectByTitle(dashboard, 'live', markerTitle);
+    const liveX = await panelCenterX(dashboard, 'live');
+    const vaultBox = await waitForStableBox(cardForTitleInPanel(dashboard, '#vault-dropzone', 'E2E Out Vault Tab'));
+    await dragAcrossPanels(dashboard, vaultBox, liveX, markerRow.top + 2);
+
+    const preview = await activePlacement(dashboard, 'live', 'vault-out-tab');
+    if (!preview) throw new Error('Missing live preview');
+    expect(preview.inPanel).toBe(true);
+    expect(preview.container).toBe('root');
+    expect(preview.index).toBe(markerIndex);
+    const expectedOrder = [...orderBefore];
+    expectedOrder.splice(markerIndex, 0, 'vault-out-tab');
+    expect(preview.rootOrder).toEqual(expectedOrder);
+    expect((await activePlacement(dashboard, 'vault', 'vault-out-tab'))?.inPanel).toBe(false);
+    await dashboard.mouse.up();
+
+    const restored = await waitForTab(serviceWorker, (tab) => tab.url === 'https://out-vault-tab.test/', 'restored vault tab not found');
+    expect(restored.groupId).toBe(-1);
+    expect(restored.index).toBe(markerIndex);
+    const markerAfter = await chromeTabByTitle(serviceWorker, markerTitle);
+    expect(restored.index ?? 0).toBeLessThan(markerAfter.index ?? 0);
+    await expect.poll(async () => {
+      const items = await readLocalStorage<Array<{ id?: string; title?: string }>>(serviceWorker, 'vault_local');
+      return (items ?? []).map((item) => item.title).join(',');
+    }, { timeout: 10_000 }).toBe('E2E Out Vault Group');
+  });
+
+  test('110 vault to live drops inside an expanded live group at the chosen tab index', async ({ context, serviceWorker, dashboard }) => {
+    await routeHtmlPage(context, 'https://join-group-vault.test/', 'E2E Join Vault Tab');
+    await seedLocalVault(serviceWorker, [
+      makeVaultTab('vault-join-tab', 'E2E Join Vault Tab', 'https://join-group-vault.test/'),
+      makeVaultTab('vault-join-loose', 'E2E Join Vault Loose', 'https://join-vault-loose.test/'),
+    ], { tabGap: 8, groupTabGap: DEFAULT_GROUP_TAB_GAP });
+    await dashboard.reload();
+    await dashboard.waitForLoadState('domcontentloaded');
+    await expect(dashboard.locator('#vault-dropzone').getByText('E2E Join Vault Tab', { exact: true })).toBeVisible({ timeout: 10_000 });
+
+    const g1Title = 'E2E Join G1';
+    const g2Title = 'E2E Join G2';
+    for (const title of [g1Title, g2Title]) await createTabPage(context, title);
+    for (const title of [g1Title, g2Title]) await waitForTitle(dashboard, title);
+    const g1 = await chromeTabByTitle(serviceWorker, g1Title);
+    const g2 = await chromeTabByTitle(serviceWorker, g2Title);
+    if (g1.id === undefined || g2.id === undefined) throw new Error('Missing live group tab ids');
+    const groupId = await groupRealTabs(serviceWorker, [g1.id, g2.id], 'E2E Join Live Group');
+    await waitForTitle(dashboard, 'E2E Join Live Group');
+    const liveGroupId = `live-group-${groupId}`;
+    const orderBefore = await rootOrder(dashboard, 'live');
+    expect(orderBefore).toContain(liveGroupId);
+
+    const g2Rect = await tabRectByTitle(dashboard, 'live', g2Title);
+    const liveX = await panelCenterX(dashboard, 'live');
+    const vaultBox = await waitForStableBox(cardForTitleInPanel(dashboard, '#vault-dropzone', 'E2E Join Vault Tab'));
+    await dragAcrossPanels(dashboard, vaultBox, liveX, g2Rect.top + Math.min(3, g2Rect.height / 3));
+
+    const preview = await activePlacement(dashboard, 'live', 'vault-join-tab');
+    if (!preview) throw new Error('Missing live group preview');
+    expect(preview.inPanel).toBe(true);
+    expect(preview.container).toBe(liveGroupId);
+    expect(preview.index).toBe(1);
+    expect(preview.tabCount).toBe(3);
+    expect(preview.rootOrder).toEqual(orderBefore);
+    await dashboard.mouse.up();
+
+    await expect.poll(async () => {
+      return serviceWorker.evaluate(async () => {
+        const tabs = await chrome.tabs.query({});
+        const restored = tabs.find((tab) => tab.url === 'https://join-group-vault.test/');
+        const g1 = tabs.find((tab) => tab.title === 'E2E Join G1');
+        const g2 = tabs.find((tab) => tab.title === 'E2E Join G2');
+        if (!restored || !g1 || !g2) return null;
+        const sorted = [...tabs].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+        return {
+          order: sorted
+            .filter((tab) => tab.groupId === restored.groupId && restored.groupId !== -1)
+            .map((tab) => (tab.id === restored.id ? 'restored' : tab.title))
+            .join(','),
+          sameGroup: restored.groupId !== -1 && restored.groupId === g1.groupId && restored.groupId === g2.groupId,
+          indexBetween: (g1.index ?? 0) < (restored.index ?? 0) && (restored.index ?? 0) < (g2.index ?? 0),
+        };
+      });
+    }, { timeout: 10_000 }).toEqual({ order: 'E2E Join G1,restored,E2E Join G2', sameGroup: true, indexBetween: true });
+
+    const items = await readLocalStorage<Array<{ id?: string }>>(serviceWorker, 'vault_local');
+    expect(items?.map((item) => item.id)).toEqual(['vault-join-loose']);
+  });
+
+  test('111 live group dropped on the vault lands at the hovered root slot', async ({ context, serviceWorker, dashboard }) => {
+    await seedLocalVault(serviceWorker, [
+      makeVaultGroup('vault-cross-g', 'E2E Cross Vault Group', [
+        makeVaultTab('vault-cross-g1', 'E2E Cross Vault G1', 'https://cross-vault-g1.test/'),
+      ]),
+      makeVaultTab('vault-cross-loose', 'E2E Cross Vault Loose', 'https://cross-vault-loose.test/'),
+      makeVaultTab('vault-cross-end', 'E2E Cross Vault End', 'https://cross-vault-end.test/'),
+    ], { tabGap: 8, groupTabGap: DEFAULT_GROUP_TAB_GAP });
+    await dashboard.reload();
+    await dashboard.waitForLoadState('domcontentloaded');
+    await expect(dashboard.locator('#vault-dropzone').getByText('E2E Cross Vault End', { exact: true })).toBeVisible({ timeout: 10_000 });
+
+    const l1Title = 'E2E Cross Live L1';
+    const l2Title = 'E2E Cross Live L2';
+    for (const title of [l1Title, l2Title]) await createTabPage(context, title);
+    for (const title of [l1Title, l2Title]) await waitForTitle(dashboard, title);
+    const l1 = await chromeTabByTitle(serviceWorker, l1Title);
+    const l2 = await chromeTabByTitle(serviceWorker, l2Title);
+    if (l1.id === undefined || l2.id === undefined) throw new Error('Missing live group tab ids');
+    const groupId = await groupRealTabs(serviceWorker, [l1.id, l2.id], 'E2E Cross Live Group');
+    await waitForTitle(dashboard, 'E2E Cross Live Group');
+    const liveGroupId = `live-group-${groupId}`;
+
+    const endRow = await rowRectByTitle(dashboard, 'vault', 'E2E Cross Vault End');
+    const vaultX = await panelCenterX(dashboard, 'vault');
+    const headerBox = await waitForStableBox(groupHeaderForTitle(dashboard, 'E2E Cross Live Group'));
+    await dragAcrossPanels(dashboard, headerBox, vaultX, endRow.top + 2);
+
+    const preview = await activePlacement(dashboard, 'vault', liveGroupId);
+    if (!preview) throw new Error('Missing vault group header preview');
+    expect(preview.inPanel).toBe(true);
+    expect(preview.container).toBe('root');
+    expect(preview.index).toBe(2);
+    expect(preview.tabCount).toBe(2);
+    expect(preview.rootOrder).toEqual(['vault-cross-g', 'vault-cross-loose', liveGroupId, 'vault-cross-end']);
+    expect((await activePlacement(dashboard, 'live', liveGroupId))?.inPanel).toBe(false);
+    await dashboard.mouse.up();
+
+    await expect.poll(async () => {
+      const items = await readLocalStorage<Array<{ title?: string }>>(serviceWorker, 'vault_local');
+      return (items ?? []).map((item) => item.title).join(',');
+    }, { timeout: 10_000 }).toBe('E2E Cross Vault Group,E2E Cross Vault Loose,E2E Cross Live Group,E2E Cross Vault End');
+    await expect.poll(async () => {
+      const tabs = await getChromeTabs(serviceWorker);
+      return tabs.some((tab) => tab.title === l1Title || tab.title === l2Title);
+    }, { timeout: 10_000 }).toBe(false);
+  });
+
+  test('112 vault group dropped on the live list lands at the hovered root slot and undo restores it', async ({ context, serviceWorker, dashboard }) => {
+    await routeHtmlPage(context, 'https://head-vault-v1.test/', 'E2E Head Vault V1');
+    await routeHtmlPage(context, 'https://head-vault-v2.test/', 'E2E Head Vault V2');
+    await seedLocalVault(serviceWorker, [
+      makeVaultGroup('vault-head-g', 'E2E Vault Head Group', [
+        makeVaultTab('vault-head-v1', 'E2E Head Vault V1', 'https://head-vault-v1.test/'),
+        makeVaultTab('vault-head-v2', 'E2E Head Vault V2', 'https://head-vault-v2.test/'),
+      ]),
+      makeVaultTab('vault-head-loose', 'E2E Head Vault Loose', 'https://head-vault-loose.test/'),
+    ], { tabGap: 8, groupTabGap: DEFAULT_GROUP_TAB_GAP });
+    await dashboard.reload();
+    await dashboard.waitForLoadState('domcontentloaded');
+    await expect(dashboard.locator('#vault-dropzone').getByText('E2E Vault Head Group').first()).toBeVisible({ timeout: 10_000 });
+
+    const markerTitle = 'E2E Vault Head Marker';
+    await createTabPage(context, markerTitle);
+    await waitForTitle(dashboard, markerTitle);
+    const marker = await chromeTabByTitle(serviceWorker, markerTitle);
+    if (marker.id === undefined) throw new Error('Missing marker tab id');
+    const markerId = `live-tab-${marker.id}`;
+    const orderBefore = await rootOrder(dashboard, 'live');
+    const markerIndex = orderBefore.indexOf(markerId);
+    expect(markerIndex).toBeGreaterThan(0);
+
+    const markerRow = await rowRectByTitle(dashboard, 'live', markerTitle);
+    const liveX = await panelCenterX(dashboard, 'live');
+    const vaultHeader = dashboard
+      .locator('#vault-dropzone span[title="Double-click to rename"]')
+      .filter({ hasText: 'E2E Vault Head Group' })
+      .first()
+      .locator('xpath=ancestor::div[contains(@class,"cursor-grab")][1]');
+    const headerBox = await waitForStableBox(vaultHeader);
+    await dragAcrossPanels(dashboard, headerBox, liveX, markerRow.top + 2);
+
+    const preview = await activePlacement(dashboard, 'live', 'vault-head-g');
+    if (!preview) throw new Error('Missing live group header preview');
+    expect(preview.inPanel).toBe(true);
+    expect(preview.container).toBe('root');
+    expect(preview.index).toBe(markerIndex);
+    expect(preview.tabCount).toBe(2);
+    const expectedOrder = [...orderBefore];
+    expectedOrder.splice(markerIndex, 0, 'vault-head-g');
+    expect(preview.rootOrder).toEqual(expectedOrder);
+    await dashboard.mouse.up();
+
+    await expect.poll(async () => {
+      return serviceWorker.evaluate(async () => {
+        const tabs = await chrome.tabs.query({});
+        const grouped = tabs
+          .filter((tab) => tab.url === 'https://head-vault-v1.test/' || tab.url === 'https://head-vault-v2.test/')
+          .sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+        if (grouped.length !== 2) return null;
+        const groupId = grouped[0].groupId ?? -1;
+        if (groupId === -1 || !grouped.every((tab) => tab.groupId === groupId)) return null;
+        const group = await chrome.tabGroups.get(groupId);
+        return {
+          order: grouped.map((tab) => tab.url).join(','),
+          title: group.title,
+          firstIndex: grouped[0].index,
+          lastIndex: grouped[1].index,
+        };
+      });
+    }, { timeout: 10_000 }).toEqual({
+      order: 'https://head-vault-v1.test/,https://head-vault-v2.test/',
+      title: 'E2E Vault Head Group',
+      firstIndex: markerIndex,
+      lastIndex: markerIndex + 1,
+    });
+    await expect.poll(async () => {
+      const items = await readLocalStorage<Array<{ id?: string }>>(serviceWorker, 'vault_local');
+      return (items ?? []).map((item) => item.id).join(',');
+    }, { timeout: 10_000 }).toBe('vault-head-loose');
+
+    const undoButton = dashboard.getByTestId('sidebar-undo');
+    await expect(undoButton).toBeEnabled({ timeout: 10_000 });
+    await undoButton.click();
+    await expect.poll(async () => {
+      const items = await readLocalStorage<Array<{ id?: string }>>(serviceWorker, 'vault_local');
+      return (items ?? []).map((item) => item.id).join(',');
+    }, { timeout: 10_000 }).toBe('vault-head-g,vault-head-loose');
+    await expect.poll(async () => {
+      const tabs = await getChromeTabs(serviceWorker);
+      return tabs.some((tab) => tab.url === 'https://head-vault-v1.test/' || tab.url === 'https://head-vault-v2.test/');
+    }, { timeout: 10_000 }).toBe(false);
+    expect((await chromeTabByTitle(serviceWorker, markerTitle)).id).toBe(marker.id);
   });
 
 });

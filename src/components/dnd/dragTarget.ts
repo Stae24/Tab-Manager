@@ -102,7 +102,7 @@ export const targetsEqual = (a: DragTarget | null, b: DragTarget | null): boolea
 /**
  * Root ids in the current list without the active item. Works for root tabs,
  * root islands, and nested tabs (their id is not a root id). Also handles a
- * cross-panel preview where the active item is appended at the destination root.
+ * cross-panel preview where the active item sits at a root or group slot.
  */
 export const getRemainingRootIds = (geometry: PanelGeometry, active: ActiveDragInfo): string[] => {
   return geometry.rootIds.filter((id) => id !== active.id);
@@ -175,11 +175,6 @@ export function resolveDragTarget(
       index: remainingRootIds.length,
       zone: 'bottom',
     };
-  }
-
-  // Cross-panel drags always append to the destination root.
-  if (geometry.panel !== active.sourcePanel) {
-    return { panel: geometry.panel, containerId: 'root', index: remainingRootIds.length };
   }
 
   // Zero-gap seam between consecutive expanded groups (tabGap 0): keep the root
@@ -425,6 +420,35 @@ const cloneRootList = (list: RootLike[]): RootLike[] => list.map((item) => {
   return item;
 });
 
+/** Insert a cross-panel preview item at a root or expanded-group slot. */
+function insertPreviewItem<T extends RootLike>(
+  list: T[],
+  item: T,
+  kind: DragItemKind,
+  target: DragTarget
+): T[] | null {
+  if (target.containerId !== 'root' && kind === 'island') return null;
+  const cloned = list.map((entry) => {
+    if (entry && 'tabs' in entry && Array.isArray(entry.tabs)) {
+      return { ...entry, tabs: [...entry.tabs] } as T;
+    }
+    return entry;
+  });
+  if (target.containerId === 'root') {
+    const index = Math.max(0, Math.min(target.index, cloned.length));
+    cloned.splice(index, 0, item);
+    return cloned;
+  }
+  const groupIndex = cloned.findIndex((entry) => String(entry.id) === String(target.containerId));
+  const group = groupIndex === -1 ? undefined : cloned[groupIndex];
+  if (!group || !('tabs' in group) || !Array.isArray(group.tabs)) return null;
+  const tabs = [...group.tabs];
+  const index = Math.max(0, Math.min(target.index, tabs.length));
+  tabs.splice(index, 0, item as unknown as (typeof tabs)[number]);
+  cloned[groupIndex] = { ...group, tabs } as T;
+  return cloned;
+}
+
 const removeFromRootList = (list: RootLike[], activeId: string): RootLike[] | null => {
   const located = locateInList(list, activeId);
   if (!located) return null;
@@ -486,9 +510,9 @@ const previewLiveItem = (item: VaultItem): LiveItem => {
 
 /**
  * Build the list order shown while dragging. The active item is removed from
- * its source list and inserted at the target slot (or appended to the other
- * panel for cross-panel targets). Returns null when the drag has no visual
- * preview (no target, or the create-island zone).
+ * its source list and inserted at the target slot in either panel. Returns
+ * null when the drag has no visual preview (no target, or the create-island
+ * zone).
  */
 export function buildDragPreview(
   islands: LiveItem[],
@@ -524,17 +548,15 @@ export function buildDragPreview(
 
   if (target.panel === 'live') {
     const previewItem = previewLiveItem(activeItem as VaultItem);
-    const nextIslands = cloneRootList(islands);
-    const index = Math.max(0, Math.min(target.index, nextIslands.length));
-    nextIslands.splice(index, 0, previewItem);
-    return { islands: nextIslands as LiveItem[], vault: sourceWithout as VaultItem[] };
+    const nextIslands = insertPreviewItem(islands, previewItem as LiveItem, active.kind, target);
+    if (!nextIslands) return null;
+    return { islands: nextIslands, vault: sourceWithout as VaultItem[] };
   }
 
   const previewItem = previewVaultItem(activeItem as LiveItem);
-  const nextVault = cloneRootList(vault);
-  const index = Math.max(0, Math.min(target.index, nextVault.length));
-  nextVault.splice(index, 0, previewItem);
-  return { islands: sourceWithout as LiveItem[], vault: nextVault as VaultItem[] };
+  const nextVault = insertPreviewItem(vault, previewItem as VaultItem, active.kind, target);
+  if (!nextVault) return null;
+  return { islands: sourceWithout as LiveItem[], vault: nextVault };
 }
 
 export function computeLiveFlatIndex(islands: LiveItem[], tabId: string | number): number | null {

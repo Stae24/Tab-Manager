@@ -153,6 +153,7 @@ export const Dashboard: React.FC = () => {
   const moveToVault = useStore(state => state.moveToVault);
   const saveToVault = useStore(state => state.saveToVault);
   const restoreFromVault = useStore(state => state.restoreFromVault);
+  const moveFromVault = useStore(state => state.moveFromVault);
   const dividerPosition = useStore(state => state.dividerPosition);
   const setDividerPosition = useStore(state => state.setDividerPosition);
   const removeFromVault = useStore(state => state.removeFromVault);
@@ -670,14 +671,17 @@ export const Dashboard: React.FC = () => {
       }
 
       if (dragInfo.sourcePanel === 'live' && target.panel === 'vault') {
-        await moveToVault(activeId);
+        if (dragInfo.kind === 'island' && target.containerId !== 'root') return;
+        await moveToVault(activeId, { containerId: target.containerId, index: target.index });
         return;
       }
 
       if (dragInfo.sourcePanel === 'vault' && target.panel === 'live') {
+        if (dragInfo.kind === 'island' && target.containerId !== 'root') return;
+        cleanupPendingOperation();
         setIsLoading(true);
         try {
-          await restoreFromVault(activeId);
+          await moveFromVault(activeId, { containerId: target.containerId, index: target.index });
         } finally {
           setIsLoading(false);
         }

@@ -1,6 +1,6 @@
 import { StateCreator } from 'zustand';
 import LZString from 'lz-string';
-import { VaultItem, VaultTab, VaultIsland, UniversalId, LiveItem, VaultQuotaInfo, VaultStorageResult, Island, Tab, CompressionTier, AppearanceSettings } from '../../types/index';
+import { VaultItem, VaultTab, VaultIsland, UniversalId, LiveItem, VaultQuotaInfo, VaultStorageResult, Island, Tab, CompressionTier, AppearanceSettings, ItemPlacement } from '../../types/index';
 import { vaultService } from '../../services/vaultService';
 import { quotaService } from '../../services/quotaService';
 import { tabService } from '../../services/tabService';
@@ -77,10 +77,155 @@ async function checkQuotaBeforeVaultChange(
 }
 
 async function calculateInsertionIndex(): Promise<number> {
-  // Restores always append to the end of the live tab list. This matches the
-  // cross-panel drop indicator, which shows the destination root end slot.
+  // Explicit restores append to the end of the live tab list. Drops from the
+  // vault use their target slot through moveFromVault instead.
   const currentWindowTabs = await tabService.getCurrentWindowTabs();
   return currentWindowTabs.length;
+}
+
+interface LiveRestoreDestination {
+  /** Chrome tab index for the first created tab. */
+  index: number;
+  /** Chrome group the restored tab must join, when it targets a live group. */
+  groupId: number | null;
+  /** Final Chrome tab index for a single restored tab inside that group. */
+  finalIndex: number | null;
+}
+
+const countLiveTabs = (islands: LiveItem[]): number =>
+  islands.reduce((total, item) => total + (isIsland(item) ? item.tabs.length : 1), 0);
+
+/** Translate a list slot (root position or group tab index) into a Chrome tab index. */
+function resolveLiveRestoreDestination(islands: LiveItem[], placement?: ItemPlacement): LiveRestoreDestination {
+  const total = countLiveTabs(islands);
+  if (!placement) return { index: total, groupId: null, finalIndex: null };
+  if (placement.containerId === 'root') {
+    const rootIndex = Math.max(0, Math.min(placement.index, islands.length));
+    let offset = 0;
+    for (let i = 0; i < rootIndex; i += 1) {
+      const item = islands[i];
+      if (!item) continue;
+      offset += isIsland(item) ? item.tabs.length : 1;
+    }
+    return { index: offset, groupId: null, finalIndex: null };
+  }
+  let offset = 0;
+  for (const item of islands) {
+    if (!item) continue;
+    if (isIsland(item)) {
+      if (String(item.id) === String(placement.containerId)) {
+        const tabIndex = Math.max(0, Math.min(placement.index, item.tabs.length));
+        const candidateGroupId = item.tabs[0]?.groupId ?? parseNumericId(item.id);
+        const groupId = typeof candidateGroupId === 'number' && candidateGroupId > 0 ? candidateGroupId : null;
+        return { index: offset + tabIndex, groupId, finalIndex: offset + tabIndex };
+      }
+      offset += item.tabs.length;
+    } else {
+      offset += 1;
+    }
+  }
+  return { index: total, groupId: null, finalIndex: null };
+}
+
+/** Insert a vault item at a root or group slot; invalid group slots fall back to the root end. */
+function insertVaultItemAtPlacement(
+  vault: VaultItem[],
+  item: VaultItem,
+  placement?: ItemPlacement
+): VaultItem[] {
+  if (!placement) return [...vault, item];
+  const cloned: VaultItem[] = vault.map((entry) => {
+    if (entry && 'tabs' in entry && Array.isArray(entry.tabs)) {
+      return { ...entry, tabs: [...entry.tabs] };
+    }
+    return entry;
+  });
+  if (placement.containerId === 'root') {
+    const index = Math.max(0, Math.min(placement.index, cloned.length));
+    cloned.splice(index, 0, item);
+    return cloned;
+  }
+  if ('tabs' in item && Array.isArray(item.tabs)) return [...cloned, item];
+  const groupIndex = cloned.findIndex((entry) => String(entry.id) === String(placement.containerId));
+  const group = groupIndex === -1 ? undefined : cloned[groupIndex];
+  if (!group || !('tabs' in group) || !Array.isArray(group.tabs)) return [...cloned, item];
+  const tabs = [...group.tabs];
+  const index = Math.max(0, Math.min(placement.index, tabs.length));
+  tabs.splice(index, 0, item as VaultTab);
+  cloned[groupIndex] = { ...group, tabs };
+  return cloned;
+}
+
+interface RestoredTabsResult {
+  entries: TabRestoreEntry[];
+  newIds: number[];
+  frozenTabIds: number[];
+}
+
+const emptyRestoreResult = (): RestoredTabsResult => ({ entries: [], newIds: [], frozenTabIds: [] });
+
+const vaultGroupDescriptor = (vaultIsland: VaultIsland) => ({
+  key: String(vaultIsland.id),
+  title: vaultIsland.title || '',
+  color: vaultIsland.color || 'grey',
+  collapsed: vaultIsland.collapsed === true,
+});
+
+async function createLiveTabsForVaultIsland(
+  vaultIsland: VaultIsland,
+  destinationIndex: number,
+  settings: AppearanceSettings
+): Promise<RestoredTabsResult> {
+  const result = emptyRestoreResult();
+  const groupDescriptor = vaultGroupDescriptor(vaultIsland);
+  for (const t of vaultIsland.tabs) {
+    const nt = await tabService.createTab({ url: t.url, active: false, index: destinationIndex + result.newIds.length });
+    if (!nt.id) continue;
+    result.newIds.push(nt.id);
+    result.entries.push(createVaultTabRestoreEntry(t, groupDescriptor, nt.id));
+    if (settings.restoreFrozenState && t.wasFrozen) {
+      result.frozenTabIds.push(nt.id);
+    }
+    await applyRestorationHints(nt.id, t, settings, { includeFrozen: false });
+  }
+  return result;
+}
+
+async function finishVaultIslandRestore(vaultIsland: VaultIsland, result: RestoredTabsResult): Promise<void> {
+  if (result.newIds.length > 0) {
+    await tabService.createIsland(result.newIds, vaultIsland.title, vaultIsland.color as chrome.tabGroups.Color);
+  }
+  if (result.frozenTabIds.length > 0) {
+    await Promise.all(result.frozenTabIds.map((tabId) => tabService.discardTabWhenReady(tabId)));
+  }
+}
+
+async function createLiveTabForVaultTab(
+  vaultTab: VaultTab,
+  destination: LiveRestoreDestination,
+  settings: AppearanceSettings
+): Promise<RestoredTabsResult> {
+  const result = emptyRestoreResult();
+  const nt = await tabService.createTab({ url: vaultTab.url, active: false, index: destination.index });
+  if (!nt.id) return result;
+  result.newIds.push(nt.id);
+  await applyRestorationHints(nt.id, vaultTab, settings);
+  result.entries.push(createVaultTabRestoreEntry(vaultTab, null, nt.id));
+  const willPin = Boolean(settings.restorePinnedState && vaultTab.wasPinned);
+  if (destination.groupId !== null && !willPin) {
+    try {
+      await tabService.groupTab(nt.id, destination.groupId);
+      if (destination.finalIndex !== null) {
+        const grouped = await tabService.getTab(nt.id);
+        if (grouped.index !== destination.finalIndex) {
+          await tabService.moveTab(nt.id, destination.finalIndex, grouped.windowId);
+        }
+      }
+    } catch (error) {
+      logger.warn('VaultSlice', `Could not place restored tab ${nt.id} in live group ${destination.groupId}:`, error);
+    }
+  }
+  return result;
 }
 
 async function checkQuotaBeforeSave(
@@ -219,11 +364,12 @@ export interface VaultSlice {
   showCompressionWarning: boolean;
   showSyncDisabledWarning: boolean;
 
-  moveToVault: (id: UniversalId) => Promise<void>;
+  moveToVault: (id: UniversalId, placement?: ItemPlacement) => Promise<void>;
   saveToVault: (item: LiveItem) => Promise<void>;
   importToVault: (items: TransferItem[], options?: { skipExisting?: boolean }) => Promise<VaultImportResult>;
   replaceVault: (items: TransferItem[]) => Promise<VaultReplaceResult>;
-  restoreFromVault: (id: UniversalId) => void;
+  restoreFromVault: (id: UniversalId) => Promise<void>;
+  moveFromVault: (id: UniversalId, placement?: ItemPlacement) => Promise<void>;
   removeFromVault: (id: UniversalId) => Promise<void>;
   unsaveVaultTabsByUrl: (url: string) => Promise<void>;
   createVaultGroup: () => Promise<void>;
@@ -440,7 +586,7 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
     return result;
   },
 
-  moveToVault: async (id) => {
+  moveToVault: async (id, placement) => {
     const { islands, vault, appearanceSettings, persistVault } = get();
     const beforeVault = vault;
 
@@ -500,7 +646,7 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
     const timestamp = Date.now();
     const vaultItem = liveItemToVaultItem(item, timestamp, appearanceSettings.restoreFrozenState);
 
-    const newVault = [...vault, vaultItem];
+    const newVault = insertVaultItemAtPlacement(vault, vaultItem, placement);
     set({ vault: newVault });
     logger.info('VaultSlice', `moveToVault: Updated vault state, now has ${newVault.length} items`);
 
@@ -804,7 +950,6 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
   restoreFromVault: async (id) => {
     const { vault, appearanceSettings } = get();
     const idStr = String(id);
-
     const itemIndex = vault.findIndex((v: VaultItem) => String(v.id) === idStr);
 
     if (itemIndex === -1) {
@@ -821,12 +966,11 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
       if (!foundTab) return;
 
       const insertionIndex = await calculateInsertionIndex();
-
-      const nt = await tabService.createTab({ url: foundTab.url, active: false, index: insertionIndex });
-      if (nt.id) {
-        await applyRestorationHints(nt.id, foundTab, appearanceSettings);
+      const appendDestination: LiveRestoreDestination = { index: insertionIndex, groupId: null, finalIndex: null };
+      const restored = await createLiveTabForVaultTab(foundTab, appendDestination, appearanceSettings);
+      if (restored.entries.length > 0) {
         get().recordHistory(
-          { type: 'add-tabs', payload: { tabs: [createVaultTabRestoreEntry(foundTab, null, nt.id)] } },
+          { type: 'add-tabs', payload: { tabs: restored.entries } },
           'Restore tab from vault',
           { notable: true }
         );
@@ -836,56 +980,103 @@ export const createVaultSlice: StateCreator<StoreState, [], [], VaultSlice> = (s
     }
 
     const item = vault[itemIndex];
-
     const insertionIndex = await calculateInsertionIndex();
+    const appendDestination: LiveRestoreDestination = { index: insertionIndex, groupId: null, finalIndex: null };
 
     if ('tabs' in item && Array.isArray(item.tabs)) {
       const vaultIsland = item as VaultIsland;
-      const newIds: number[] = [];
-      const frozenTabIds: number[] = [];
-      const groupDescriptor = {
-        key: String(vaultIsland.id),
-        title: vaultIsland.title || '',
-        color: vaultIsland.color || 'grey',
-        collapsed: vaultIsland.collapsed === true
-      };
-      const restoreEntries: TabRestoreEntry[] = [];
-      for (const t of vaultIsland.tabs) {
-        const nt = await tabService.createTab({ url: t.url, active: false, index: insertionIndex + newIds.length });
-        if (nt.id) {
-          newIds.push(nt.id);
-          restoreEntries.push(createVaultTabRestoreEntry(t, groupDescriptor, nt.id));
-          if (appearanceSettings.restoreFrozenState && t.wasFrozen) {
-            frozenTabIds.push(nt.id);
-          }
-          await applyRestorationHints(nt.id, t, appearanceSettings, { includeFrozen: false });
-        }
-      }
-      if (newIds.length > 0) {
-        await tabService.createIsland(newIds, vaultIsland.title, vaultIsland.color as chrome.tabGroups.Color);
-      }
-      if (frozenTabIds.length > 0) {
-        await Promise.all(frozenTabIds.map((tabId) => tabService.discardTabWhenReady(tabId)));
-      }
-      if (restoreEntries.length > 0) {
+      const restored = await createLiveTabsForVaultIsland(vaultIsland, insertionIndex, appearanceSettings);
+      await finishVaultIslandRestore(vaultIsland, restored);
+      if (restored.entries.length > 0) {
         get().recordHistory(
-          { type: 'add-tabs', payload: { tabs: restoreEntries } },
+          { type: 'add-tabs', payload: { tabs: restored.entries } },
           'Restore group from vault',
           { notable: true }
         );
       }
     } else {
-      const vaultTab = item as VaultTab;
-      const nt = await tabService.createTab({ url: vaultTab.url, active: false, index: insertionIndex });
-      if (nt.id) {
-        await applyRestorationHints(nt.id, vaultTab, appearanceSettings);
+      const restored = await createLiveTabForVaultTab(item as VaultTab, appendDestination, appearanceSettings);
+      if (restored.entries.length > 0) {
         get().recordHistory(
-          { type: 'add-tabs', payload: { tabs: [createVaultTabRestoreEntry(vaultTab, null, nt.id)] } },
+          { type: 'add-tabs', payload: { tabs: restored.entries } },
           'Restore tab from vault',
           { notable: true }
         );
       }
     }
+
+    await get().syncLiveTabs();
+  },
+
+  moveFromVault: async (id, placement) => {
+    const { vault, appearanceSettings, persistVault, islands } = get();
+    const idStr = String(id);
+    const beforeVault = vault;
+    const itemIndex = vault.findIndex((v: VaultItem) => String(v.id) === idStr);
+    const item: VaultItem | null = itemIndex === -1 ? null : vault[itemIndex] ?? null;
+    let nestedTab: VaultTab | null = null;
+    if (!item) {
+      for (const entry of vault) {
+        if ('tabs' in entry && Array.isArray(entry.tabs)) {
+          const match = entry.tabs.find((t) => String(t.id) === idStr);
+          if (match) {
+            nestedTab = match;
+            break;
+          }
+        }
+      }
+    }
+    if (!item && !nestedTab) return;
+
+    const destination = resolveLiveRestoreDestination(islands, placement);
+    const isGroup = Boolean(item && 'tabs' in item && Array.isArray(item.tabs));
+    let restored: RestoredTabsResult;
+    if (isGroup && item) {
+      const vaultIsland = item as VaultIsland;
+      restored = await createLiveTabsForVaultIsland(vaultIsland, destination.index, appearanceSettings);
+      await finishVaultIslandRestore(vaultIsland, restored);
+    } else {
+      const vaultTab = item ? (item as VaultTab) : nestedTab;
+      if (!vaultTab) return;
+      const tabDestination: LiveRestoreDestination = item
+        ? destination
+        : { index: destination.index, groupId: null, finalIndex: null };
+      restored = await createLiveTabForVaultTab(vaultTab, tabDestination, appearanceSettings);
+    }
+    if (restored.entries.length === 0) return;
+
+    const newVault = item
+      ? vault.filter((v: VaultItem) => String(v.id) !== idStr)
+      : vault.map((entry) => {
+          if ('tabs' in entry && Array.isArray(entry.tabs)) {
+            const filteredTabs = entry.tabs.filter((t) => String(t.id) !== idStr);
+            if (filteredTabs.length !== entry.tabs.length) {
+              return { ...entry, tabs: filteredTabs };
+            }
+          }
+          return entry;
+        });
+    set({ vault: newVault });
+    const result = await persistVault(newVault, appearanceSettings.vaultSyncEnabled, beforeVault);
+    if (!result.success) {
+      set({ vault: beforeVault });
+      try {
+        await tabService.closeTabs(restored.newIds);
+      } catch (error) {
+        logger.warn('VaultSlice', 'moveFromVault: Could not close restored tabs after failed persist:', error);
+      }
+      logger.error('VaultSlice', `moveFromVault: Persistence failed with error ${result.error}. Vault was rolled back.`);
+      return;
+    }
+
+    const steps: CommandRecord[] = [];
+    const vaultDiff = createVaultDiff(beforeVault, newVault);
+    if (vaultDiff) {
+      steps.push({ type: 'vault-diff', payload: vaultDiff });
+    }
+    steps.push({ type: 'add-tabs', payload: { tabs: restored.entries } });
+    const command: CommandRecord = steps.length === 1 ? steps[0] : { type: 'batch', payload: { steps } };
+    get().recordHistory(command, isGroup ? 'Move group from vault' : 'Move tab from vault', { notable: true });
 
     await get().syncLiveTabs();
   },
