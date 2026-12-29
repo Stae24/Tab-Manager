@@ -665,8 +665,15 @@ async function twoFrames(dashboard: Page): Promise<void> {
 }
 
 /** Wait until the drag preview is gone so the next drag measures the settled list. */
+// A drop is only really finished once the dnd-kit DragOverlay has also left the DOM:
+// the overlay stays mounted (portaled into <body>) for the drop animation, and a drag
+// started during that window is swallowed, leaving no preview behind.
 async function waitForPreviewCleared(dashboard: Page): Promise<void> {
   await expect.poll(async () => dashboard.evaluate(() => {
+    const overlayStillAnimating = Array.from(document.body.children).some(
+      (el) => el instanceof HTMLElement && el.id !== 'root' && el.style.zIndex !== ''
+    );
+    if (overlayStillAnimating) return false;
     for (const panelId of ['live-dropzone', 'vault-dropzone']) {
       const panelEl = document.getElementById(panelId);
       if (!panelEl) continue;
