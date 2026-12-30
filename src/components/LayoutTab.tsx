@@ -231,6 +231,7 @@ import {
     EMPTY_STATE_PADDING_STEP,
 } from '../constants';
 import { getGroupHeaderPadding, getTabDensityPadding } from '../utils/spacingHelpers';
+import { useHighlightScroll } from './ui/useHighlightScroll';
 import type { AppearanceSettings, ButtonSize } from '../types';
 import type { SettingSection } from './AppearanceSettingsPanel';
 
@@ -401,6 +402,10 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
     toggleSection,
     highlightedControl,
 }) => {
+    const isHighlighted = (sectionId: string, controlId: string) =>
+        highlightedControl?.sectionId === sectionId && highlightedControl?.controlId === controlId;
+    const tabDensityHighlighted = isHighlighted('tab-density', 'tab-density-options');
+    const tabDensityRef = useHighlightScroll<HTMLButtonElement>(tabDensityHighlighted);
     const densityPadding = getTabDensityPadding(appearanceSettings.tabDensity);
     const groupHeaderDefaults = getGroupHeaderPadding(appearanceSettings.compactGroupHeaders);
 
@@ -422,6 +427,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={UI_SCALE_STEP}
                         label="Interface Scale"
                         displayValue={`${Math.round(appearanceSettings.uiScale * 100)}%`}
+                        highlighted={isHighlighted('ui-scale', 'interface-scale')}
                     />
                     <Slider
                         value={appearanceSettings.settingsScale}
@@ -431,6 +437,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={UI_SCALE_STEP}
                         label="Settings Panel Scale"
                         displayValue={`${Math.round(appearanceSettings.settingsScale * 100)}%`}
+                        highlighted={isHighlighted('ui-scale', 'settings-scale')}
                     />
                 </div>
             </CollapsibleSection>
@@ -452,13 +459,15 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         <button
                             type="button"
                             key={density.value}
+                            ref={appearanceSettings.tabDensity === density.value ? tabDensityRef : undefined}
                             onClick={() => setAppearanceSettings({ tabDensity: density.value as 'minified' | 'compact' | 'normal' | 'spacious' })}
                             aria-pressed={appearanceSettings.tabDensity === density.value}
                             className={cn(
                                 "flex flex-col items-center gap-2 p-4 rounded-lg border transition-all",
                                 appearanceSettings.tabDensity === density.value
                                     ? "bg-gx-cyan/10 border-gx-cyan/50"
-                                    : "bg-gx-gray border-white/5 hover:border-gx-cyan/30"
+                                    : "bg-gx-gray border-white/5 hover:border-gx-cyan/30",
+                                tabDensityHighlighted && appearanceSettings.tabDensity === density.value && "ring-2 ring-gx-accent animate-pulse"
                             )}
                         >
                             <density.icon size={20} className={cn(
@@ -491,6 +500,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={TAB_GAP_STEP}
                         label="Element Gap"
                         displayValue={`${appearanceSettings.tabGap ?? TAB_GAP_DEFAULT}px`}
+                        highlighted={isHighlighted('tab-spacing', 'tab-element-gap')}
                     />
                     <Slider
                         value={appearanceSettings.tabIndicatorGap ?? TAB_INDICATOR_GAP_DEFAULT}
@@ -500,6 +510,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={TAB_INDICATOR_GAP_STEP}
                         label="Indicator Gap"
                         displayValue={`${appearanceSettings.tabIndicatorGap ?? TAB_INDICATOR_GAP_DEFAULT}px`}
+                        highlighted={isHighlighted('tab-spacing', 'tab-indicator-gap')}
                     />
                     <Slider
                         value={appearanceSettings.tabFaviconMarginLeft ?? TAB_FAVICON_MARGIN_LEFT_DEFAULT}
@@ -509,6 +520,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={TAB_FAVICON_MARGIN_LEFT_STEP}
                         label="Favicon Margin Left"
                         displayValue={`${appearanceSettings.tabFaviconMarginLeft ?? TAB_FAVICON_MARGIN_LEFT_DEFAULT}px`}
+                        highlighted={isHighlighted('tab-spacing', 'tab-favicon-margin-left')}
                     />
                     <Slider
                         value={appearanceSettings.tabFaviconMarginRight ?? TAB_FAVICON_MARGIN_RIGHT_DEFAULT}
@@ -518,6 +530,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={TAB_FAVICON_MARGIN_RIGHT_STEP}
                         label="Favicon Margin Right"
                         displayValue={`${appearanceSettings.tabFaviconMarginRight ?? TAB_FAVICON_MARGIN_RIGHT_DEFAULT}px`}
+                        highlighted={isHighlighted('tab-spacing', 'tab-favicon-margin-right')}
                     />
                     <div className="text-[10px] text-gx-muted font-bold tracking-widest uppercase">Tab Padding</div>
                     <Slider
@@ -528,6 +541,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={TAB_PADDING_STEP}
                         label="Tab Padding Top"
                         displayValue={`${appearanceSettings.tabPaddingTop ?? densityPadding.top}px`}
+                        highlighted={isHighlighted('tab-spacing', 'tab-padding-top')}
                     />
                     <Slider
                         value={appearanceSettings.tabPaddingBottom ?? densityPadding.bottom}
@@ -537,6 +551,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={TAB_PADDING_STEP}
                         label="Tab Padding Bottom"
                         displayValue={`${appearanceSettings.tabPaddingBottom ?? densityPadding.bottom}px`}
+                        highlighted={isHighlighted('tab-spacing', 'tab-padding-bottom')}
                     />
                     <Slider
                         value={appearanceSettings.tabPaddingLeft ?? densityPadding.left}
@@ -546,6 +561,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={TAB_PADDING_STEP}
                         label="Tab Padding Left"
                         displayValue={`${appearanceSettings.tabPaddingLeft ?? densityPadding.left}px`}
+                        highlighted={isHighlighted('tab-spacing', 'tab-padding-left')}
                     />
                     <Slider
                         value={appearanceSettings.tabPaddingRight ?? densityPadding.right}
@@ -555,6 +571,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={TAB_PADDING_STEP}
                         label="Tab Padding Right"
                         displayValue={`${appearanceSettings.tabPaddingRight ?? densityPadding.right}px`}
+                        highlighted={isHighlighted('tab-spacing', 'tab-padding-right')}
                     />
                     <div className="text-[10px] text-gx-muted font-bold tracking-widest uppercase">Tab Appearance</div>
                     <Slider
@@ -565,6 +582,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={TAB_ACTION_BUTTON_GAP_STEP}
                         label="Action Button Gap"
                         displayValue={`${appearanceSettings.tabActionButtonGap ?? TAB_ACTION_BUTTON_GAP_DEFAULT}px`}
+                        highlighted={isHighlighted('tab-spacing', 'tab-action-button-gap')}
                     />
                     <Slider
                         value={appearanceSettings.tabFaviconDisplaySize ?? TAB_FAVICON_DISPLAY_SIZE_DEFAULT}
@@ -574,6 +592,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={TAB_FAVICON_DISPLAY_SIZE_STEP}
                         label="Favicon Display Size"
                         displayValue={`${appearanceSettings.tabFaviconDisplaySize ?? TAB_FAVICON_DISPLAY_SIZE_DEFAULT}px`}
+                        highlighted={isHighlighted('tab-spacing', 'tab-favicon-display-size')}
                     />
                     <Slider
                         value={appearanceSettings.activeIndicatorWidth ?? ACTIVE_INDICATOR_WIDTH_DEFAULT}
@@ -583,6 +602,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={ACTIVE_INDICATOR_WIDTH_STEP}
                         label="Active Indicator Width"
                         displayValue={`${appearanceSettings.activeIndicatorWidth ?? ACTIVE_INDICATOR_WIDTH_DEFAULT}px`}
+                        highlighted={isHighlighted('tab-spacing', 'active-indicator-width')}
                     />
                     <Slider
                         value={appearanceSettings.activeIndicatorHeight ?? ACTIVE_INDICATOR_HEIGHT_DEFAULT}
@@ -592,6 +612,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={ACTIVE_INDICATOR_HEIGHT_STEP}
                         label="Active Indicator Height"
                         displayValue={`${appearanceSettings.activeIndicatorHeight ?? ACTIVE_INDICATOR_HEIGHT_DEFAULT}px`}
+                        highlighted={isHighlighted('tab-spacing', 'active-indicator-height')}
                     />
                     <Slider
                         value={appearanceSettings.tabIndicatorIconSize ?? TAB_INDICATOR_ICON_SIZE_DEFAULT}
@@ -601,6 +622,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={TAB_INDICATOR_ICON_SIZE_STEP}
                         label="Indicator Icon Size"
                         displayValue={`${appearanceSettings.tabIndicatorIconSize ?? TAB_INDICATOR_ICON_SIZE_DEFAULT}px`}
+                        highlighted={isHighlighted('tab-spacing', 'tab-indicator-icon-size')}
                     />
                     <Slider
                         value={appearanceSettings.tabBorderWidth ?? TAB_BORDER_WIDTH_DEFAULT}
@@ -610,6 +632,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={TAB_BORDER_WIDTH_STEP}
                         label="Tab Border Width"
                         displayValue={`${appearanceSettings.tabBorderWidth ?? TAB_BORDER_WIDTH_DEFAULT}px`}
+                        highlighted={isHighlighted('tab-spacing', 'tab-border-width')}
                     />
                 </div>
             </CollapsibleSection>
@@ -631,6 +654,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                             { value: 'large', label: 'Large' },
                         ]}
                         label="Button Size"
+                        highlighted={isHighlighted('buttons', 'button-size')}
                     />
                     <Toggle
                         checked={appearanceSettings.customButtonHoverSize}
@@ -648,6 +672,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                             step={1}
                             label="Button Padding"
                             displayValue={`${appearanceSettings.buttonHoverPaddingPx}px`}
+                            highlighted={isHighlighted('buttons', 'button-hover-padding')}
                         />
                     </div>
                 </div>
@@ -669,6 +694,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={SIDEBAR_HEADER_PADDING_STEP}
                         label="Header Padding"
                         displayValue={`${appearanceSettings.sidebarHeaderPadding ?? SIDEBAR_HEADER_PADDING_DEFAULT}px`}
+                        highlighted={isHighlighted('sidebar-spacing', 'sidebar-header-padding')}
                     />
                     <Slider
                         value={appearanceSettings.sidebarRowGap ?? SIDEBAR_ROW_GAP_DEFAULT}
@@ -678,6 +704,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={SIDEBAR_ROW_GAP_STEP}
                         label="Row Gap"
                         displayValue={`${appearanceSettings.sidebarRowGap ?? SIDEBAR_ROW_GAP_DEFAULT}px`}
+                        highlighted={isHighlighted('sidebar-spacing', 'sidebar-row-gap')}
                     />
                     <Slider
                         value={appearanceSettings.sidebarButtonGap ?? SIDEBAR_BUTTON_GAP_DEFAULT}
@@ -687,6 +714,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={SIDEBAR_BUTTON_GAP_STEP}
                         label="Button Gap"
                         displayValue={`${appearanceSettings.sidebarButtonGap ?? SIDEBAR_BUTTON_GAP_DEFAULT}px`}
+                        highlighted={isHighlighted('sidebar-spacing', 'sidebar-button-gap')}
                     />
                     <Slider
                         value={appearanceSettings.sidebarButtonPaddingY ?? SIDEBAR_BUTTON_PADDING_Y_DEFAULT}
@@ -696,6 +724,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={SIDEBAR_BUTTON_PADDING_Y_STEP}
                         label="Button Padding Y"
                         displayValue={`${appearanceSettings.sidebarButtonPaddingY ?? SIDEBAR_BUTTON_PADDING_Y_DEFAULT}px`}
+                        highlighted={isHighlighted('sidebar-spacing', 'sidebar-button-padding-y')}
                     />
                     <Slider
                         value={appearanceSettings.sidebarButtonIconSize ?? SIDEBAR_BUTTON_ICON_SIZE_DEFAULT}
@@ -705,6 +734,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={SIDEBAR_BUTTON_ICON_SIZE_STEP}
                         label="Button Icon Size"
                         displayValue={`${appearanceSettings.sidebarButtonIconSize ?? SIDEBAR_BUTTON_ICON_SIZE_DEFAULT}px`}
+                        highlighted={isHighlighted('sidebar-spacing', 'sidebar-button-icon-size')}
                     />
                 </div>
             </CollapsibleSection>
@@ -765,6 +795,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={PANEL_HEADER_PADDING_TOP_STEP}
                         label="Top"
                         displayValue={`${appearanceSettings.panelHeaderPaddingTop ?? PANEL_HEADER_PADDING_TOP_DEFAULT}px`}
+                        highlighted={isHighlighted('panel-spacing', 'panel-header-padding-top')}
                     />
                     <Slider
                         value={appearanceSettings.panelHeaderPaddingBottom ?? PANEL_HEADER_PADDING_BOTTOM_DEFAULT}
@@ -774,6 +805,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={PANEL_HEADER_PADDING_BOTTOM_STEP}
                         label="Bottom"
                         displayValue={`${appearanceSettings.panelHeaderPaddingBottom ?? PANEL_HEADER_PADDING_BOTTOM_DEFAULT}px`}
+                        highlighted={isHighlighted('panel-spacing', 'panel-header-padding-bottom')}
                     />
                     <Slider
                         value={appearanceSettings.panelHeaderPaddingLeft ?? PANEL_HEADER_PADDING_LEFT_DEFAULT}
@@ -783,6 +815,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={PANEL_HEADER_PADDING_LEFT_STEP}
                         label="Left"
                         displayValue={`${appearanceSettings.panelHeaderPaddingLeft ?? PANEL_HEADER_PADDING_LEFT_DEFAULT}px`}
+                        highlighted={isHighlighted('panel-spacing', 'panel-header-padding-left')}
                     />
                     <Slider
                         value={appearanceSettings.panelHeaderPaddingRight ?? PANEL_HEADER_PADDING_RIGHT_DEFAULT}
@@ -792,6 +825,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={PANEL_HEADER_PADDING_RIGHT_STEP}
                         label="Right"
                         displayValue={`${appearanceSettings.panelHeaderPaddingRight ?? PANEL_HEADER_PADDING_RIGHT_DEFAULT}px`}
+                        highlighted={isHighlighted('panel-spacing', 'panel-header-padding-right')}
                     />
                     <div className="border-t border-gx-border pt-4 mt-4">
                         <div className="text-[10px] text-gx-muted font-bold tracking-widest uppercase mb-4">Header Gaps</div>
@@ -804,6 +838,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={PANEL_HEADER_ICON_TITLE_GAP_STEP}
                         label="Icon-Title Gap"
                         displayValue={`${appearanceSettings.panelHeaderIconTitleGap ?? PANEL_HEADER_ICON_TITLE_GAP_DEFAULT}px`}
+                        highlighted={isHighlighted('panel-spacing', 'panel-header-icon-title-gap')}
                     />
                     <Slider
                         value={appearanceSettings.panelHeaderTitleActionGap ?? PANEL_HEADER_TITLE_ACTION_GAP_DEFAULT}
@@ -813,6 +848,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={PANEL_HEADER_TITLE_ACTION_GAP_STEP}
                         label="Title-Action Gap"
                         displayValue={`${appearanceSettings.panelHeaderTitleActionGap ?? PANEL_HEADER_TITLE_ACTION_GAP_DEFAULT}px`}
+                        highlighted={isHighlighted('panel-spacing', 'panel-header-title-action-gap')}
                     />
                     <Slider
                         value={appearanceSettings.panelHeaderActionGap ?? PANEL_HEADER_ACTION_GAP_DEFAULT}
@@ -822,6 +858,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={PANEL_HEADER_ACTION_GAP_STEP}
                         label="Action Button Gap"
                         displayValue={`${appearanceSettings.panelHeaderActionGap ?? PANEL_HEADER_ACTION_GAP_DEFAULT}px`}
+                        highlighted={isHighlighted('panel-spacing', 'panel-header-action-gap')}
                     />
                     <div className="border-t border-gx-border pt-4 mt-4">
                         <div className="text-[10px] text-gx-muted font-bold tracking-widest uppercase mb-4">List Spacing</div>
@@ -834,6 +871,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={PANEL_LIST_GAP_STEP}
                         label="List Gap"
                         displayValue={`${appearanceSettings.panelListGap ?? PANEL_LIST_GAP_DEFAULT}px`}
+                        highlighted={isHighlighted('panel-spacing', 'panel-list-gap')}
                     />
                     <Slider
                         value={appearanceSettings.panelListPaddingTop ?? PANEL_LIST_PADDING_TOP_DEFAULT}
@@ -843,6 +881,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={PANEL_LIST_PADDING_TOP_STEP}
                         label="List Padding Top"
                         displayValue={`${appearanceSettings.panelListPaddingTop ?? PANEL_LIST_PADDING_TOP_DEFAULT}px`}
+                        highlighted={isHighlighted('panel-spacing', 'panel-list-padding-top')}
                     />
                     <Slider
                         value={appearanceSettings.panelListPaddingBottom ?? PANEL_LIST_PADDING_BOTTOM_DEFAULT}
@@ -852,6 +891,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={PANEL_LIST_PADDING_BOTTOM_STEP}
                         label="List Padding Bottom"
                         displayValue={`${appearanceSettings.panelListPaddingBottom ?? PANEL_LIST_PADDING_BOTTOM_DEFAULT}px`}
+                        highlighted={isHighlighted('panel-spacing', 'panel-list-padding-bottom')}
                     />
                     <Slider
                         value={appearanceSettings.panelListPaddingX ?? PANEL_LIST_PADDING_X_DEFAULT}
@@ -861,6 +901,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={PANEL_LIST_PADDING_X_STEP}
                         label="List Padding Left/Right"
                         displayValue={`${appearanceSettings.panelListPaddingX ?? PANEL_LIST_PADDING_X_DEFAULT}px`}
+                        highlighted={isHighlighted('panel-spacing', 'panel-list-padding-x')}
                     />
                     <Slider
                         value={appearanceSettings.groupTabPaddingX ?? GROUP_TAB_PADDING_X_DEFAULT}
@@ -870,6 +911,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={GROUP_TAB_PADDING_X_STEP}
                         label="Group Tab Padding Left/Right"
                         displayValue={`${appearanceSettings.groupTabPaddingX ?? GROUP_TAB_PADDING_X_DEFAULT}px`}
+                        highlighted={isHighlighted('panel-spacing', 'group-tab-padding-x')}
                     />
                     <Slider
                         value={appearanceSettings.groupTabPaddingTop ?? GROUP_TAB_PADDING_TOP_DEFAULT}
@@ -879,6 +921,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={GROUP_TAB_PADDING_TOP_STEP}
                         label="Group Tab Padding Top"
                         displayValue={`${appearanceSettings.groupTabPaddingTop ?? GROUP_TAB_PADDING_TOP_DEFAULT}px`}
+                        highlighted={isHighlighted('panel-spacing', 'group-tab-padding-top')}
                     />
                     <Slider
                         value={appearanceSettings.groupTabPaddingBottom ?? GROUP_TAB_PADDING_BOTTOM_DEFAULT}
@@ -888,6 +931,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={GROUP_TAB_PADDING_BOTTOM_STEP}
                         label="Group Tab Padding Bottom"
                         displayValue={`${appearanceSettings.groupTabPaddingBottom ?? GROUP_TAB_PADDING_BOTTOM_DEFAULT}px`}
+                        highlighted={isHighlighted('panel-spacing', 'group-tab-padding-bottom')}
                     />
                     <div className="text-[10px] text-gx-muted font-bold tracking-widest uppercase">Group Look</div>
                     <Slider
@@ -898,6 +942,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={GROUP_BORDER_WIDTH_STEP}
                         label="Group Border Width"
                         displayValue={`${appearanceSettings.groupBorderWidth ?? GROUP_BORDER_WIDTH_DEFAULT}px`}
+                        highlighted={isHighlighted('panel-spacing', 'group-border-width')}
                     />
                     <div className="text-[10px] text-gx-muted font-bold tracking-widest uppercase">Group Header Padding</div>
                     <Slider
@@ -908,6 +953,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={GROUP_HEADER_PADDING_TOP_STEP}
                         label="Header Padding Top"
                         displayValue={`${appearanceSettings.groupHeaderPaddingTop ?? groupHeaderDefaults.top}px`}
+                        highlighted={isHighlighted('panel-spacing', 'group-header-padding-top')}
                     />
                     <Slider
                         value={appearanceSettings.groupHeaderPaddingBottom ?? groupHeaderDefaults.bottom}
@@ -917,6 +963,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={GROUP_HEADER_PADDING_BOTTOM_STEP}
                         label="Header Padding Bottom"
                         displayValue={`${appearanceSettings.groupHeaderPaddingBottom ?? groupHeaderDefaults.bottom}px`}
+                        highlighted={isHighlighted('panel-spacing', 'group-header-padding-bottom')}
                     />
                     <Slider
                         value={appearanceSettings.groupHeaderPaddingLeft ?? groupHeaderDefaults.left}
@@ -926,6 +973,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={GROUP_HEADER_PADDING_LEFT_STEP}
                         label="Header Padding Left"
                         displayValue={`${appearanceSettings.groupHeaderPaddingLeft ?? groupHeaderDefaults.left}px`}
+                        highlighted={isHighlighted('panel-spacing', 'group-header-padding-left')}
                     />
                     <Slider
                         value={appearanceSettings.groupHeaderPaddingRight ?? groupHeaderDefaults.right}
@@ -935,6 +983,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={GROUP_HEADER_PADDING_RIGHT_STEP}
                         label="Header Padding Right"
                         displayValue={`${appearanceSettings.groupHeaderPaddingRight ?? groupHeaderDefaults.right}px`}
+                        highlighted={isHighlighted('panel-spacing', 'group-header-padding-right')}
                     />
                     <Slider
                         value={appearanceSettings.groupHeaderGap ?? GROUP_HEADER_GAP_DEFAULT}
@@ -944,6 +993,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={GROUP_HEADER_GAP_STEP}
                         label="Header Item Gap"
                         displayValue={`${appearanceSettings.groupHeaderGap ?? GROUP_HEADER_GAP_DEFAULT}px`}
+                        highlighted={isHighlighted('panel-spacing', 'group-header-gap')}
                     />
                     <div className="text-[10px] text-gx-muted font-bold tracking-widest uppercase">Drop Zones & Empty States</div>
                     <Slider
@@ -954,6 +1004,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={DROPZONE_PADDING_STEP}
                         label="Drop Zone Padding"
                         displayValue={`${appearanceSettings.dropzonePadding ?? DROPZONE_PADDING_DEFAULT}px`}
+                        highlighted={isHighlighted('panel-spacing', 'dropzone-padding')}
                     />
                     <Slider
                         value={appearanceSettings.emptyStatePadding ?? EMPTY_STATE_PADDING_DEFAULT}
@@ -963,6 +1014,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={EMPTY_STATE_PADDING_STEP}
                         label="Empty State Padding"
                         displayValue={`${appearanceSettings.emptyStatePadding ?? EMPTY_STATE_PADDING_DEFAULT}px`}
+                        highlighted={isHighlighted('panel-spacing', 'empty-state-padding')}
                     />
                 </div>
             </CollapsibleSection>
@@ -984,6 +1036,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={CONTEXT_MENU_ITEM_PADDING_X_STEP}
                         label="Item Padding Left/Right"
                         displayValue={`${appearanceSettings.contextMenuItemPaddingX ?? CONTEXT_MENU_ITEM_PADDING_X_DEFAULT}px`}
+                        highlighted={isHighlighted('menus-dialogs', 'context-menu-item-padding-x')}
                     />
                     <Slider
                         value={appearanceSettings.contextMenuItemPaddingY ?? CONTEXT_MENU_ITEM_PADDING_Y_DEFAULT}
@@ -993,6 +1046,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={CONTEXT_MENU_ITEM_PADDING_Y_STEP}
                         label="Item Padding Top/Bottom"
                         displayValue={`${appearanceSettings.contextMenuItemPaddingY ?? CONTEXT_MENU_ITEM_PADDING_Y_DEFAULT}px`}
+                        highlighted={isHighlighted('menus-dialogs', 'context-menu-item-padding-y')}
                     />
                     <Slider
                         value={appearanceSettings.contextMenuItemFontSize ?? CONTEXT_MENU_ITEM_FONT_SIZE_DEFAULT}
@@ -1002,6 +1056,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={CONTEXT_MENU_ITEM_FONT_SIZE_STEP}
                         label="Item Font Size"
                         displayValue={`${appearanceSettings.contextMenuItemFontSize ?? CONTEXT_MENU_ITEM_FONT_SIZE_DEFAULT}px`}
+                        highlighted={isHighlighted('menus-dialogs', 'context-menu-item-font-size')}
                     />
                     <Slider
                         value={appearanceSettings.contextMenuItemGap ?? CONTEXT_MENU_ITEM_GAP_DEFAULT}
@@ -1011,6 +1066,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={CONTEXT_MENU_ITEM_GAP_STEP}
                         label="Item Icon Gap"
                         displayValue={`${appearanceSettings.contextMenuItemGap ?? CONTEXT_MENU_ITEM_GAP_DEFAULT}px`}
+                        highlighted={isHighlighted('menus-dialogs', 'context-menu-item-gap')}
                     />
                     <div className="text-[10px] text-gx-muted font-bold tracking-widest uppercase">Dialogs</div>
                     <Slider
@@ -1021,6 +1077,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={DIALOG_PADDING_STEP}
                         label="Dialog Padding"
                         displayValue={`${appearanceSettings.dialogPadding ?? DIALOG_PADDING_DEFAULT}px`}
+                        highlighted={isHighlighted('menus-dialogs', 'dialog-padding')}
                     />
                 </div>
             </CollapsibleSection>
@@ -1041,6 +1098,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={SEARCH_BAR_BUTTON_GAP_STEP}
                         label="Button Gap"
                         displayValue={`${appearanceSettings.searchBarButtonGap ?? SEARCH_BAR_BUTTON_GAP_DEFAULT}px`}
+                        highlighted={isHighlighted('search-bar', 'search-bar-button-gap')}
                     />
                     <Slider
                         value={appearanceSettings.searchBarScopeGap ?? SEARCH_BAR_SCOPE_GAP_DEFAULT}
@@ -1050,6 +1108,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={SEARCH_BAR_SCOPE_GAP_STEP}
                         label="Scope Button Gap"
                         displayValue={`${appearanceSettings.searchBarScopeGap ?? SEARCH_BAR_SCOPE_GAP_DEFAULT}px`}
+                        highlighted={isHighlighted('search-bar', 'search-bar-scope-gap')}
                     />
                     <Slider
                         value={appearanceSettings.searchBarPaddingX ?? SEARCH_BAR_PADDING_X_DEFAULT}
@@ -1059,6 +1118,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={SEARCH_BAR_PADDING_X_STEP}
                         label="Padding Left/Right"
                         displayValue={`${appearanceSettings.searchBarPaddingX ?? SEARCH_BAR_PADDING_X_DEFAULT}px`}
+                        highlighted={isHighlighted('search-bar', 'search-bar-padding-x')}
                     />
                     <Slider
                         value={appearanceSettings.searchBarPaddingY ?? SEARCH_BAR_PADDING_Y_DEFAULT}
@@ -1068,6 +1128,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={SEARCH_BAR_PADDING_Y_STEP}
                         label="Padding Top/Bottom"
                         displayValue={`${appearanceSettings.searchBarPaddingY ?? SEARCH_BAR_PADDING_Y_DEFAULT}px`}
+                        highlighted={isHighlighted('search-bar', 'search-bar-padding-y')}
                     />
                     <Slider
                         value={appearanceSettings.searchBarInnerGap ?? SEARCH_BAR_INNER_GAP_DEFAULT}
@@ -1077,6 +1138,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={SEARCH_BAR_INNER_GAP_STEP}
                         label="Inner Gap"
                         displayValue={`${appearanceSettings.searchBarInnerGap ?? SEARCH_BAR_INNER_GAP_DEFAULT}px`}
+                        highlighted={isHighlighted('search-bar', 'search-bar-inner-gap')}
                     />
                     <Slider
                         value={appearanceSettings.searchBarMinWidth ?? SEARCH_BAR_MIN_WIDTH_DEFAULT}
@@ -1086,6 +1148,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={SEARCH_BAR_MIN_WIDTH_STEP}
                         label="Min Width"
                         displayValue={`${appearanceSettings.searchBarMinWidth ?? SEARCH_BAR_MIN_WIDTH_DEFAULT}px`}
+                        highlighted={isHighlighted('search-bar', 'search-bar-min-width')}
                     />
                     <Slider
                         value={appearanceSettings.searchBarFontSize ?? SEARCH_BAR_FONT_SIZE_DEFAULT}
@@ -1095,6 +1158,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={SEARCH_BAR_FONT_SIZE_STEP}
                         label="Font Size"
                         displayValue={`${appearanceSettings.searchBarFontSize ?? SEARCH_BAR_FONT_SIZE_DEFAULT}px`}
+                        highlighted={isHighlighted('search-bar', 'search-bar-font-size')}
                     />
                     <Slider
                         value={appearanceSettings.searchBarIconSize ?? SEARCH_BAR_ICON_SIZE_DEFAULT}
@@ -1104,6 +1168,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={SEARCH_BAR_ICON_SIZE_STEP}
                         label="Icon Size"
                         displayValue={`${appearanceSettings.searchBarIconSize ?? SEARCH_BAR_ICON_SIZE_DEFAULT}px`}
+                        highlighted={isHighlighted('search-bar', 'search-bar-icon-size')}
                     />
                 </div>
             </CollapsibleSection>
@@ -1124,6 +1189,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={SETTINGS_HEADER_PADDING_STEP}
                         label="Header Padding"
                         displayValue={`${appearanceSettings.settingsHeaderPadding ?? SETTINGS_HEADER_PADDING_DEFAULT}px`}
+                        highlighted={isHighlighted('settings-spacing', 'settings-header-padding')}
                     />
                     <Slider
                         value={appearanceSettings.settingsTabsPadding ?? SETTINGS_TABS_PADDING_DEFAULT}
@@ -1133,6 +1199,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={SETTINGS_TABS_PADDING_STEP}
                         label="Tabs Padding"
                         displayValue={`${appearanceSettings.settingsTabsPadding ?? SETTINGS_TABS_PADDING_DEFAULT}px`}
+                        highlighted={isHighlighted('settings-spacing', 'settings-tabs-padding')}
                     />
                     <Slider
                         value={appearanceSettings.settingsTabGap ?? SETTINGS_TAB_GAP_DEFAULT}
@@ -1142,6 +1209,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={SETTINGS_TAB_GAP_STEP}
                         label="Tab Gap"
                         displayValue={`${appearanceSettings.settingsTabGap ?? SETTINGS_TAB_GAP_DEFAULT}px`}
+                        highlighted={isHighlighted('settings-spacing', 'settings-tab-gap')}
                     />
                     <Slider
                         value={appearanceSettings.settingsContentPadding ?? SETTINGS_CONTENT_PADDING_DEFAULT}
@@ -1151,6 +1219,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={SETTINGS_CONTENT_PADDING_STEP}
                         label="Content Padding"
                         displayValue={`${appearanceSettings.settingsContentPadding ?? SETTINGS_CONTENT_PADDING_DEFAULT}px`}
+                        highlighted={isHighlighted('settings-spacing', 'settings-content-padding')}
                     />
                     <Slider
                         value={appearanceSettings.settingsSectionGap ?? SETTINGS_SECTION_GAP_DEFAULT}
@@ -1160,6 +1229,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         step={SETTINGS_SECTION_GAP_STEP}
                         label="Section Gap"
                         displayValue={`${appearanceSettings.settingsSectionGap ?? SETTINGS_SECTION_GAP_DEFAULT}px`}
+                        highlighted={isHighlighted('settings-spacing', 'settings-section-gap')}
                     />
                 </div>
             </CollapsibleSection>

@@ -14,14 +14,14 @@ vi.mock('../ui/CollapsibleSection', () => ({
 }));
 
 vi.mock('../ui/ColorPalette', () => ({
-  ColorPalette: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
-    <button aria-label="Mock color palette" onClick={() => onChange('#123456')}>Palette</button>
+  ColorPalette: ({ onChange, highlighted }: { value: string; onChange: (value: string) => void; label: string; highlighted?: boolean }) => (
+    <button aria-label="Mock color palette" data-highlighted={highlighted ? 'true' : 'false'} onClick={() => onChange('#123456')}>Palette</button>
   ),
 }));
 
 vi.mock('../ui/Dropdown', () => ({
-  Dropdown: ({ value, onChange, options, label }: { value: string; onChange: (value: string) => void; options: { value: string; label: string }[]; label: string }) => (
-    <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
+  Dropdown: ({ value, onChange, options, label, highlighted }: { value: string; onChange: (value: string) => void; options: { value: string; label: string }[]; label: string; highlighted?: boolean }) => (
+    <select aria-label={label} data-highlighted={highlighted ? 'true' : 'false'} value={value} onChange={(event) => onChange(event.target.value)}>
       {options.map((option) => (
         <option key={option.value} value={option.value}>{option.label}</option>
       ))}
@@ -45,13 +45,17 @@ describe('AppearanceTab', () => {
     vi.clearAllMocks();
   });
 
-  function renderTab(expanded: Set<string> = allSections) {
+  function renderTab(
+    expanded: Set<string> = allSections,
+    highlightedControl: { sectionId: string; controlId: string } | null = null
+  ) {
     return render(
       <AppearanceTab
         appearanceSettings={defaultAppearanceSettings}
         setAppearanceSettings={setAppearanceSettings}
         expandedSections={expanded}
         toggleSection={toggleSection}
+        highlightedControl={highlightedControl}
       />
     );
   }
@@ -173,5 +177,44 @@ describe('AppearanceTab', () => {
     expect(screen.queryByText('Loading Spinner')).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Icon Style' })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Spinner Animation' })).not.toBeInTheDocument();
+  });
+
+  it('highlights the selected theme option, dropdowns, and themed element tiles', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+
+    renderTab(allSections, { sectionId: 'color-themes', controlId: 'theme-select' });
+    expect(screen.getByText('System Default').closest('button')).toHaveClass('ring-2');
+    expect(screen.getByText('Ocean').closest('button')).not.toHaveClass('ring-2');
+  });
+
+  it('highlights the themed element control that matches the target', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+
+    renderTab(allSections, { sectionId: 'themed-elements', controlId: 'theme-text' });
+    expect(screen.getByText('Text & Borders').closest('button')).toHaveClass('ring-2');
+    expect(screen.getByText('Backgrounds').closest('button')).not.toHaveClass('ring-2');
+  });
+
+  it('highlights the animation and corner style dropdowns', () => {
+    renderTab(allSections, { sectionId: 'border-radius', controlId: 'corner-style' });
+    expect(screen.getByRole('combobox', { name: 'Corner Style' })).toHaveAttribute('data-highlighted', 'true');
+    expect(screen.getByRole('combobox', { name: 'Animation Style' })).toHaveAttribute('data-highlighted', 'false');
+  });
+
+  it('highlights the accent mode and the custom color palette', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+
+    render(
+      <AppearanceTab
+        appearanceSettings={{ ...defaultAppearanceSettings, themeElements: { ...defaultAppearanceSettings.themeElements, accent: 'custom' } }}
+        setAppearanceSettings={setAppearanceSettings}
+        expandedSections={allSections}
+        toggleSection={toggleSection}
+        highlightedControl={{ sectionId: 'accent-color', controlId: 'choose-accent' }}
+      />
+    );
+
+    expect(screen.getByText('Custom Color').closest('button')).toHaveClass('ring-2');
+    expect(screen.getByRole('button', { name: 'Mock color palette' })).toHaveAttribute('data-highlighted', 'true');
   });
 });

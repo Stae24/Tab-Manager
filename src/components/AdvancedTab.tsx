@@ -56,6 +56,8 @@ export const AdvancedTab: React.FC<AdvancedTabProps> = ({
     toggleSection,
     highlightedControl
 }) => {
+    const isHighlighted = (sectionId: string, controlId: string) =>
+        highlightedControl?.sectionId === sectionId && highlightedControl?.controlId === controlId;
     const isDebugLogsHighlighted = highlightedControl?.sectionId === 'developer' && highlightedControl?.controlId === 'debug-mode-toggle';
     const isDebugOverlaysHighlighted = highlightedControl?.sectionId === 'developer' && highlightedControl?.controlId === 'debug-overlays-toggle';
 
@@ -107,6 +109,7 @@ export const AdvancedTab: React.FC<AdvancedTabProps> = ({
                         step={1}
                         label="Settings Background Blur"
                         displayValue={appearanceSettings.settingsBackgroundBlur === 0 ? 'None' : appearanceSettings.settingsBackgroundBlur === 100 ? 'Maximum' : `${appearanceSettings.settingsBackgroundBlur}px`}
+                        highlighted={isHighlighted('background-effects', 'settings-blur')}
                     />
                     <Slider
                         value={appearanceSettings.settingsBackgroundOpacity ?? 0}
@@ -116,6 +119,7 @@ export const AdvancedTab: React.FC<AdvancedTabProps> = ({
                         step={1}
                         label="Settings Overlay Opacity"
                         displayValue={appearanceSettings.settingsBackgroundOpacity === 0 ? 'None' : `${appearanceSettings.settingsBackgroundOpacity}%`}
+                        highlighted={isHighlighted('background-effects', 'settings-opacity')}
                     />
                 </div>
             </CollapsibleSection>

@@ -190,4 +190,39 @@ describe('LayoutTab', () => {
     fireEvent.change(screen.getByLabelText('Section Gap'), { target: { value: '20' } });
     expect(setAppearanceSettings).toHaveBeenCalledWith({ settingsSectionGap: 20 });
   });
+
+  it('highlights a slider control and leaves the other sliders alone', () => {
+    renderLayout({
+      sections: ['ui-scale', 'settings-spacing'],
+      highlightedControl: { sectionId: 'ui-scale', controlId: 'interface-scale' },
+    });
+
+    expect(screen.getByLabelText('Interface Scale').parentElement).toHaveClass('ring-2');
+    expect(screen.getByLabelText('Settings Panel Scale').parentElement).not.toHaveClass('ring-2');
+  });
+
+  it('highlights a dropdown and a slider in a lower section', () => {
+    renderLayout({
+      sections: ['buttons', 'panel-spacing'],
+      highlightedControl: { sectionId: 'buttons', controlId: 'button-size' },
+    });
+    expect(screen.getByRole('button', { name: 'Button Size' })).toHaveClass('ring-2');
+
+    renderLayout({
+      sections: ['panel-spacing'],
+      highlightedControl: { sectionId: 'panel-spacing', controlId: 'group-header-gap' },
+    });
+    expect(screen.getAllByLabelText('Header Item Gap')[1].parentElement).toHaveClass('ring-2');
+    expect(screen.getAllByLabelText('Group Border Width')[1].parentElement).not.toHaveClass('ring-2');
+  });
+
+  it('highlights the selected tab density option', () => {
+    renderLayout({
+      sections: ['tab-density'],
+      highlightedControl: { sectionId: 'tab-density', controlId: 'tab-density-options' },
+    });
+
+    expect(screen.getByRole('button', { name: 'Normal' })).toHaveClass('ring-2');
+    expect(screen.getByRole('button', { name: 'Compact' })).not.toHaveClass('ring-2');
+  });
 });

@@ -16,14 +16,14 @@ vi.mock('../ui/CollapsibleSection', () => ({
 }));
 
 vi.mock('../ui/Toggle', () => ({
-  Toggle: ({ checked, onChange, label }: { checked?: boolean; onChange: (value: boolean) => void; label: string }) => (
-    <button aria-label={label} aria-pressed={!!checked} onClick={() => onChange(!checked)}>{label}</button>
+  Toggle: ({ checked, onChange, label, highlighted }: { checked?: boolean; onChange: (value: boolean) => void; label: string; highlighted?: boolean }) => (
+    <button aria-label={label} aria-pressed={!!checked} data-highlighted={highlighted ? 'true' : 'false'} onClick={() => onChange(!checked)}>{label}</button>
   ),
 }));
 
 vi.mock('../ui/Dropdown', () => ({
-  Dropdown: ({ value, onChange, options, label }: { value: string; onChange: (value: string) => void; options: { value: string; label: string }[]; label: string }) => (
-    <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
+  Dropdown: ({ value, onChange, options, label, highlighted }: { value: string; onChange: (value: string) => void; options: { value: string; label: string }[]; label: string; highlighted?: boolean }) => (
+    <select aria-label={label} data-highlighted={highlighted ? 'true' : 'false'} value={value} onChange={(event) => onChange(event.target.value)}>
       {options.map((option) => (
         <option key={option.value} value={option.value}>{option.label}</option>
       ))}
@@ -47,15 +47,20 @@ describe('BehaviorTab', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    Element.prototype.scrollIntoView = vi.fn();
   });
 
-  function renderTab(expanded: Set<string> = allSections) {
+  function renderTab(
+    expanded: Set<string> = allSections,
+    highlightedControl: { sectionId: string; controlId: string } | null = null
+  ) {
     return render(
       <BehaviorTab
         appearanceSettings={defaultAppearanceSettings}
         setAppearanceSettings={setAppearanceSettings}
         expandedSections={expanded}
         toggleSection={toggleSection}
+        highlightedControl={highlightedControl}
       />
     );
   }
@@ -241,5 +246,31 @@ describe('BehaviorTab', () => {
 
     expect(screen.getByText(formatHotkey(defaultAppearanceSettings.sidebarToggleHotkey))).toBeInTheDocument();
     expect(screen.getByText(formatHotkey(defaultAppearanceSettings.managerPageHotkey))).toBeInTheDocument();
+  });
+
+  it('highlights a toggle and does not highlight the other toggles', () => {
+    renderTab(allSections, { sectionId: 'tab-manager', controlId: 'auto-pin-tab-manager' });
+
+    expect(screen.getByRole('button', { name: 'Auto-Pin Tab Manager' })).toHaveAttribute('data-highlighted', 'true');
+    expect(screen.getByRole('button', { name: 'Focus Existing Tab' })).toHaveAttribute('data-highlighted', 'false');
+  });
+
+  it('highlights the configure shortcut button and dropdowns', () => {
+    renderTab(allSections, { sectionId: 'tab-manager', controlId: 'configure-shortcut' });
+    expect(screen.getByRole('button', { name: /Configure Shortcut/ })).toHaveClass('ring-2');
+
+    renderTab(allSections, { sectionId: 'tab-layout', controlId: 'element-order' });
+    expect(screen.getAllByRole('combobox', { name: 'Element Order' })[1]).toHaveAttribute('data-highlighted', 'true');
+    expect(screen.getAllByRole('combobox', { name: 'Toolbar Click Action' })[1]).toHaveAttribute('data-highlighted', 'false');
+  });
+
+  it('highlights a hotkey row and a slider', () => {
+    renderTab(allSections, { sectionId: 'sidebar-actions', controlId: 'sidebar-toggle-hotkey' });
+    expect(screen.getByText('Sidebar Toggle Hotkey').parentElement).toHaveClass('ring-2');
+    expect(screen.getByText('Manager Page Hotkey').parentElement).not.toHaveClass('ring-2');
+
+    renderTab(allSections, { sectionId: 'search', controlId: 'search-debounce' });
+    expect(screen.getAllByRole('slider', { name: 'Search Debounce' })[1].parentElement).toHaveClass('ring-2');
+    expect(screen.getAllByRole('slider', { name: 'Dragged Item Opacity' })[1].parentElement).not.toHaveClass('ring-2');
   });
 });

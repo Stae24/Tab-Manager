@@ -103,6 +103,7 @@ export const AppearanceSettingsPanel: React.FC<AppearanceSettingsPanelProps> = (
   const isResizingRef = useRef(false);
   const panelWidthRef = useRef(panelWidth);
   const priorExpandedRef = useRef<Set<string> | null>(null);
+  const pendingExpansionRef = useRef<string | null>(null);
   const expandedSectionsRef = useRef(expandedSections);
 
   useEffect(() => {
@@ -132,8 +133,13 @@ export const AppearanceSettingsPanel: React.FC<AppearanceSettingsPanelProps> = (
       }
       setExpandedSections(new Set(ALL_SETTING_SECTIONS.map(s => s.id)));
     } else if (priorExpandedRef.current) {
-      setExpandedSections(priorExpandedRef.current);
+      const restored = new Set(priorExpandedRef.current);
+      if (pendingExpansionRef.current) {
+        restored.add(pendingExpansionRef.current);
+      }
       priorExpandedRef.current = null;
+      pendingExpansionRef.current = null;
+      setExpandedSections(restored);
     }
   }, [searchQuery]);
 
@@ -225,9 +231,7 @@ export const AppearanceSettingsPanel: React.FC<AppearanceSettingsPanelProps> = (
   const searchMatchesSection = (section: SettingSection): boolean => {
     if (!searchQuery) return false;
     const query = searchQuery.toLowerCase();
-    if (section.title.toLowerCase().includes(query) || section.category.toLowerCase().includes(query)) return true;
-    const matchingControls = searchMatchesControl(section);
-    return matchingControls.length > 0;
+    return section.title.toLowerCase().includes(query) || section.category.toLowerCase().includes(query);
   };
 
   const getMatchingControls = (section: SettingSection) => {
@@ -409,6 +413,7 @@ export const AppearanceSettingsPanel: React.FC<AppearanceSettingsPanelProps> = (
                           <button
                             key={cat}
                             onClick={() => {
+                              pendingExpansionRef.current = null;
                               setSearchQuery('');
                               setActiveTab(cat);
                             }}
@@ -432,6 +437,7 @@ export const AppearanceSettingsPanel: React.FC<AppearanceSettingsPanelProps> = (
                             key={`${control.sectionId}-${control.id}`}
                             onClick={() => {
                               const tabId = CATEGORY_TO_TAB[control.category] || 'appearance';
+                              pendingExpansionRef.current = control.sectionId;
                               setSearchQuery('');
                               setActiveTab(tabId);
                               setExpandedSections((prev) => new Set([...prev, control.sectionId]));
@@ -459,6 +465,7 @@ export const AppearanceSettingsPanel: React.FC<AppearanceSettingsPanelProps> = (
                           <button
                             key={section.id}
                             onClick={() => {
+                              pendingExpansionRef.current = section.id;
                               setSearchQuery('');
                               setActiveTab(CATEGORY_TO_TAB[section.category] || 'appearance');
                               setExpandedSections((prev) => new Set([...prev, section.id]));
@@ -521,6 +528,7 @@ export const AppearanceSettingsPanel: React.FC<AppearanceSettingsPanelProps> = (
                   setAppearanceSettings={setAppearanceSettings}
                   expandedSections={expandedSections}
                   toggleSection={toggleSection}
+                  highlightedControl={highlightedControl}
                 />
               )}
 

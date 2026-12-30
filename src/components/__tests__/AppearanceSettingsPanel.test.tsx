@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
+import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AppearanceSettingsPanel } from '../AppearanceSettingsPanel';
 import { useStore, defaultAppearanceSettings } from '../../store/useStore';
@@ -58,6 +59,7 @@ describe('AppearanceSettingsPanel', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        Element.prototype.scrollIntoView = vi.fn();
         asMock(useStore).mockImplementation((selector: any) => {
             const state = {
                 appearanceSettings: defaultAppearanceSettings,
@@ -158,6 +160,59 @@ describe('AppearanceSettingsPanel', () => {
         fireEvent.change(searchInput, { target: { value: 'horizontal' } });
         expect(screen.getByText('List Padding Left/Right')).toBeTruthy();
         expect(screen.getByText('Group Tab Padding Left/Right')).toBeTruthy();
+    });
+
+    it('lists a matching control only under Controls, not under Sections', () => {
+        render(<AppearanceSettingsPanel isOpen={true} onClose={mockOnClose} />);
+
+        const searchInput = screen.getByPlaceholderText(/search settings/i);
+        fireEvent.change(searchInput, { target: { value: 'Corner Style' } });
+
+        expect(screen.getByText('Controls (1)')).toBeInTheDocument();
+        expect(screen.queryByText(/Sections \(/)).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Corner Style/ })).toBeInTheDocument();
+    });
+
+    it('expands and highlights the target section when a control result is clicked', () => {
+        render(<AppearanceSettingsPanel isOpen={true} onClose={mockOnClose} />);
+
+        fireEvent.change(screen.getByPlaceholderText(/search settings/i), { target: { value: 'Corner Style' } });
+        fireEvent.click(screen.getByRole('button', { name: /Corner Style/ }));
+
+        expect(screen.queryByText('Controls (1)')).not.toBeInTheDocument();
+        const dropdown = screen.getByRole('button', { name: 'Corner Style' });
+        expect(dropdown.className).toContain('ring-2');
+    });
+
+    it('expands the target section when a section result is clicked', () => {
+        render(<AppearanceSettingsPanel isOpen={true} onClose={mockOnClose} />);
+
+        fireEvent.change(screen.getByPlaceholderText(/search settings/i), { target: { value: 'Border Radius' } });
+        expect(screen.getByText('Sections (1)')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Border Radius/ }));
+
+        expect(screen.getByRole('button', { name: 'Corner Style' })).toBeInTheDocument();
+    });
+
+    it('restores the sections that were open before the search when the search is cleared', () => {
+        render(<AppearanceSettingsPanel isOpen={true} onClose={mockOnClose} />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Color Themes' }));
+        expect(screen.getByText('Ocean')).toBeInTheDocument();
+
+        fireEvent.change(screen.getByPlaceholderText(/search settings/i), { target: { value: 'Ocean' } });
+        fireEvent.click(screen.getByLabelText('Clear settings search'));
+
+        expect(screen.getByText('Ocean')).toBeInTheDocument();
+        expect(screen.queryByRole('combobox', { name: 'Animation Style' })).not.toBeInTheDocument();
+    });
+
+    it('shows the no-results state for an unmatched query', () => {
+        render(<AppearanceSettingsPanel isOpen={true} onClose={mockOnClose} />);
+
+        fireEvent.change(screen.getByPlaceholderText(/search settings/i), { target: { value: 'zzzznotreal' } });
+
+        expect(screen.getByText(/No settings found/)).toBeInTheDocument();
     });
 
     it('should handle closing', () => {

@@ -1,6 +1,6 @@
 # WP 02 — Settings Search and Highlighting
 
-**Status:** Planned — not started.
+**Status:** Done (2026-12-30).
 **Date:** 2026-12-29
 **Main doc:** [README.md](./README.md)
 **Depends on:** WP 01 (hidden controls must be gone from `SETTING_SECTIONS` first).
@@ -127,6 +127,14 @@ Every visible control listed in every tab's `SETTING_SECTIONS` must respond to `
 - Every visible control in all six tabs can be highlighted and scrolled into view from search.
 - Unit tests, `npm run test:fail-only`, relevant E2E (`e2e/settings-ui.spec.ts`), and `npm run build` pass.
 - No `as any`, `@ts-ignore`, or `@ts-expect-error`.
+
+## Outcome
+
+- Search: `searchMatchesSection` now matches only the section title or category. A control match shows only under **Controls**.
+- Result clicks: `pendingExpansionRef` keeps the clicked section open after the query clears, while still restoring the sections that were open before the search. Category clicks still restore pre-search sections.
+- Search memory is unchanged.
+- Highlighting: all 117 visible controls across the six tabs can be highlighted and scrolled into view. Added `useHighlightScroll` for custom controls, wired `BehaviorTab`, completed Layout, Indicators, Advanced, and Vault, and added the `highlighted` prop to `ColorPalette`.
+- Tests: added search dedupe, control/section click, clear-search restore, no-results, per-tab highlight tests, and `ColorPalette` highlight tests.
 
 ## Files likely touched
 

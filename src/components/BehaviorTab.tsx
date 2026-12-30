@@ -20,6 +20,8 @@ import {
 } from '../constants';
 import { formatHotkey, DEFAULT_SIDEBAR_TOGGLE_HOTKEY, DEFAULT_MANAGER_PAGE_HOTKEY, normalizeHotkeyFromEvent, isValidHotkey, hotkeysEqual } from '../utils/hotkeys';
 import { logger } from '../utils/logger';
+import { cn } from '../utils/cn';
+import { useHighlightScroll } from './ui/useHighlightScroll';
 import type { AppearanceSettings, ToolbarClickAction, TabElementOrder } from '../types';
 import type { SettingSection } from './AppearanceSettingsPanel';
 
@@ -102,6 +104,7 @@ interface BehaviorTabProps {
     setAppearanceSettings: (settings: Partial<AppearanceSettings>) => void;
     expandedSections: Set<string>;
     toggleSection: (id: string) => void;
+    highlightedControl?: { sectionId: string; controlId: string } | null;
 }
 
 type HotkeyField = 'sidebarToggleHotkey' | 'managerPageHotkey';
@@ -115,7 +118,16 @@ export const BehaviorTab: React.FC<BehaviorTabProps> = ({
   setAppearanceSettings,
   expandedSections,
   toggleSection,
+  highlightedControl,
 }) => {
+  const isHighlighted = (sectionId: string, controlId: string) =>
+    highlightedControl?.sectionId === sectionId && highlightedControl?.controlId === controlId;
+  const configureShortcutHighlighted = isHighlighted('tab-manager', 'configure-shortcut');
+  const sidebarHotkeyHighlighted = isHighlighted('sidebar-actions', 'sidebar-toggle-hotkey');
+  const managerHotkeyHighlighted = isHighlighted('sidebar-actions', 'manager-page-hotkey');
+  const configureShortcutRef = useHighlightScroll<HTMLButtonElement>(configureShortcutHighlighted);
+  const sidebarHotkeyRef = useHighlightScroll<HTMLDivElement>(sidebarHotkeyHighlighted);
+  const managerHotkeyRef = useHighlightScroll<HTMLDivElement>(managerHotkeyHighlighted);
   const [shortcutCopied, setShortcutCopied] = useState(false);
   const [recordingHotkey, setRecordingHotkey] = useState<HotkeyField | null>(null);
   const [hotkeyError, setHotkeyError] = useState<string | null>(null);
@@ -182,6 +194,7 @@ export const BehaviorTab: React.FC<BehaviorTabProps> = ({
                     step={DRAG_OPACITY_STEP}
                     label="Dragged Item Opacity"
                     displayValue={`${Math.round(appearanceSettings.dragOpacity * 100)}%`}
+                    highlighted={isHighlighted('drag-drop', 'dragged-opacity')}
                 />
                 <Slider
                     value={appearanceSettings.dropAnimationDuration ?? DROP_ANIMATION_DURATION_DEFAULT_MS}
@@ -191,6 +204,7 @@ export const BehaviorTab: React.FC<BehaviorTabProps> = ({
                     step={DROP_ANIMATION_DURATION_STEP}
                     label="Drop Animation Duration"
                     displayValue={`${appearanceSettings.dropAnimationDuration ?? DROP_ANIMATION_DURATION_DEFAULT_MS}ms`}
+                    highlighted={isHighlighted('drag-drop', 'drop-animation-duration')}
                 />
             </CollapsibleSection>
 
@@ -206,15 +220,18 @@ export const BehaviorTab: React.FC<BehaviorTabProps> = ({
                     onChange={(checked) => setAppearanceSettings({ autoPinTabManager: checked })}
                     label="Auto-Pin Tab Manager"
                     description="Automatically pin the Tab Manager page when opened via extension icon"
+                    highlighted={isHighlighted('tab-manager', 'auto-pin-tab-manager')}
                 />
                 <Toggle
                     checked={appearanceSettings.focusExistingTab ?? true}
                     onChange={(checked) => setAppearanceSettings({ focusExistingTab: checked })}
                     label="Focus Existing Tab"
                     description="If Tab Manager is already open, switch to it instead of creating a new tab"
+                    highlighted={isHighlighted('tab-manager', 'focus-existing-tab')}
                 />
                 <div className="h-2" />
                 <button
+                    ref={configureShortcutRef}
                     onClick={async () => {
                         try {
                             await navigator.clipboard.writeText('chrome://extensions/shortcuts');
@@ -227,7 +244,10 @@ export const BehaviorTab: React.FC<BehaviorTabProps> = ({
                             logger.error('BehaviorTab', 'Failed to copy shortcut URL:', err);
                         }
                     }}
-                    className="flex items-center gap-3 w-full p-3 rounded-lg transition-all border bg-gx-gray border-white/5 hover:border-gx-accent/20"
+                    className={cn(
+                        "flex items-center gap-3 w-full p-3 rounded-lg transition-all border bg-gx-gray border-white/5 hover:border-gx-accent/20",
+                        configureShortcutHighlighted && "ring-2 ring-gx-accent animate-pulse"
+                    )}
                 >
                     <Keyboard className="w-5 h-5 text-gx-accent" />
                     <div className="flex-1 text-left">
@@ -255,18 +275,21 @@ export const BehaviorTab: React.FC<BehaviorTabProps> = ({
                     onChange={(checked) => setAppearanceSettings({ skipPinnedTabsOnBulkActions: checked })}
                     label="Skip Pinned Tabs"
                     description="Keep pinned tabs open and unfrozen when using Freeze Other Tabs, Close Other Tabs, or Freeze All"
+                    highlighted={isHighlighted('tab-actions', 'skip-pinned-bulk-actions')}
                 />
                 <Toggle
                     checked={appearanceSettings.skipActiveTabOnFreeze !== false}
                     onChange={(checked) => setAppearanceSettings({ skipActiveTabOnFreeze: checked })}
                     label="Keep Active Tab Unfrozen"
                     description="Leave the currently active tab loaded when freezing tabs"
+                    highlighted={isHighlighted('tab-actions', 'skip-active-tab-freeze')}
                 />
                 <Toggle
                     checked={appearanceSettings.confirmCloseOtherTabs !== false}
                     onChange={(checked) => setAppearanceSettings({ confirmCloseOtherTabs: checked })}
                     label="Confirm Close Other Tabs"
                     description="Ask before closing multiple tabs with Close Other Tabs"
+                    highlighted={isHighlighted('tab-actions', 'confirm-close-other-tabs')}
                 />
             </CollapsibleSection>
 
@@ -285,6 +308,7 @@ export const BehaviorTab: React.FC<BehaviorTabProps> = ({
                     step={SEARCH_DEBOUNCE_STEP}
                     label="Search Debounce"
                     displayValue={`${appearanceSettings.searchDebounce ?? SEARCH_DEBOUNCE_MS}ms`}
+                    highlighted={isHighlighted('search', 'search-debounce')}
                 />
             </CollapsibleSection>
 
@@ -300,12 +324,14 @@ export const BehaviorTab: React.FC<BehaviorTabProps> = ({
                     onChange={(checked) => setAppearanceSettings({ sortGroupsByCount: checked })}
                     label="Sort Live Groups by Tab Count"
                     description="When enabled, Live Workspace groups are sorted from most to least tabs"
+                    highlighted={isHighlighted('sort-groups', 'sort-live-groups')}
                 />
                 <Toggle
                     checked={appearanceSettings.sortVaultGroupsByCount}
                     onChange={(checked) => setAppearanceSettings({ sortVaultGroupsByCount: checked })}
                     label="Sort Vault Groups by Tab Count"
                     description="When enabled, Neural Vault groups are sorted from most to least tabs"
+                    highlighted={isHighlighted('sort-groups', 'sort-vault-groups')}
                 />
             </CollapsibleSection>
 
@@ -325,6 +351,7 @@ export const BehaviorTab: React.FC<BehaviorTabProps> = ({
                         { value: 'favicon-first', label: 'Favicon → Title → Indicators' },
                     ]}
                     label="Element Order"
+                    highlighted={isHighlighted('tab-layout', 'element-order')}
                 />
             </CollapsibleSection>
 
@@ -349,9 +376,10 @@ export const BehaviorTab: React.FC<BehaviorTabProps> = ({
                             { value: 'open-manager-page', label: 'Open Manager Page', icon: Box },
                         ]}
                         label="Toolbar Click Action"
+                        highlighted={isHighlighted('sidebar-actions', 'toolbar-click')}
                     />
 
-                    <div className="space-y-2">
+                    <div ref={sidebarHotkeyRef} className={cn("space-y-2", sidebarHotkeyHighlighted && "rounded-lg ring-2 ring-gx-accent animate-pulse p-1 -m-1")}>
                         <span className="text-[10px] text-gray-500 font-bold tracking-widest uppercase block">Sidebar Toggle Hotkey</span>
                         <div className="flex items-center gap-2">
                             <Button
@@ -382,7 +410,7 @@ export const BehaviorTab: React.FC<BehaviorTabProps> = ({
                         </div>
                     </div>
 
-                    <div className="space-y-2">
+                    <div ref={managerHotkeyRef} className={cn("space-y-2", managerHotkeyHighlighted && "rounded-lg ring-2 ring-gx-accent animate-pulse p-1 -m-1")}>
                         <span className="text-[10px] text-gray-500 font-bold tracking-widest uppercase block">Manager Page Hotkey</span>
                         <div className="flex items-center gap-2">
                             <Button

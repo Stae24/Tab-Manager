@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Cloud, HardDrive, Link, Volume2, Snowflake, Menu } from 'lucide-react';
 import { CollapsibleSection } from './ui/CollapsibleSection';
 import { Toggle } from './ui/Toggle';
+import { useHighlightScroll } from './ui/useHighlightScroll';
 import { cn } from '../utils/cn';
 import type { AppearanceSettings, VaultStorageResult, VaultQuotaInfo, QuotaWarningLevel } from '../types';
 import { CHROME_SYNC_QUOTA_BYTES } from '../constants';
@@ -74,6 +75,8 @@ export const VaultSettings: React.FC<VaultSettingsProps> = ({
 }) => {
     const syncToggleHighlighted = highlightedControl?.sectionId === 'vault-sync' && highlightedControl?.controlId === 'vault-sync-toggle';
     const storageHighlighted = highlightedControl?.sectionId === 'vault-sync' && highlightedControl?.controlId === 'vault-storage';
+    const syncToggleRef = useHighlightScroll<HTMLDivElement>(syncToggleHighlighted);
+    const storageRef = useHighlightScroll<HTMLDivElement>(storageHighlighted);
     const syncLimitKB = vaultQuota ? Math.round(vaultQuota.total / 1024) : Math.round(CHROME_SYNC_QUOTA_BYTES / 1024);
 
     return (
@@ -85,7 +88,7 @@ export const VaultSettings: React.FC<VaultSettingsProps> = ({
             onToggle={() => toggleSection('vault-sync')}
         >
             <div className="space-y-4">
-                <div id="vault-sync-toggle" className={cn(syncToggleHighlighted && "animate-pulse rounded-lg ring-2 ring-gx-accent -m-1 p-1")}>
+                <div ref={syncToggleRef} id="vault-sync-toggle" className={cn(syncToggleHighlighted && "animate-pulse rounded-lg ring-2 ring-gx-accent -m-1 p-1")}>
                     <Toggle
                         checked={appearanceSettings.vaultSyncEnabled}
                         onChange={async (checked) => {
@@ -107,7 +110,7 @@ export const VaultSettings: React.FC<VaultSettingsProps> = ({
                 </div>
 
                 {vaultQuota && (
-                    <div id="vault-storage" className={cn(
+                    <div ref={storageRef} id="vault-storage" className={cn(
                         storageHighlighted && "animate-pulse rounded-lg ring-2 ring-gx-accent -m-1 p-1",
                         "bg-gx-gray/50 rounded-lg p-3 space-y-2"
                     )}>
@@ -171,6 +174,8 @@ export const VaultContextMenuSettings: React.FC<VaultContextMenuSettingsProps> =
 }) => {
     const saveHighlighted = highlightedControl?.sectionId === 'vault-context-menu' && highlightedControl?.controlId === 'context-menu-save-link';
     const unsaveHighlighted = highlightedControl?.sectionId === 'vault-context-menu' && highlightedControl?.controlId === 'context-menu-unsave-link';
+    const saveRef = useHighlightScroll<HTMLDivElement>(saveHighlighted);
+    const unsaveRef = useHighlightScroll<HTMLDivElement>(unsaveHighlighted);
 
     return (
         <CollapsibleSection
@@ -181,7 +186,7 @@ export const VaultContextMenuSettings: React.FC<VaultContextMenuSettingsProps> =
             onToggle={() => toggleSection('vault-context-menu')}
         >
             <div className="space-y-4">
-                <div id="context-menu-save-link" className={cn(saveHighlighted && "animate-pulse rounded-lg ring-2 ring-gx-accent -m-1 p-1")}>
+                <div ref={saveRef} id="context-menu-save-link" className={cn(saveHighlighted && "animate-pulse rounded-lg ring-2 ring-gx-accent -m-1 p-1")}>
                     <Toggle
                         checked={appearanceSettings.contextMenuSaveLink !== false}
                         onChange={(checked) => setAppearanceSettings({ contextMenuSaveLink: checked })}
@@ -189,7 +194,7 @@ export const VaultContextMenuSettings: React.FC<VaultContextMenuSettingsProps> =
                         description="Show Save Link to Vault when right-clicking a link"
                     />
                 </div>
-                <div id="context-menu-unsave-link" className={cn(unsaveHighlighted && "animate-pulse rounded-lg ring-2 ring-gx-accent -m-1 p-1")}>
+                <div ref={unsaveRef} id="context-menu-unsave-link" className={cn(unsaveHighlighted && "animate-pulse rounded-lg ring-2 ring-gx-accent -m-1 p-1")}>
                     <Toggle
                         checked={appearanceSettings.contextMenuUnsaveLink !== false}
                         onChange={(checked) => setAppearanceSettings({ contextMenuUnsaveLink: checked })}
@@ -329,6 +334,9 @@ export const VaultRestorationSettings: React.FC<VaultRestorationSettingsProps> =
     const pinnedHighlighted = highlightedControl?.sectionId === 'vault-restoration' && highlightedControl?.controlId === 'restore-pinned';
     const mutedHighlighted = highlightedControl?.sectionId === 'vault-restoration' && highlightedControl?.controlId === 'restore-muted';
     const frozenHighlighted = highlightedControl?.sectionId === 'vault-restoration' && highlightedControl?.controlId === 'restore-frozen';
+    const pinnedRef = useHighlightScroll<HTMLDivElement>(pinnedHighlighted);
+    const mutedRef = useHighlightScroll<HTMLDivElement>(mutedHighlighted);
+    const frozenRef = useHighlightScroll<HTMLDivElement>(frozenHighlighted);
 
     const handleConfirmDisableFrozen = () => {
         setShowDisableConfirm(false);
@@ -349,7 +357,7 @@ export const VaultRestorationSettings: React.FC<VaultRestorationSettingsProps> =
             onToggle={() => toggleSection('vault-restoration')}
         >
             <div className="space-y-4">
-                <div id="restore-pinned" className={cn(pinnedHighlighted && "animate-pulse rounded-lg ring-2 ring-gx-accent -m-1 p-1")}>
+                <div ref={pinnedRef} id="restore-pinned" className={cn(pinnedHighlighted && "animate-pulse rounded-lg ring-2 ring-gx-accent -m-1 p-1")}>
                     <Toggle
                         checked={appearanceSettings.restorePinnedState}
                         onChange={(checked) => setAppearanceSettings({ restorePinnedState: checked })}
@@ -357,7 +365,7 @@ export const VaultRestorationSettings: React.FC<VaultRestorationSettingsProps> =
                         description="Reopen pinned tabs as pinned"
                     />
                 </div>
-                <div id="restore-muted" className={cn(mutedHighlighted && "animate-pulse rounded-lg ring-2 ring-gx-accent -m-1 p-1")}>
+                <div ref={mutedRef} id="restore-muted" className={cn(mutedHighlighted && "animate-pulse rounded-lg ring-2 ring-gx-accent -m-1 p-1")}>
                     <Toggle
                         checked={appearanceSettings.restoreMutedState}
                         onChange={(checked) => setAppearanceSettings({ restoreMutedState: checked })}
@@ -365,7 +373,7 @@ export const VaultRestorationSettings: React.FC<VaultRestorationSettingsProps> =
                         description="Reopen muted tabs as muted"
                     />
                 </div>
-                <div id="restore-frozen" className={cn(frozenHighlighted && "animate-pulse rounded-lg ring-2 ring-gx-accent -m-1 p-1")}>
+                <div ref={frozenRef} id="restore-frozen" className={cn(frozenHighlighted && "animate-pulse rounded-lg ring-2 ring-gx-accent -m-1 p-1")}>
                     <Toggle
                         checked={appearanceSettings.restoreFrozenState}
                         onChange={(checked) => {

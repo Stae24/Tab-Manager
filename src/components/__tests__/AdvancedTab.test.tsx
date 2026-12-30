@@ -23,8 +23,8 @@ vi.mock('../ui/Toggle', () => ({
 }));
 
 vi.mock('../ui/Slider', () => ({
-  Slider: ({ value, onChange, label }: { value: number; onChange: (value: number) => void; label: string }) => (
-    <input aria-label={label} type="range" value={value} onChange={(event) => onChange(Number(event.target.value))} />
+  Slider: ({ value, onChange, label, highlighted }: { value: number; onChange: (value: number) => void; label: string; highlighted?: boolean }) => (
+    <input aria-label={label} type="range" data-highlighted={highlighted ? 'true' : 'false'} value={value} onChange={(event) => onChange(Number(event.target.value))} />
   ),
 }));
 
@@ -126,5 +126,20 @@ describe('AdvancedTab', () => {
 
     expect(screen.getByRole('button', { name: 'Show Debug Overlays' })).toHaveAttribute('data-highlighted', 'true');
     expect(screen.getByRole('button', { name: 'Enable Debug Logs' })).toHaveAttribute('data-highlighted', 'false');
+  });
+
+  it('marks the highlighted background effect slider', () => {
+    render(
+      <AdvancedTab
+        appearanceSettings={defaultAppearanceSettings}
+        setAppearanceSettings={setAppearanceSettings}
+        expandedSections={allSections}
+        toggleSection={toggleSection}
+        highlightedControl={{ sectionId: 'background-effects', controlId: 'settings-blur' }}
+      />
+    );
+
+    expect(screen.getByRole('slider', { name: 'Settings Background Blur' })).toHaveAttribute('data-highlighted', 'true');
+    expect(screen.getByRole('slider', { name: 'Settings Overlay Opacity' })).toHaveAttribute('data-highlighted', 'false');
   });
 });

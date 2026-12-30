@@ -137,6 +137,25 @@ describe('VaultSettings', () => {
 
     expect(screen.getByText(/Vault stored locally only/)).toBeInTheDocument();
   });
+
+  it('highlights the storage display wrapper and scrolls into view', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    render(
+      <VaultSettings
+        appearanceSettings={enabledSettings}
+        setAppearanceSettings={setAppearanceSettings}
+        setVaultSyncEnabled={setVaultSyncEnabled}
+        vaultQuota={quota}
+        expandedSections={new Set(['vault-sync'])}
+        toggleSection={toggleSection}
+        highlightedControl={{ sectionId: 'vault-sync', controlId: 'vault-storage' }}
+      />
+    );
+
+    expect(document.getElementById('vault-storage')).toHaveClass('ring-2');
+    expect(document.getElementById('vault-sync-toggle')).not.toHaveClass('ring-2');
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
 });
 
 describe('VaultContextMenuSettings', () => {
@@ -153,6 +172,22 @@ describe('VaultContextMenuSettings', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Save Link to Vault' }));
     expect(setAppearanceSettings).toHaveBeenCalledWith({ contextMenuSaveLink: false });
+  });
+
+  it('highlights the targeted context menu wrapper', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    render(
+      <VaultContextMenuSettings
+        appearanceSettings={defaultAppearanceSettings}
+        setAppearanceSettings={vi.fn()}
+        expandedSections={new Set(['vault-context-menu'])}
+        toggleSection={vi.fn()}
+        highlightedControl={{ sectionId: 'vault-context-menu', controlId: 'context-menu-unsave-link' }}
+      />
+    );
+
+    expect(document.getElementById('context-menu-unsave-link')).toHaveClass('ring-2');
+    expect(document.getElementById('context-menu-save-link')).not.toHaveClass('ring-2');
   });
 });
 
@@ -233,5 +268,21 @@ describe('VaultRestorationSettings', () => {
     expect(setAppearanceSettings).toHaveBeenCalledWith({ restoreFrozenState: false });
     expect(clearVaultFrozenState).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('highlights the targeted restoration wrapper', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    render(
+      <VaultRestorationSettings
+        appearanceSettings={defaultAppearanceSettings}
+        setAppearanceSettings={vi.fn()}
+        expandedSections={new Set(['vault-restoration'])}
+        toggleSection={vi.fn()}
+        highlightedControl={{ sectionId: 'vault-restoration', controlId: 'restore-muted' }}
+      />
+    );
+
+    expect(document.getElementById('restore-muted')).toHaveClass('ring-2');
+    expect(document.getElementById('restore-pinned')).not.toHaveClass('ring-2');
   });
 });

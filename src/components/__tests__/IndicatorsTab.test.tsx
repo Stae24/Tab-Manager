@@ -235,4 +235,51 @@ describe('IndicatorsTab other indicator sections', () => {
     expect(screen.getByRole('switch', { name: 'Show Tab Count' })).toHaveClass('ring-2');
     expect(screen.getByRole('switch', { name: 'Show Frozen Status' })).not.toHaveClass('ring-2');
   });
+
+  it('highlights the favicon dropdowns', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    render(
+      <IndicatorsTab
+        appearanceSettings={defaultAppearanceSettings}
+        setAppearanceSettings={vi.fn()}
+        expandedSections={allSections}
+        toggleSection={vi.fn()}
+        highlightedControl={{ sectionId: 'favicons', controlId: 'favicon-source' }}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'Primary Source' })).toHaveClass('ring-2');
+    expect(screen.getByRole('button', { name: 'Icon Size' })).not.toHaveClass('ring-2');
+    expect(screen.getByRole('button', { name: 'Fallback Source' })).not.toHaveClass('ring-2');
+  });
+
+  it('highlights the audio display dropdown', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    render(
+      <IndicatorsTab
+        appearanceSettings={defaultAppearanceSettings}
+        setAppearanceSettings={vi.fn()}
+        expandedSections={allSections}
+        toggleSection={vi.fn()}
+        highlightedControl={{ sectionId: 'audio-indicators', controlId: 'audio-display' }}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'Display Logic' })).toHaveClass('ring-2');
+  });
+
+  it('highlights the vault indicator color palette', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    render(
+      <IndicatorsTab
+        appearanceSettings={defaultAppearanceSettings}
+        setAppearanceSettings={vi.fn()}
+        expandedSections={allSections}
+        toggleSection={vi.fn()}
+        highlightedControl={{ sectionId: 'vault-indicators', controlId: 'vault-indicator-color' }}
+      />
+    );
+
+    expect(screen.getByText('Indicator Color').closest('.space-y-3')).toHaveClass('ring-2');
+  });
 });

@@ -96,6 +96,8 @@ export const IndicatorsTab: React.FC<IndicatorsTabProps> = ({
     const vaultIndicatorStyle: VaultIndicatorStyle = appearanceSettings.vaultIndicatorStyle ?? 'icon';
     const vaultIndicatorColor = sanitizeVaultIndicatorColor(appearanceSettings.vaultIndicatorColor);
     const vaultIndicatorBorderWidth = sanitizeVaultIndicatorBorderWidth(appearanceSettings.vaultIndicatorBorderWidth);
+    const isHighlighted = (sectionId: string, controlId: string) =>
+        highlightedControl?.sectionId === sectionId && highlightedControl?.controlId === controlId;
 
     return (
         <>
@@ -133,6 +135,7 @@ export const IndicatorsTab: React.FC<IndicatorsTabProps> = ({
                         ]}
                         label="Primary Source"
                         disabled={!appearanceSettings.showFavicons}
+                        highlighted={isHighlighted('favicons', 'favicon-source')}
                     />
                     <Dropdown
                         value={appearanceSettings.faviconSize}
@@ -145,6 +148,7 @@ export const IndicatorsTab: React.FC<IndicatorsTabProps> = ({
                         ]}
                         label="Icon Size"
                         disabled={!appearanceSettings.showFavicons}
+                        highlighted={isHighlighted('favicons', 'favicon-size')}
                     />
                     <Dropdown
                         value={appearanceSettings.faviconFallback}
@@ -159,6 +163,7 @@ export const IndicatorsTab: React.FC<IndicatorsTabProps> = ({
                         ]}
                         label="Fallback Source"
                         disabled={!appearanceSettings.showFavicons}
+                        highlighted={isHighlighted('favicons', 'favicon-fallback')}
                     />
                 </div>
             </CollapsibleSection>
@@ -196,6 +201,7 @@ export const IndicatorsTab: React.FC<IndicatorsTabProps> = ({
                         { value: 'both', label: 'Show Both', icon: Volume1 },
                     ]}
                     label="Display Logic"
+                    highlighted={isHighlighted('audio-indicators', 'audio-display')}
                 />
             </CollapsibleSection>
 
@@ -249,6 +255,7 @@ export const IndicatorsTab: React.FC<IndicatorsTabProps> = ({
                             value={vaultIndicatorColor}
                             onChange={(color) => setAppearanceSettings({ vaultIndicatorColor: color })}
                             label="Indicator Color"
+                            highlighted={isHighlighted('vault-indicators', 'vault-indicator-color')}
                         />
                         {vaultIndicatorStyle === 'border' && (
                             <Slider

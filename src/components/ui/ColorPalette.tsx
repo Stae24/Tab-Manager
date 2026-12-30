@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { cn } from '../../utils/cn';
 
 const PRESET_COLORS = [
@@ -24,10 +24,18 @@ interface ColorPaletteProps {
     value: string;
     onChange: (value: string) => void;
     label: string;
+    highlighted?: boolean;
 }
 
-export const ColorPalette: React.FC<ColorPaletteProps> = ({ value, onChange, label }) => {
+export const ColorPalette: React.FC<ColorPaletteProps> = ({ value, onChange, label, highlighted = false }) => {
+    const containerRef = useRef<HTMLDivElement>(null);
     const [customColor, setCustomColor] = useState(value && !isPresetColor(value) ? value : '#7f22fe');
+
+    useEffect(() => {
+        if (highlighted && containerRef.current) {
+            containerRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+    }, [highlighted]);
 
     const handlePresetClick = (color: string) => {
         onChange(color);
@@ -49,7 +57,7 @@ export const ColorPalette: React.FC<ColorPaletteProps> = ({ value, onChange, lab
     const isCustomSelected = value && !isPresetSelected;
 
     return (
-        <div className="space-y-3">
+        <div ref={containerRef} className={cn("space-y-3", highlighted && "ring-2 ring-gx-accent animate-pulse rounded-lg p-2 -m-2")}>
             <span className="text-[10px] text-gray-500 font-bold tracking-widest uppercase block">{label}</span>
             <div className="grid grid-cols-6 gap-2">
                 {PRESET_COLORS.map((preset) => {

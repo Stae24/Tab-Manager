@@ -3,6 +3,7 @@ import { Monitor, Palette, Moon, Sun, MonitorSmartphone, Paintbrush, Check, X, S
 import { CollapsibleSection } from './ui/CollapsibleSection';
 import { ColorPalette } from './ui/ColorPalette';
 import { Dropdown } from './ui/Dropdown';
+import { useHighlightScroll } from './ui/useHighlightScroll';
 import { cn } from '../utils/cn';
 import type { AppearanceSettings, ThemeMode, AccentMode, AnimationIntensity, BorderRadius } from '../types';
 import type { SettingSection } from './AppearanceSettingsPanel';
@@ -94,6 +95,19 @@ export const AppearanceTab: React.FC<AppearanceTabProps> = ({
     toggleSection,
     highlightedControl
 }) => {
+    const isHighlighted = (sectionId: string, controlId: string) =>
+        highlightedControl?.sectionId === sectionId && highlightedControl?.controlId === controlId;
+    const themeHighlighted = isHighlighted('color-themes', 'theme-select');
+    const accentHighlighted = isHighlighted('accent-color', 'choose-accent');
+    const backgroundsHighlighted = isHighlighted('themed-elements', 'theme-backgrounds');
+    const panelsHighlighted = isHighlighted('themed-elements', 'theme-panels');
+    const textHighlighted = isHighlighted('themed-elements', 'theme-text');
+    const themeOptionRef = useHighlightScroll<HTMLButtonElement>(themeHighlighted);
+    const accentOptionRef = useHighlightScroll<HTMLButtonElement>(accentHighlighted);
+    const backgroundsRef = useHighlightScroll<HTMLButtonElement>(backgroundsHighlighted);
+    const panelsRef = useHighlightScroll<HTMLButtonElement>(panelsHighlighted);
+    const textRef = useHighlightScroll<HTMLButtonElement>(textHighlighted);
+
     const handleThemeChange = useCallback((value: ThemeMode) => {
         setAppearanceSettings({ theme: value });
     }, [setAppearanceSettings]);
@@ -147,12 +161,14 @@ export const AppearanceTab: React.FC<AppearanceTabProps> = ({
                         return (
                             <button
                                 key={themeOption.id}
+                                ref={isSelected ? themeOptionRef : undefined}
                                 onClick={() => handleThemeChange(themeOption.id)}
                                 className={cn(
                                     "flex flex-col items-start p-3 rounded-xl border-2 transition-all hover:scale-[1.02]",
                                     isSelected
                                         ? "border-gx-accent bg-gx-accent/10 shadow-lg shadow-gx-accent/20"
-                                        : "border-gx-border bg-gx-gray/30 hover:bg-gx-gray/50 hover:border-gx-border"
+                                        : "border-gx-border bg-gx-gray/30 hover:bg-gx-gray/50 hover:border-gx-border",
+                                    themeHighlighted && isSelected && "ring-2 ring-gx-accent animate-pulse"
                                 )}
                             >
                                 <div
@@ -203,12 +219,14 @@ export const AppearanceTab: React.FC<AppearanceTabProps> = ({
                 <div className="space-y-3">
                     <div className="flex flex-col gap-2">
                         <button
+                            ref={appearanceSettings.themeElements.accent === 'custom' ? accentOptionRef : undefined}
                             onClick={() => handleAccentModeChange('custom')}
                             className={cn(
                                 "flex items-center gap-3 p-3 rounded-lg border transition-all text-left",
                                 appearanceSettings.themeElements.accent === 'custom'
                                     ? "border-gx-accent bg-gx-accent/10"
-                                    : "border-gx-border bg-gx-gray/30 hover:bg-gx-gray/50"
+                                    : "border-gx-border bg-gx-gray/30 hover:bg-gx-gray/50",
+                                accentHighlighted && appearanceSettings.themeElements.accent === 'custom' && "ring-2 ring-gx-accent animate-pulse"
                             )}
                         >
                             <div className={cn(
@@ -231,12 +249,14 @@ export const AppearanceTab: React.FC<AppearanceTabProps> = ({
                         </button>
 
                         <button
+                            ref={appearanceSettings.themeElements.accent === 'theme' ? accentOptionRef : undefined}
                             onClick={() => handleAccentModeChange('theme')}
                             className={cn(
                                 "flex items-center gap-3 p-3 rounded-lg border transition-all text-left",
                                 appearanceSettings.themeElements.accent === 'theme'
                                     ? "border-gx-accent bg-gx-accent/10"
-                                    : "border-gx-border bg-gx-gray/30 hover:bg-gx-gray/50"
+                                    : "border-gx-border bg-gx-gray/30 hover:bg-gx-gray/50",
+                                accentHighlighted && appearanceSettings.themeElements.accent === 'theme' && "ring-2 ring-gx-accent animate-pulse"
                             )}
                         >
                             <div className={cn(
@@ -259,12 +279,14 @@ export const AppearanceTab: React.FC<AppearanceTabProps> = ({
                         </button>
 
                         <button
+                            ref={appearanceSettings.themeElements.accent === 'none' ? accentOptionRef : undefined}
                             onClick={() => handleAccentModeChange('none')}
                             className={cn(
                                 "flex items-center gap-3 p-3 rounded-lg border transition-all text-left",
                                 appearanceSettings.themeElements.accent === 'none'
                                     ? "border-gx-accent bg-gx-accent/10"
-                                    : "border-gx-border bg-gx-gray/30 hover:bg-gx-gray/50"
+                                    : "border-gx-border bg-gx-gray/30 hover:bg-gx-gray/50",
+                                accentHighlighted && appearanceSettings.themeElements.accent === 'none' && "ring-2 ring-gx-accent animate-pulse"
                             )}
                         >
                             <div className={cn(
@@ -293,6 +315,7 @@ export const AppearanceTab: React.FC<AppearanceTabProps> = ({
                                 value={appearanceSettings.accentColor}
                                 onChange={handleAccentColorChange}
                                 label="Choose Accent Color"
+                                highlighted={accentHighlighted}
                             />
                         </div>
                     )}
@@ -311,12 +334,14 @@ export const AppearanceTab: React.FC<AppearanceTabProps> = ({
                 </div>
                 <div className="space-y-2 relative z-10">
                     <button
+                        ref={backgroundsRef}
                         onClick={() => handleThemeElementToggle('background')}
                         className={cn(
                             "w-full flex items-center justify-between p-3 rounded-lg border transition-all",
                             appearanceSettings.themeElements.background
                                 ? "border-gx-accent/30 bg-gx-accent/10"
-                                : "border-gx-border bg-gx-gray/30"
+                                : "border-gx-border bg-gx-gray/30",
+                            backgroundsHighlighted && "ring-2 ring-gx-accent animate-pulse"
                         )}
                     >
                         <div>
@@ -333,12 +358,14 @@ export const AppearanceTab: React.FC<AppearanceTabProps> = ({
                         </div>
                     </button>
                     <button
+                        ref={panelsRef}
                         onClick={() => handleThemeElementToggle('panels')}
                         className={cn(
                             "w-full flex items-center justify-between p-3 rounded-lg border transition-all",
                             appearanceSettings.themeElements.panels
                                 ? "border-gx-accent/30 bg-gx-accent/10"
-                                : "border-gx-border bg-gx-gray/30"
+                                : "border-gx-border bg-gx-gray/30",
+                            panelsHighlighted && "ring-2 ring-gx-accent animate-pulse"
                         )}
                     >
                         <div>
@@ -355,12 +382,14 @@ export const AppearanceTab: React.FC<AppearanceTabProps> = ({
                         </div>
                     </button>
                     <button
+                        ref={textRef}
                         onClick={() => handleThemeElementToggle('text')}
                         className={cn(
                             "w-full flex items-center justify-between p-3 rounded-lg border transition-all",
                             appearanceSettings.themeElements.text
                                 ? "border-gx-accent/30 bg-gx-accent/10"
-                                : "border-gx-border bg-gx-gray/30"
+                                : "border-gx-border bg-gx-gray/30",
+                            textHighlighted && "ring-2 ring-gx-accent animate-pulse"
                         )}
                     >
                         <div>
@@ -395,6 +424,7 @@ export const AppearanceTab: React.FC<AppearanceTabProps> = ({
                         { value: 'off', label: 'Animations Off' },
                     ]}
                     label="Animation Style"
+                    highlighted={isHighlighted('animations', 'animation-style')}
                 />
             </CollapsibleSection>
 
@@ -416,6 +446,7 @@ export const AppearanceTab: React.FC<AppearanceTabProps> = ({
                         { value: 'full', label: 'Full (Pill)' },
                     ]}
                     label="Corner Style"
+                    highlighted={isHighlighted('border-radius', 'corner-style')}
                 />
             </CollapsibleSection>
 
