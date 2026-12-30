@@ -1,10 +1,10 @@
 import React, { useCallback } from 'react';
-import { Monitor, Palette, Moon, Sun, MonitorSmartphone, Paintbrush, Check, X, Sparkles, Square, Type, MoreHorizontal } from 'lucide-react';
+import { Monitor, Palette, Moon, Sun, MonitorSmartphone, Paintbrush, Check, X, Sparkles, Square } from 'lucide-react';
 import { CollapsibleSection } from './ui/CollapsibleSection';
 import { ColorPalette } from './ui/ColorPalette';
 import { Dropdown } from './ui/Dropdown';
 import { cn } from '../utils/cn';
-import type { AppearanceSettings, ThemeMode, AccentMode, AnimationIntensity, BorderRadius, IconPack, LoadingSpinnerStyle } from '../types';
+import type { AppearanceSettings, ThemeMode, AccentMode, AnimationIntensity, BorderRadius } from '../types';
 import type { SettingSection } from './AppearanceSettingsPanel';
 
 export const SETTING_SECTIONS: SettingSection[] = [
@@ -53,24 +53,6 @@ export const SETTING_SECTIONS: SettingSection[] = [
         icon: Square,
         controls: [
             { id: 'corner-style', label: 'Corner Style', keywords: ['corner', 'radius', 'border', 'square', 'pill', 'rounded'] },
-        ],
-    },
-    {
-        id: 'icon-pack',
-        title: 'Icon Pack',
-        category: 'appearance',
-        icon: Type,
-        controls: [
-            { id: 'icon-style', label: 'Icon Style', keywords: ['icon', 'pack', 'gx', 'gaming', 'standard', 'minimal'] },
-        ],
-    },
-    {
-        id: 'loading-spinner',
-        title: 'Loading Spinner',
-        category: 'appearance',
-        icon: MoreHorizontal,
-        controls: [
-            { id: 'spinner-animation', label: 'Spinner Animation', keywords: ['spinner', 'loading', 'pulse', 'dots', 'bars', 'ring'] },
         ],
     },
 ];
@@ -437,44 +419,6 @@ export const AppearanceTab: React.FC<AppearanceTabProps> = ({
                 />
             </CollapsibleSection>
 
-            <CollapsibleSection
-                id="icon-pack"
-                title="Icon Pack"
-                icon={Type}
-                isExpanded={expandedSections.has('icon-pack')}
-                onToggle={() => toggleSection('icon-pack')}
-            >
-                <Dropdown
-                    value={appearanceSettings.iconPack}
-                    onChange={(value) => setAppearanceSettings({ iconPack: value as IconPack })}
-                    options={[
-                        { value: 'gx', label: 'GX Gaming' },
-                        { value: 'default', label: 'Standard' },
-                        { value: 'minimal', label: 'Minimal' },
-                    ]}
-                    label="Icon Style"
-                />
-            </CollapsibleSection>
-
-            <CollapsibleSection
-                id="loading-spinner"
-                title="Loading Spinner"
-                icon={MoreHorizontal}
-                isExpanded={expandedSections.has('loading-spinner')}
-                onToggle={() => toggleSection('loading-spinner')}
-            >
-                <Dropdown
-                    value={appearanceSettings.loadingSpinnerStyle}
-                    onChange={(value) => setAppearanceSettings({ loadingSpinnerStyle: value as LoadingSpinnerStyle })}
-                    options={[
-                        { value: 'pulse', label: 'Pulse Glow' },
-                        { value: 'dots', label: 'Three Dots' },
-                        { value: 'bars', label: 'Loading Bars' },
-                        { value: 'ring', label: 'Spinning Ring' },
-                    ]}
-                    label="Spinner Animation"
-                />
-            </CollapsibleSection>
         </>
     );
 };

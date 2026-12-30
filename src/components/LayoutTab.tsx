@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { ZoomIn, Layout, SlidersHorizontal, Sidebar, MinusCircle, Minus, Layers, Plus, Check, LayoutPanelTop } from 'lucide-react';
+import React from 'react';
+import { ZoomIn, Layout, SlidersHorizontal, MinusCircle, Minus, Layers, Plus, Check, LayoutPanelTop } from 'lucide-react';
 import { CollapsibleSection } from './ui/CollapsibleSection';
 import { Dropdown } from './ui/Dropdown';
 import { Slider } from './ui/Slider';
@@ -10,10 +10,6 @@ import {
     UI_SCALE_MIN,
     UI_SCALE_MAX,
     UI_SCALE_STEP,
-    SIDEBAR_MIN_WIDTH,
-    SIDEBAR_MAX_WIDTH_PCT_MIN,
-    SIDEBAR_MAX_WIDTH_PCT_MAX,
-    SIDEBAR_MAX_WIDTH_PCT_DEFAULT,
     SIDEBAR_HEADER_PADDING_MIN,
     SIDEBAR_HEADER_PADDING_MAX,
     SIDEBAR_HEADER_PADDING_DEFAULT,
@@ -235,7 +231,7 @@ import {
     EMPTY_STATE_PADDING_STEP,
 } from '../constants';
 import { getGroupHeaderPadding, getTabDensityPadding } from '../utils/spacingHelpers';
-import type { AppearanceSettings, ButtonSize, SidebarLayoutMode, SidebarDockSide } from '../types';
+import type { AppearanceSettings, ButtonSize } from '../types';
 import type { SettingSection } from './AppearanceSettingsPanel';
 
 export const SETTING_SECTIONS: SettingSection[] = [
@@ -289,18 +285,6 @@ export const SETTING_SECTIONS: SettingSection[] = [
             { id: 'button-size', label: 'Button Size', keywords: ['button', 'size', 'small', 'medium', 'large'] },
             { id: 'custom-button-hover-size', label: 'Custom Button Size', keywords: ['button', 'hover', 'size', 'custom', 'padding'] },
             { id: 'button-hover-padding', label: 'Button Padding', keywords: ['button', 'padding', 'px', 'pixels'] },
-        ],
-    },
-    {
-        id: 'sidebar',
-        title: 'Sidebar',
-        category: 'layout',
-        icon: Sidebar,
-        controls: [
-            { id: 'dock-side', label: 'Dock Side', keywords: ['dock', 'side', 'left', 'right'] },
-            { id: 'layout-mode', label: 'Layout Mode', keywords: ['layout', 'mode', 'overlay', 'push'] },
-            { id: 'sidebar-width', label: 'Sidebar Width', keywords: ['sidebar', 'width'] },
-            { id: 'max-width', label: 'Max Width', keywords: ['max', 'width', 'percentage'] },
         ],
     },
     {
@@ -417,29 +401,8 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
     toggleSection,
     highlightedControl,
 }) => {
-    const sidebarWidthMaxPct = appearanceSettings.sidebarWidthMaxPct ?? SIDEBAR_MAX_WIDTH_PCT_DEFAULT;
     const densityPadding = getTabDensityPadding(appearanceSettings.tabDensity);
     const groupHeaderDefaults = getGroupHeaderPadding(appearanceSettings.compactGroupHeaders);
-    const [sidebarMaxPx, setSidebarMaxPx] = useState(() =>
-        typeof window !== 'undefined' ? Math.floor(window.innerWidth * (sidebarWidthMaxPct / 100)) : 1920
-    );
-
-    useEffect(() => {
-        const handleResize = () => {
-            const newMax = Math.floor(window.innerWidth * (sidebarWidthMaxPct / 100));
-            setSidebarMaxPx(newMax);
-        };
-        handleResize();
-        window.addEventListener('resize', handleResize);
-        return () => window.removeEventListener('resize', handleResize);
-    }, [sidebarWidthMaxPct]);
-
-    useEffect(() => {
-        const newMax = Math.floor((typeof window !== 'undefined' ? window.innerWidth : 1920) * (sidebarWidthMaxPct / 100));
-        if (appearanceSettings.sidebarWidthPx > newMax) {
-            setAppearanceSettings({ sidebarWidthPx: newMax });
-        }
-    }, [sidebarWidthMaxPct, setAppearanceSettings]);
 
     return (
         <>
@@ -687,63 +650,6 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                             displayValue={`${appearanceSettings.buttonHoverPaddingPx}px`}
                         />
                     </div>
-                </div>
-            </CollapsibleSection>
-
-            <CollapsibleSection
-                id="sidebar"
-                title="Sidebar"
-                icon={Sidebar}
-                isExpanded={expandedSections.has('sidebar')}
-                onToggle={() => toggleSection('sidebar')}
-            >
-                <div className="space-y-4">
-                    <Dropdown
-                        value={appearanceSettings.sidebarDockSide}
-                        onChange={(value) => {
-                            const validSides: SidebarDockSide[] = ['left', 'right'];
-                            if (validSides.includes(value as SidebarDockSide)) {
-                                setAppearanceSettings({ sidebarDockSide: value as SidebarDockSide });
-                            }
-                        }}
-                        options={[
-                            { value: 'left', label: 'Left Side' },
-                            { value: 'right', label: 'Right Side' },
-                        ]}
-                        label="Dock Side"
-                    />
-                    <Dropdown
-                        value={appearanceSettings.sidebarLayoutMode}
-                        onChange={(value) => {
-                            const validModes: SidebarLayoutMode[] = ['overlay', 'push'];
-                            if (validModes.includes(value as SidebarLayoutMode)) {
-                                setAppearanceSettings({ sidebarLayoutMode: value as SidebarLayoutMode });
-                            }
-                        }}
-                        options={[
-                            { value: 'overlay', label: 'Overlay (on top)' },
-                            { value: 'push', label: 'Push (move page)' },
-                        ]}
-                        label="Layout Mode"
-                    />
-                    <Slider
-                        value={appearanceSettings.sidebarWidthPx}
-                        onChange={(value) => setAppearanceSettings({ sidebarWidthPx: value })}
-                        min={SIDEBAR_MIN_WIDTH}
-                        max={sidebarMaxPx}
-                        step={10}
-                        label="Sidebar Width"
-                        displayValue={`${appearanceSettings.sidebarWidthPx}px`}
-                    />
-                    <Slider
-                        value={sidebarWidthMaxPct}
-                        onChange={(value) => setAppearanceSettings({ sidebarWidthMaxPct: value })}
-                        min={SIDEBAR_MAX_WIDTH_PCT_MIN}
-                        max={SIDEBAR_MAX_WIDTH_PCT_MAX}
-                        step={1}
-                        label="Max Width"
-                        displayValue={`${sidebarWidthMaxPct}%`}
-                    />
                 </div>
             </CollapsibleSection>
 

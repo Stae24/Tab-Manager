@@ -146,34 +146,16 @@ describe('LayoutTab', () => {
     expect(setAppearanceSettings).toHaveBeenCalledWith({ customButtonHoverSize: true });
   });
 
-  it('updates sidebar dropdowns', async () => {
-    const { setAppearanceSettings } = renderLayout({
-      sections: ['sidebar'],
-      settings: { sidebarDockSide: 'left', sidebarLayoutMode: 'overlay', sidebarWidthPx: 300 },
-    });
+  it('does not export or render the hidden Sidebar section', () => {
+    expect(SETTING_SECTIONS.some((section) => section.id === 'sidebar')).toBe(false);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Dock Side' }));
-    await userEvent.click(screen.getByRole('option', { name: 'Right Side' }));
-    expect(setAppearanceSettings).toHaveBeenCalledWith({ sidebarDockSide: 'right' });
+    renderLayout({ sections: ['sidebar'] });
 
-    await userEvent.click(screen.getByRole('button', { name: 'Layout Mode' }));
-    await userEvent.click(screen.getByRole('option', { name: 'Push (move page)' }));
-    expect(setAppearanceSettings).toHaveBeenCalledWith({ sidebarLayoutMode: 'push' });
-  });
-
-  it('clamps sidebar width when the max percentage shrinks', () => {
-    const originalWidth = window.innerWidth;
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1000 });
-    try {
-      const { setAppearanceSettings } = renderLayout({
-        sections: ['sidebar'],
-        settings: { sidebarWidthMaxPct: 50, sidebarWidthPx: 900 },
-      });
-
-      expect(setAppearanceSettings).toHaveBeenCalledWith({ sidebarWidthPx: 500 });
-    } finally {
-      Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
-    }
+    expect(screen.queryByTestId('sidebar')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Dock Side' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Layout Mode' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Sidebar Width')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Max Width')).not.toBeInTheDocument();
   });
 
   it('toggles panel layout switches', async () => {

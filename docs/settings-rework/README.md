@@ -1,6 +1,6 @@
 # Settings Rework Plan (Main)
 
-**Status:** Planned. No code changes yet.
+**Status:** In progress. WP 01 is done; WP 02–05 are not started.
 **Date:** 2026-12-29
 **Open work:** Work packages 01–05 below, plus the hidden/legacy settings backlog in [BACKLOG.md](./BACKLOG.md).
 
@@ -28,7 +28,7 @@ This is the main plan and holds all decisions and requirements. Each work packag
 - Settings registry: 37 sections, 123 controls across 6 tabs.
 - Highlight support: 24 of 123 controls (Layout 5, Indicators 7, Advanced 5, Vault 7; Appearance 0, Behavior 0).
 - Dead controls shown in the UI: `iconPack`, `loadingSpinnerStyle` (Appearance); `sidebarDockSide`, `sidebarLayoutMode`, `sidebarWidthPx`, `sidebarWidthMaxPct` (Layout).
-- After WP 01 hides these controls and their three empty sections, expect about 34 sections and 117 controls. Recount after the change and update tests and docs.
+- After WP 01 hides these controls and their three empty sections, expect about 34 sections and 117 controls. Recount after the change and update tests and docs. (Recounted after WP 01: 34 sections, 117 controls.)
 - Unused legacy fields with no UI: `customFontFamily`, `groupTabGap`, `menuPosition`, `sidebarPanelPadding`, `managerPanelPadding`, `panelHeaderPaddingX`, `panelHeaderPaddingY`, `disableProximityGap`.
 - Load validation: `isAppearanceSettings` does not check many fields, and `mergeAppearanceSettings` copies stored values over defaults even when some are invalid.
 - Manager hotkey default: the custom default and the manifest command default are the same keys on every platform. `matchesHotkey` treats `ctrl + meta` as the primary modifier, so the custom default `Primary+Shift+M` matches `Ctrl+Shift+M` on Windows/Linux and `Command+Shift+M` on Mac. The manifest `toggle-island-manager` command uses those same defaults.

@@ -35,8 +35,6 @@ const allSections = new Set([
   'themed-elements',
   'animations',
   'border-radius',
-  'icon-pack',
-  'loading-spinner',
 ]);
 
 describe('AppearanceTab', () => {
@@ -65,8 +63,6 @@ describe('AppearanceTab', () => {
       'themed-elements',
       'animations',
       'border-radius',
-      'icon-pack',
-      'loading-spinner',
     ]);
   });
 
@@ -170,13 +166,12 @@ describe('AppearanceTab', () => {
     });
   });
 
-  it('changes icon pack and loading spinner style', async () => {
+  it('does not render the hidden Icon Pack or Loading Spinner sections', () => {
     renderTab();
 
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Icon Style' }), 'minimal');
-    expect(setAppearanceSettings).toHaveBeenCalledWith({ iconPack: 'minimal' });
-
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Spinner Animation' }), 'ring');
-    expect(setAppearanceSettings).toHaveBeenCalledWith({ loadingSpinnerStyle: 'ring' });
+    expect(screen.queryByText('Icon Pack')).not.toBeInTheDocument();
+    expect(screen.queryByText('Loading Spinner')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Icon Style' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Spinner Animation' })).not.toBeInTheDocument();
   });
 });
