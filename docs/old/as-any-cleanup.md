@@ -1,6 +1,6 @@
 # Plan: Remove `as any` casts from test files
 
-**Status:** Completed. All `as any` casts are removed from `src/**/__tests__/**` (27 test files). `npx tsc --noEmit`, `npm run test:fail-only`, and `npm run build` pass. Source files were already clean.
+> **Status:** Archived (2026-12-30). Completed cleanup plan. Verified: no `as any` casts remain in `src/**/__tests__/**` (27 test files). Source files were already clean. Eight `@ts-expect-error` comments remain in `src/store/__tests__/sync.test.ts` and `src/store/__tests__/useStore.test.ts`; they are tracked in [testing-followups.md](../testing-followups.md).
 
 **Goal:** Zero `as any` in `src/**/__tests__/**`. Keep `npm run test:fail-only` and `npm run build` green after each batch.
 

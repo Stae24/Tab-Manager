@@ -1,78 +1,54 @@
 # Testing Follow-ups
 
-Snapshot after the unit/component test hardening pass (baseline commit `9b2e169`).
+**Status:** Current (verified 2026-12-30). Earlier baseline snapshot: commit `9b2e169` (2026-12-28).
 
 ## Current state
 
-- `npm run test:fail-only`: passing
-- `npm run build`: passing (`tsc && vite build`)
-- E2E: 78 scenarios across 11 spec files, passing in Chromium on Linux (2026-12-28)
-- Browser-only manual checks: `docs/browser-checks.md`
-- `npm audit` / `npm audit --omit=dev`: 0 vulnerabilities
-- Coverage: ~84% lines / ~76% branches / ~81% functions
-- No assertion-free tests flagged by the static test scan
+- Unit/component tests: 84 test files, 1780 tests pass (`npm run coverage`, 2026-12-30).
+- `npm run test:fail-only`: prints no failures (2026-12-30).
+- `npm run build`: passes (`tsc && vite build`, 2026-12-30).
+- Coverage (2026-12-30): 79.86% statements, 72.22% branches, 79.42% functions, 81.62% lines.
+- E2E: 158 tests in 12 spec files, all passed on Linux on 2026-12-30 (`npm run test:e2e`, 2.1m). Guide: [playwright-testing.md](./playwright-testing.md).
+- Browser-only manual checks: [browser-checks.md](./browser-checks.md).
+- CI workflow: `.github/workflows/ci.yml` runs unit tests, build, production dependency audit, and E2E (Playwright Chromium).
+- `as any` cleanup: done; archived in [old/as-any-cleanup.md](./old/as-any-cleanup.md).
 
 ## Open items
 
-- [x] Replace-vault / backup flow landed in `64affcb`.
-- [ ] **Lowest remaining coverage files** (mostly deep/repetitive UI branches):
-  - `src/components/LayoutTab.tsx` (~40% lines, ~97% branches — many near-identical sliders)
-  - `src/components/TabCard.tsx` (~50% lines — context-menu / bulk-action branches)
-  - `src/components/TransferDialog.tsx`, `AppearanceSettingsPanel.tsx`, `SearchBar` (~65–70%)
-  - `src/background.ts` (~74%), `src/services/sidebarService.ts` (~72%)
-- [x] **CI workflow added** (`.github/workflows/ci.yml`): unit tests, build, production audit, and E2E with Playwright Chromium.
-- [ ] **Audit remaining fire-and-forget async calls** (e.g. `TabCard` unsave / hint actions) so rejected promises are always logged/caught.
-- [x] **Playwright E2E scaffold added** (`playwright.config.ts`, `e2e/`); 78 scenarios implemented across 11 spec files.
-- [x] **Close remaining E2E gaps** (2026-12-28): hotkey recording/content-script flow (`51`–`53`), settings/layout/accessibility (`54`–`58`), drag/drop (`59`–`65`), vault sync/quota/frozen/transfer round trip (`70`–`80`), and external refresh/window state (`81`–`82`). The remaining manual-only checks are in `docs/browser-checks.md`.
+- [ ] **Raise coverage in the lowest files** (statement coverage, 2026-12-30):
+  - `src/store/commands/remap.ts` — 1.4%
+  - `src/store/commands/liveActions.ts` — 26.0%
+  - `src/components/LayoutTab.tsx` — 31.5% (99.6% branches)
+  - `src/components/TabCard.tsx` — 44.8%
+  - `src/store/commands/liveSnapshots.ts` — 46.7%
+  - `src/store/commands/handlers.ts` — 64.6%
+  - `src/components/Sidebar.tsx` — 65.6%
+  - `src/components/Island.tsx` — 66.2%
+  - `src/components/SearchBar/index.tsx` — 68.3%
+  - `src/components/VaultSettings.tsx` — 69.1%
+  - Files from the old list that improved: `TransferDialog.tsx` 84.4%, `AppearanceSettingsPanel.tsx` 79.8%, `background.ts` 91.9%, `sidebarService.ts` 87.1%.
+- [ ] **Audit remaining fire-and-forget async calls** (verified 2026-12-30): `src/components/TabCard.tsx` uses `void unsaveVaultTabsByUrl?.(tab.url)`, `void toggleVaultTabHint(tab.id, ...)`, `void store.setTabProperty(...)`, and other `void store.*` calls. The store methods return promises that can reject (for example `unsaveVaultTabsByUrl` and `toggleVaultTabHint` have rejection tests in `src/store/slices/__tests__/useVaultSlice.test.ts`). Catch and log rejections, or await the calls and show errors.
+- [ ] **Add E2E flow for the explicit `/ungroup` command**: `/ungroup` (`/ug`) exists in `src/search/commands/index.ts` and has unit tests in `src/search/__tests__/commandsGroupUngroup.test.ts`. No E2E test runs it through the search UI.
+- [ ] **Replace the remaining `@ts-expect-error` comments**: eight remain in `src/store/__tests__/sync.test.ts` (2) and `src/store/__tests__/useStore.test.ts` (6). Use the `asMock` helper pattern from [old/as-any-cleanup.md](./old/as-any-cleanup.md) instead, per the repo rule against `@ts-expect-error`.
 
-## Why E2E is worth adding
+## Bugs found during docs verification (2026-12-30)
 
-Unit tests mock `chrome.*`, so they cannot catch:
+- **`!t` / `!u` values are parsed but not applied.** `searchInternal` in `src/search/engine.ts` removes title/url bangs from `otherBangs` and passes only `textTerms` to `applyTextSearch`, so `!t youtube` returns every tab. Verified with a temporary test. Add a fix and a regression test.
+- **Search help says AND, engine uses OR.** `src/components/SearchBar/SearchHelp.tsx` says `youtube, music` is "Multiple terms (AND)", but `applyTextSearch` and its tests use OR (any term matches). Fix the help text or the behavior. [tab-search-spec.md](./tab-search-spec.md) documents the current OR behavior.
 
-- manifest / service worker registration problems
-- `chrome.tabs`, `tabGroups`, `storage`, `sidePanel` permission/wiring issues
-- real tab sync, vault persistence across reload, and restore flows
-- content-script hotkey/message wiring
-- extension loading/build packaging regressions
+## E2E suite layout
 
-## Recommended E2E setup
-
-- **Tool:** `@playwright/test` with Chromium persistent context (supports MV3 extension loading).
-- **Folder layout (implemented):**
-  - `e2e/shell.spec.ts` — shell and transfer dialog smoke tests
-  - `e2e/live-tabs.spec.ts` — live tab sync and context actions
-  - `e2e/search.spec.ts` — search, filters, and tab commands
-  - `e2e/vault.spec.ts` — vault persistence and actions
-  - `e2e/transfer.spec.ts` — export and import flows
-  - `e2e/settings-resilience.spec.ts` — settings and corrupt-vault fallback
-  - `e2e/hotkeys.spec.ts` — hotkey recording and manager page hotkeys
-  - `e2e/settings-ui.spec.ts` — settings tabs, layout, divider, accessibility, themes
-  - `e2e/drag-drop.spec.ts` — live, group, vault, and new-island drag and drop
-  - `e2e/vault-sync.spec.ts` — sync quota, local fallback, frozen vault state, transfer round trip
-  - `e2e/live-refresh.spec.ts` — external group changes and window sticky state
-  - `e2e/fixtures/extension.ts` — extension loader fixture returning `{ context, serviceWorker, extensionId, dashboard }`
-  - `e2e/helpers.ts` — shared seeding, tab, page-route, and download helpers
-  - `playwright.config.ts` — single-worker, traces/screenshots/video on failure
-- **Scripts:** `"test:e2e": "playwright test"` (run `npm run build` first; on Linux CI use `xvfb-run -a npm run test:e2e`, or `PW_HEADLESS=1 npm run test:e2e` for headless Chromium when supported).
-- **Loading the extension:**
-  - Create an isolated profile per launch and remove it after closing the context:
-    ```ts
-    const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'tab-manager-e2e-'));
-    const context = await chromium.launchPersistentContext(userDataDir, {
-      channel: 'chromium',
-      args: ['--disable-extensions-except=dist', '--load-extension=dist'],
-    });
-    // ...run tests...
-    await context.close();
-    await fs.rm(userDataDir, { recursive: true, force: true });
-    ```
-  - Get the extension id from `context.serviceWorkers()` / `context.waitForEvent('serviceworker')`.
-  - Navigate to `chrome-extension://<id>/index.html`.
-  - In CI use `xvfb-run -a npm run test:e2e` (headed Chromium on a virtual display); `PW_HEADLESS=1` selects headless Chromium when supported.
-- **Scenario coverage:**
-  1. [x] Extension loads and dashboard renders with seeded tabs.
-  2. [x] Saving to vault persists after reload; restore creates tabs.
-  3. [x] Transfer export and import are covered, including a true frozen-vault file export-to-import round trip (`76`).
-  4. [x] Search commands (delete, freeze, save, group) affect real tabs; an explicit ungroup flow is still open.
-  5. [x] Sidebar/manager hotkey recording and content-script message path on a test page (`51`–`53`). The native side panel UI remains a manual check in `docs/browser-checks.md`.
-- **Isolation:** use fresh temp user data dir per test; clean up any created tabs/windows; avoid depending on local Chrome profile.
+- `e2e/shell.spec.ts` — shell and transfer dialog smoke tests
+- `e2e/live-tabs.spec.ts` — live tab sync and context actions
+- `e2e/search.spec.ts` — search, filters, and tab commands
+- `e2e/vault.spec.ts` — vault persistence and actions
+- `e2e/transfer.spec.ts` — export and import flows
+- `e2e/settings-resilience.spec.ts` — settings and corrupt-vault fallback
+- `e2e/hotkeys.spec.ts` — hotkey recording and manager page hotkeys
+- `e2e/settings-ui.spec.ts` — settings tabs, layout, divider, accessibility, themes
+- `e2e/drag-drop.spec.ts` — live, group, vault, and new-island drag and drop
+- `e2e/vault-sync.spec.ts` — sync quota, local fallback, frozen vault state, transfer round trip
+- `e2e/live-refresh.spec.ts` — external group changes and window sticky state
+- `e2e/undo-redo.spec.ts` — undo/redo flows
+- `e2e/fixtures/extension.ts` — extension loader fixture returning `{ context, serviceWorker, extensionId, dashboard }`
+- `e2e/helpers.ts` — shared seeding, tab, page-route, and download helpers

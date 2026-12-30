@@ -1,6 +1,6 @@
 # WP 05 — Update Settings Docs
 
-**Status:** Done (2026-12-30).
+**Status:** Done (2026-12-30); archived (2026-12-30).
 **Date:** 2026-12-29
 **Main doc:** [README.md](./README.md)
 **Depends on:** WP 01, 02, 03, 04 (docs must describe the final code).
@@ -16,13 +16,13 @@ Check each statement against the code, not only this list:
 - Types and defaults: `src/types/index.ts`, `src/store/utils.ts` (`defaultAppearanceSettings`, validation, migrations).
 - UI and search registries: `SETTING_SECTIONS` in each tab (`AppearanceTab.tsx`, `LayoutTab.tsx`, `IndicatorsTab.tsx`, `BehaviorTab.tsx`, `VaultSettings.tsx`, `AdvancedTab.tsx`).
 - Runtime behavior: `useAppearanceSlice.ts`, `useVaultSlice.ts`, `TabCard.tsx`, `Island.tsx`, `LivePanel.tsx`, `VaultPanel.tsx`, `Sidebar.tsx`, `TransferDialog.tsx`, `contentScript.ts`, `index.css`, `public/manifest.json`, `constants.ts`.
-- Hidden/legacy fields: see [BACKLOG.md](./BACKLOG.md).
+- Hidden/legacy fields: see [settings-backlog.md](../../settings-backlog.md).
 
 ## Known drift to fix
 
 ### Top matter
 
-- The opening paragraph currently says other stored values are `dividerPosition`, `showVault`, and `settingsPanelWidth`. Verify this against `storageKeys.ts` / `settingsService.ts` / `utils.ts`. Mention that hidden/dead stored fields are listed in `docs/settings-rework/BACKLOG.md` (or keep that link out if you prefer plain docs; do link the plan folder from a short note).
+- The opening paragraph currently says other stored values are `dividerPosition`, `showVault`, and `settingsPanelWidth`. Verify this against `storageKeys.ts` / `settingsService.ts` / `utils.ts`. Mention that hidden/dead stored fields are listed in `docs/settings-backlog.md` (or keep that link out if you prefer plain docs; do link the plan folder from a short note).
 - State that `appearanceSettings` includes `vaultSyncEnabled` and is synced; local UI keys (`dividerPosition`, `showVault`, `settingsPanelWidth`) are stored locally.
 
 ### Appearance (`src/components/AppearanceTab.tsx`)
@@ -37,7 +37,7 @@ Check each statement against the code, not only this list:
   - Accent → `--gx-accent`
 - **Animations**: `animationIntensity` values `full`, `subtle`, `off`. Describe the WP 04 CSS behavior (subtle shortens CSS animations/transitions; off disables them) and the panel cleanup delays (500 / 200 / 0 ms).
 - **Border Radius**: options are `none`, `small`, `medium`, `large`, `full` (docs currently omit `full`).
-- **Icon Pack** and **Loading Spinner**: hidden by WP 01. Remove these bullets from the current doc (they are listed in `BACKLOG.md` as hidden/unimplemented; optionally add one line: "Hidden settings and legacy fields are tracked in `docs/settings-rework/BACKLOG.md`.").
+- **Icon Pack** and **Loading Spinner**: hidden by WP 01. Remove these bullets from the current doc (they are listed in `docs/settings-backlog.md` as hidden/unimplemented; optionally add one line: "Hidden settings and legacy fields are tracked in `docs/settings-backlog.md`.").
 
 ### Layout (`src/components/LayoutTab.tsx`)
 
@@ -56,7 +56,7 @@ Check each statement against the code, not only this list:
 ### Indicators (`src/components/IndicatorsTab.tsx`)
 
 - **Favicons** — `showFavicons`, `faviconSource`, `faviconFallback`, `faviconSize` (verify labels/options).
-- **Active Tab** — only `showActiveIndicator`. Active indicator width/height and indicator icon size are in Layout → Tab Spacing. The UI label is currently "Show Active Glow" (tracked in `BACKLOG.md` for rename); describe the setting accurately.
+- **Active Tab** — only `showActiveIndicator`. Active indicator width/height and indicator icon size are in Layout → Tab Spacing. The UI label is currently "Show Active Glow" (tracked in `docs/settings-backlog.md` for rename); describe the setting accurately.
 - **Audio Indicators** — `showAudioIndicators` options are `off`, `playing`, `muted`, `both` (docs currently say both/icon/text — wrong).
 - **Frozen Tabs** — only `showFrozenIndicators` (the icon size is Layout → Tab Spacing).
 - **Vault Tabs** — `vaultIndicatorStyle`, `vaultIndicatorColor`, `vaultIndicatorBorderWidth`, `unsaveSavedTabs` (verify; `unsaveSavedTabs` is shown under the style maybe; describe options).
@@ -89,7 +89,7 @@ Check each statement against the code, not only this list:
 
 - **Debug mode** — keep, verify exact wording (`Advanced → Developer → Enable Debug Logs` toggle label currently "Enable Debug Logs"; docs calls it "Debug mode" — align with the UI label or explain).
 - **Settings sync retries** — docs says "retries one time". Actual retry constant is `MAX_SYNC_RETRIES = 3` (`src/constants.ts`). Check `syncSettings` in `src/store/utils.ts` and state the real retry behavior (for example "up to 3 retries on quota or throttle errors").
-- **Legacy fields** — update the list/examples: `sidebarPanelPadding`, `managerPanelPadding`, `panelHeaderPaddingX`, `panelHeaderPaddingY`, `groupTabGap`, `disableProximityGap`, `menuPosition`, `customFontFamily`. Mention that the code keeps them for saved data and see `docs/settings-rework/BACKLOG.md`.
+- **Legacy fields** — update the list/examples: `sidebarPanelPadding`, `managerPanelPadding`, `panelHeaderPaddingX`, `panelHeaderPaddingY`, `groupTabGap`, `disableProximityGap`, `menuPosition`, `customFontFamily`. Mention that the code keeps them for saved data and see `docs/settings-backlog.md`.
 - **Load cleanup** — after WP 03, loading validates every field, replaces invalid values with defaults, saves cleaned settings, and shows a toast with what changed (`HistoryToast`). Add a short note.
 - **Vault data** — keep the pointer to `src/services/vaultService.ts`.
 
@@ -103,7 +103,7 @@ Check each statement against the code, not only this list:
 
 - Keep the existing style of `docs/SETTINGS.md`: sections per tab, bullet lists, backticked field names, short sentences.
 - Use exact UI labels from the components so users can find controls by their labels.
-- Link related docs where useful ([BACKLOG.md](./BACKLOG.md), [README.md](./README.md)).
+- Link related docs where useful ([settings-backlog.md](../../settings-backlog.md), [README.md](./README.md)).
 - Do not touch `docs/old/SETTINGS-legacy.md`.
 - `docs/README.md` already links this plan folder. Update its row if the plan gets archived after completion.
 

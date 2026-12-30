@@ -1,6 +1,6 @@
 # WP 02 — Settings Search and Highlighting
 
-**Status:** Done (2026-12-30).
+**Status:** Done (2026-12-30); archived (2026-12-30).
 **Date:** 2026-12-29
 **Main doc:** [README.md](./README.md)
 **Depends on:** WP 01 (hidden controls must be gone from `SETTING_SECTIONS` first).

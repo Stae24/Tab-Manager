@@ -1,5 +1,7 @@
 # Drag-and-Drop Rework (Live Preview)
 
+> **Status:** Archived (2026-12-30). Implemented and verified; moved from `docs/` to `docs/old/` for history.
+
 ## Status
 
 Implemented and verified.

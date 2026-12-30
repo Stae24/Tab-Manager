@@ -1,6 +1,6 @@
 # WP 04 — Appearance and Animation
 
-**Status:** Done (2026-12-30).
+**Status:** Done (2026-12-30); archived (2026-12-30).
 **Date:** 2026-12-29
 **Main doc:** [README.md](./README.md)
 **Depends on:** WP 02 (highlight wiring for the new Borders control) and WP 03 (sanitizer/merge changes in `src/store/utils.ts`).

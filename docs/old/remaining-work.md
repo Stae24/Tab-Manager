@@ -1,6 +1,6 @@
 # Remaining Work
 
-> **Status:** Archived. Moved to `docs/old/` for history. Current open work is tracked in dedicated plans such as `docs/as-any-cleanup.md`.
+> **Status:** Archived. Moved to `docs/old/` for history. Current open work is tracked in dedicated plans under `docs/`.
 
 This file lists open work. For the doc map, see `docs/README.md`. Separate plans exist for the two larger areas:
 
@@ -9,7 +9,7 @@ This file lists open work. For the doc map, see `docs/README.md`. Separate plans
 
 ## Test cleanup
 
-- **`as any` in test files**: About 300 casts remain across test files. Source files are clean. The cleanup plan, patterns, and highest-count files are in [`docs/as-any-cleanup.md`](../as-any-cleanup.md). Handed off to another agent.
+- **`as any` in test files**: About 300 casts remain across test files. Source files are clean. The cleanup plan, patterns, and highest-count files are in [`docs/old/as-any-cleanup.md`](./as-any-cleanup.md). Completed.
 - **TransferDialog deep flows**: Covered now: file reading (choose, drop, loading, oversized, read errors), import preview (truncation, groups, issue notes, skip-existing), window import results, retries, and result actions.
 
 ## Repo and docs

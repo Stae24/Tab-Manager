@@ -1,8 +1,10 @@
 # Settings Rework Plan (Main)
 
+> **Status:** Archived (2026-12-30). WP 01–05 are done. Open follow-ups moved to [settings-backlog.md](../../settings-backlog.md).
+
 **Status:** Done (2026-12-30). WP 01–05 are done.
 **Date:** 2026-12-29
-**Open work:** None for this plan. Remaining follow-ups are in [BACKLOG.md](./BACKLOG.md).
+**Open work:** None for this plan. Remaining follow-ups are in [settings-backlog.md](../../settings-backlog.md).
 
 This is the main plan and holds all decisions and requirements. Each work package is also a self-contained brief that can be handed to another agent. Work packages touch overlapping files, so follow the order in [Suggested order](#suggested-order).
 
@@ -10,7 +12,7 @@ This is the main plan and holds all decisions and requirements. Each work packag
 
 | # | Topic | Decision |
 |---|-------|----------|
-| 1 | Dead settings | Hide them now. Keep stored keys, types, and defaults for compatibility. Write them in [BACKLOG.md](./BACKLOG.md) to implement or remove later. |
+| 1 | Dead settings | Hide them now. Keep stored keys, types, and defaults for compatibility. Write them in [settings-backlog.md](../../settings-backlog.md) to implement or remove later. |
 | 2 | Reset to Defaults + vault sync | Reset must call `setVaultSyncEnabled` for the sync part instead of writing `vaultSyncEnabled` directly. |
 | 3 | Accent "None" | Keep the current fallback. Document it: None removes the inline accent and the style sheet fallback shows (`#7f22fe` dark, `#ef4444` light). |
 | 4 | Manager hotkey | Keep both shortcuts (Chrome command + custom hotkey). Give the custom hotkey a different default. |
@@ -42,7 +44,7 @@ This is the main plan and holds all decisions and requirements. Each work packag
 | [03-data-hotkeys-and-load.md](./03-data-hotkeys-and-load.md) | Reset + vault sync, manager hotkey defaults and migration, load sanitize + toast. | 01 (overlaps `store/utils.ts` with 04) |
 | [04-appearance-and-animation.md](./04-appearance-and-animation.md) | Borders toggle, CSS animation intensity, accent None docs note. | 02, 03 |
 | [05-update-settings-docs.md](./05-update-settings-docs.md) | Rewrite `docs/SETTINGS.md` to match the code after 01–04. | 01–04 |
-| [BACKLOG.md](./BACKLOG.md) | Reference: hidden controls, legacy fields, and other setting follow-ups. | None |
+| [settings-backlog.md](../../settings-backlog.md) | Reference: hidden controls, legacy fields, and other setting follow-ups. | None |
 
 ### Suggested order
 
@@ -63,7 +65,7 @@ Do not run two agents in parallel on packages that edit the same files. WP 02, 0
 - Do not remove the fields from `AppearanceSettings`, defaults, or `isAppearanceSettings`. Existing stored values stay valid and untouched.
 - Delete code that exists only for the hidden Layout sidebar controls (width state, effects, unused imports/constants) when it has no other user.
 - Update unit tests and any E2E selectors that use these controls.
-- Record the hidden settings in [BACKLOG.md](./BACKLOG.md) (already written).
+- Record the hidden settings in [settings-backlog.md](../../settings-backlog.md) (already written).
 
 ### WP 02 — Settings search and highlighting
 
@@ -133,7 +135,7 @@ Do not run two agents in parallel on packages that edit the same files. WP 02, 0
 
 ## Backlog summary
 
-Full tables are in [BACKLOG.md](./BACKLOG.md).
+Full tables are in [settings-backlog.md](../../settings-backlog.md).
 
 - **Hidden by WP 01 (hidden controls):** `iconPack`, `loadingSpinnerStyle`, `sidebarDockSide`, `sidebarLayoutMode`, `sidebarWidthPx`, `sidebarWidthMaxPct`.
 - **Legacy stored fields (no UI, keep compatibility):** `customFontFamily`, `groupTabGap`, `menuPosition`, `sidebarPanelPadding`, `managerPanelPadding`, `panelHeaderPaddingX`, `panelHeaderPaddingY`, `disableProximityGap`.

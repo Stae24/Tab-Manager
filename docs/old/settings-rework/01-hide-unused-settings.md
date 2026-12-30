@@ -1,14 +1,14 @@
 # WP 01 — Hide Unused Settings
 
-**Status:** Done (2026-12-29).
+**Status:** Done (2026-12-29); archived (2026-12-30).
 **Date:** 2026-12-29
 **Main doc:** [README.md](./README.md)
 **Depends on:** Nothing.
-**Backlog:** [BACKLOG.md](./BACKLOG.md)
+**Backlog:** [settings-backlog.md](../../settings-backlog.md)
 
 ## Goal
 
-Hide settings controls that change nothing from the Settings UI and from settings search. Do not delete the fields or stored data yet. They are recorded in [BACKLOG.md](./BACKLOG.md) to implement or remove later.
+Hide settings controls that change nothing from the Settings UI and from settings search. Do not delete the fields or stored data yet. They are recorded in [settings-backlog.md](../../settings-backlog.md) to implement or remove later.
 
 ## Scope
 
@@ -79,10 +79,10 @@ Run in this order:
 
 - Appearance: **Icon Pack** and **Loading Spinner** sections and their registry entries removed; `Type`, `MoreHorizontal`, `IconPack`, `LoadingSpinnerStyle` imports dropped.
 - Layout: **Sidebar** section, its registry entry, the `sidebarWidthMaxPct` resize/clamp state and effects, the `Sidebar` icon, `useState`/`useEffect` imports, and the `SidebarLayoutMode`/`SidebarDockSide` type imports removed.
-- `SIDEBAR_MIN_WIDTH`, `SIDEBAR_MAX_WIDTH_PCT_MIN`, `SIDEBAR_MAX_WIDTH_PCT_MAX` stay in `src/constants.ts`. The clamp code that used them was removed, so they are currently unused and kept for the (still open) sidebar width follow-up in [BACKLOG.md](./BACKLOG.md).
+- `SIDEBAR_MIN_WIDTH`, `SIDEBAR_MAX_WIDTH_PCT_MIN`, `SIDEBAR_MAX_WIDTH_PCT_MAX` stay in `src/constants.ts`. The clamp code that used them was removed, so they are currently unused and kept for the (still open) sidebar width follow-up in [settings-backlog.md](../../settings-backlog.md).
 - Settings registry is now 34 sections and 117 controls.
 - Tests: `AppearanceTab.test.tsx` and `LayoutTab.test.tsx` now assert the hidden sections are gone instead of interacting with them.
 
 ## Follow-up
 
-The hidden settings and their later implementation/removal options are listed in [BACKLOG.md](./BACKLOG.md). Update that file when a decision changes or one of these is implemented/removed.
+The hidden settings and their later implementation/removal options are listed in [settings-backlog.md](../../settings-backlog.md). Update that file when a decision changes or one of these is implemented/removed.

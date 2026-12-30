@@ -1,5 +1,7 @@
 # Custom Bangs Plan
 
+**Status:** Not started (verified 2026-12-30). No custom bang code exists yet. Confirm the decisions below before coding.
+
 Custom bangs let users define their own shorthand search combos. The spec is in `docs/tab-search-spec.md`. This is a full feature and is not started yet.
 
 ## Goal
@@ -29,15 +31,15 @@ A user defines a named alias that combines bangs and optional search terms. Exam
   - Show a hint when a custom bang is used, for example the expanded filters.
   - Handle unknown `!name` bangs as literal text or as an error, and document the choice.
 
-## Open decisions
+## Decisions to confirm
 
-The spec lists these as TBD. Decide them before coding:
+The edge-case decisions in `docs/tab-search-spec.md` (Edge Cases) apply to normal search. Confirm they also fit custom bangs before coding:
 
-- Two bangs on one query: assume AND logic.
-- The same bang used twice, for example `!gn work !gn personal`: the last bang wins when repeated bangs resolve to the same type. Search already behaves this way.
-- A bang and its exclude together, for example `!frozen -!frozen`: no match or ignore the exclude?
-- A command with an empty result set, for example `/delete` on no matches: no-op or warning?
-- Unknown custom bang name: ignore, error, or plain text?
+- Two bangs on one query: AND logic.
+- The same bang used twice, for example `!gn work !gn personal`: the last bang wins when repeated bangs resolve to the same type.
+- A bang and its exclude together, for example `!frozen -!frozen`: the last one wins, so the exclude applies.
+- A command with an empty result set, for example `/delete` on no matches: a filtered query does nothing; a command-only query acts on all tabs.
+- Unknown custom bang name: treat it as plain text, the same as an unknown normal bang.
 
 ## Suggested file touch points
 

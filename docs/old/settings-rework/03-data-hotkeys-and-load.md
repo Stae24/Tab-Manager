@@ -1,6 +1,6 @@
 # WP 03 — Data, Hotkeys, and Load Cleanup
 
-**Status:** Done (2026-12-30).
+**Status:** Done (2026-12-30); archived (2026-12-30).
 **Date:** 2026-12-29
 **Main doc:** [README.md](./README.md)
 **Depends on:** WP 01. Shares `src/store/utils.ts` with WP 04; run before WP 04.

@@ -1,27 +1,27 @@
 # Advanced Tab Search — Feature Spec
 **Chromium Extension**
 
+**Status:** Current spec (verified against the code 2026-12-30). The registry and parser are in `src/search/`; the in-app help is `src/components/SearchBar/SearchHelp.tsx`.
+
 ---
 
 ## Overview
 
-A powerful search system for browser tabs using **bangs** (filter operators) and **commands** (action operators). Search terms can be comma-separated (CSV). The search window scope can be toggled between **current window** and **all windows**.
+A search system for browser tabs using **bangs** (filter operators) and **commands** (action operators). Search terms can be comma-separated (CSV). The search scope can be toggled between **current window** and **all windows**.
 
 ---
 
 ## Query Syntax
 
 ```
-[term, term, ...] [!bang [value]] [-!bang] [/command]
+[term, term, ...] [!bang [value]] [-!bang] [-term] [/command] [sort:title|url|index]
 ```
 
-- **Bangs** (`!`) are filter operators — they narrow results
-- **Commands** (`/`) are action operators — they act on the result set
-- **Exclude modifier** (`-`) negates a bang (e.g. `-!frozen` = not frozen)
-  - Must be preceded by nothing (start of query) or a space
-  - Does not affect plain text search terms
-  - Does not work inside quoted strings
-- **Quoted strings** (`"..."`) are treated as literal text; no bang or exclude processing occurs inside them
+- **Bangs** (`!`) filter results. All bangs on a query combine with AND logic.
+- **Commands** (`/`) act on the result set.
+- **Exclude modifier** (`-`) negates a bang (`-!frozen` = not frozen) or excludes text (`-term`, `-"phrase"`). It must be at the start of the query or after a space.
+- **Quoted strings** (`"..."`) are literal text. No bang, command, or exclude parsing occurs inside them.
+- **Sort terms** (`sort:title`, `sort:alpha`, `sort:url`, `sort:index`) set result order. The default is browser order (`index`).
 
 ---
 
@@ -29,18 +29,19 @@ A powerful search system for browser tabs using **bangs** (filter operators) and
 
 ### Plain text terms — comma-separated
 
-Multiple plain text search terms must be separated by commas. Each term is ANDed together.
+Multiple plain text terms must be separated by commas. Terms use **OR** logic: a tab matches if its title or URL contains any term. All bangs must also match.
 
 ```
-youtube, music          → tabs matching "youtube" AND "music"
+youtube, music          → tabs matching "youtube" OR "music"
 youtube music           → treated as ONE term: "youtube music"
 ```
 
 Plain text matches against title and URL by default, unless scoped with `!t` or `!u`.
+Excluded text (`-term` or `-"phrase"`) removes tabs whose title or URL contain that text.
 
 ### Text-scoping bangs (`!t`, `!u`)
 
-These consume **everything following them until a comma or another bang** as their value.
+These consume everything after them until a comma, another bang, or a command as their value.
 
 ```
 !t youtube              → title contains "youtube"
@@ -48,6 +49,8 @@ These consume **everything following them until a comma or another bang** as the
 !t hello world, !audio  → title contains "hello world" AND tab has audio
 !t hello, !u google     → title contains "hello" AND url contains "google"
 ```
+
+> **Known bug (2026-12-30):** the parser stores the value on the bang, but `searchInternal` in `src/search/engine.ts` does not apply it, so `!t`/`!u` queries currently match all tabs. Tracked in [testing-followups.md](./testing-followups.md).
 
 ### Boolean bangs
 
@@ -57,32 +60,38 @@ Standalone — consume no value.
 !frozen !audio !pin     → frozen AND playing audio AND pinned
 ```
 
-### Value bangs (`!ram`, `!gn`, `!gc`)
+### Value bangs (`!gn`, `!gc`)
 
-Consume the next space-separated token(s) as structured values.
+Consume the following token(s) as their value until a comma, another bang, or a command.
 
 ```
-!ram 500MB >            → RAM usage greater than 500MB
-!ram 2GB <              → RAM usage less than 2GB
-!gn work                → group name is "work"
+!gn work                → group name contains "work"
 !gc blue                → group color is blue
+```
+
+### Sort terms
+
+```
+sort:title              → sort by title (same as sort:alpha)
+sort:url                → sort by URL
+sort:index              → browser order (default)
 ```
 
 ### Commands
 
-Appear anywhere in the query, act on the full result set.
+Appear anywhere in the query and act on the full result set.
 
 ```
 !audio /freeze          → freeze all tabs playing audio
-old 7d /delete          → delete all tabs older than 7 days
+!gn work /save          → save all tabs in group "work" to the vault
 ```
 
 ### Full example
 
 ```
-youtube, !t music video, !audio, !ram 500MB >, old 2h /delete
+youtube, !audio, !gn work /delete
 ```
-→ Delete tabs that: contain "youtube" AND have title containing "music video" AND are playing audio AND use >500MB RAM AND are older than 2 hours.
+→ Delete tabs that: contain "youtube" AND have audio AND are in group "work".
 
 ---
 
@@ -101,8 +110,8 @@ youtube, !t music video, !audio, !ram 500MB >, old 2h /delete
 
 | Bang | Long form | Description |
 |---|---|---|
-| `!t` | `!title` | Match against tab title only |
-| `!u` | `!url` | Match against tab URL only |
+| `!t` | `!title` | Match against tab title only (see known bug above) |
+| `!u` | `!url` | Match against tab URL only (see known bug above) |
 
 ### Boolean / State Filters
 
@@ -123,18 +132,8 @@ youtube, !t music video, !audio, !ram 500MB >, old 2h /delete
 
 | Bang | Syntax | Description |
 |---|---|---|
-| `!ram` / `!r` | `!ram {amount}{MB\|GB} {> or <}` | Filter by memory usage. Auto-detects MB or GB suffix. Example: `!ram 500MB >` |
-| `!groupname` / `!gn` | `!gn {name}` | Filter by tab group name |
-| `!groupcolor` / `!gc` | `!gc {color}` | Filter by tab group color |
-
-### Age Filters
-
-| Bang | Syntax | Description |
-|---|---|---|
-| `new` | `new {age}` | Tabs opened/accessed more recently than the given age |
-| `old` | `old {age}` | Tabs opened/accessed older than the given age |
-
-**Age format:** a number followed by a unit suffix — `s` (seconds), `m` (minutes), `h` (hours), `d` (days). Example: `old 7d`, `new 30m`, `old 90s`.
+| `!groupname` / `!gn` | `!gn {name}` | Group name contains the text (case-insensitive) |
+| `!groupcolor` / `!gc` | `!gc {color}` | Group color is the given color (grey, blue, red, yellow, green, pink, purple, cyan, orange) |
 
 ---
 
@@ -145,14 +144,16 @@ Commands operate on the current filtered result set.
 | Command | Description |
 |---|---|
 | `/delete` `/d` | Close/delete all tabs in the result set |
-| `/save` `/s` | Save all tabs in the result set |
+| `/save` `/s` | Save all tabs in the result set to the vault |
 | `/freeze` `/f` | Freeze/suspend all tabs in the result set |
+| `/group` `/g` | Group all tabs in the result set. Needs at least 2 tabs. The group color is random. |
+| `/ungroup` `/ug` | Remove all tabs in the result set from their groups |
 
 ---
 
 ## Custom Bangs
 
-Custom bangs let users define their own shorthand search combos, combining bangs and search terms for easy reuse.
+Custom bangs let users define their own shorthand search combos, combining bangs and search terms for easy reuse. **Not implemented yet.** The plan is in [custom-bangs.md](./custom-bangs.md).
 
 **Features:**
 - Combine one or more bangs with optional search terms into a named alias
@@ -169,18 +170,21 @@ Custom bangs let users define their own shorthand search combos, combining bangs
 
 ## Exclude Modifier Rules
 
-The `-` character before a bang negates it:
+The `-` character before a bang negates it. Before a text term it excludes that text:
 
 ```
 -!frozen        → tabs that are NOT frozen
 -!audio         → tabs with NO audio
 -!grouped       → tabs NOT in a group
+-github         → tabs whose title and URL do not contain "github"
+-"spotify music"→ tabs whose title and URL do not contain "spotify music"
 ```
 
 **Parser rules for `-`:**
-- Must be preceded by nothing (start of query) or a space
-- Has no effect on plain text search terms (only on bangs)
-- Is ignored / treated as literal inside quoted strings (`"..."`)
+- Must be preceded by nothing (start of query) or a space.
+- `-!bang` negates the bang.
+- `-term` and `-"phrase"` exclude text terms.
+- Inside quoted strings (`"..."`) it is literal text.
 
 ---
 
@@ -188,13 +192,13 @@ The `-` character before a bang negates it:
 
 ```
 youtube, !audio                          → tabs matching "youtube" AND playing audio
-!ram 1GB > /freeze                       → freeze all tabs using more than 1GB of RAM
-!grouped, !gn work, old 1d               → grouped tabs named "work" older than 1 day
+!audio /freeze                           → freeze all tabs playing audio
+!grouped, !gn work, sort:title           → grouped tabs named "work", sorted by title
 -!frozen, !pin                           → pinned tabs that are NOT frozen
 !local, !u localhost                     → local tabs with "localhost" in the URL
-!ram 500MB >, old 2h /delete             → delete tabs using >500MB RAM open for 2+ hours
-!t music video, !audio                   → title contains "music video" AND has audio
-!yt                                      → (custom bang) alias for e.g. !u youtube.com, !audio
+!frozen -!audio /delete                  → delete frozen tabs that have no audio
+!gn work /save                           → save tabs in group "work" to the vault
+!audio, sort:title                       → audio tabs sorted by title
 ```
 
 ---
@@ -205,9 +209,20 @@ youtube, !audio                          → tabs matching "youtube" AND playing
 - **Same bang used twice** — last wins. For example, `!gn work !gn personal` keeps only `personal`. This also applies to a bang and its exclude, so `!frozen -!frozen` means "not frozen".
 - **Bang + exclude combined on same filter** — last wins, as above.
 - **Command with empty result set** — A command-only query, for example `/delete`, acts on all tabs. A query with filters that match no tabs does nothing. It must not act on unrelated tabs.
-- **Unknown bang name** — Treated as a plain text search term.
+- **Unknown bang name** — Treated as a plain text search term (the `!` is removed). For example, `!xyz` searches for "xyz".
+- **Plain text terms** — OR logic across comma-separated terms (see above).
 - **Duplicate URL key** — `!duplicate` and the delete-duplicates action use the same URL key. The key ignores `www.`, fragments, tracking parameters, path case, and a trailing slash. Other query parameters stay in order, so `?id=1` and `?id=2` are different URLs.
 
 ---
 
-*Derived from handwritten design notes. Last updated: 2026-02-21.*
+## Design Items Not Implemented
+
+These items come from earlier design notes and are not in the code (verified 2026-12-30):
+
+- `!ram` / `!r` memory filter.
+- `new {age}` and `old {age}` age filters.
+- Custom bangs (planned in [custom-bangs.md](./custom-bangs.md)).
+
+---
+
+*Derived from handwritten design notes. Last updated: 2026-12-30.*

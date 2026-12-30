@@ -1,8 +1,8 @@
 # Settings Backlog — Hidden, Legacy, and Follow-up Settings
 
-**Status:** Reference document. Not a work package.
-**Date:** 2026-12-29
-**Related:** [README.md](./README.md)
+**Status:** Active reference document. Not a work package. Verified against the code 2026-12-30.
+**Date:** 2026-12-30 (moved from `docs/settings-rework/BACKLOG.md`)
+**Related:** [Settings rework archive](./old/settings-rework/README.md) · [SETTINGS.md](./SETTINGS.md)
 
 This document collects settings that do nothing, settings that are kept only for stored data, and other setting issues that need work later. Keep this list up to date when a setting is implemented or removed.
 
@@ -34,7 +34,7 @@ These controls were shown before WP 01, but no runtime code reads them. WP 01 hi
 
 Do not confuse Layout → **Sidebar** with **Sidebar Spacing** or Behavior → **Sidebar Actions**. Those stay.
 
-**Latent bug to fix if sidebar width ever returns:** in `LayoutTab.tsx` (around the `sidebarWidthMaxPct` clamp effects) the new maximum is `floor(window.innerWidth * pct / 100)` and can be lower than `SIDEBAR_MIN_WIDTH`. The clamp must use `Math.max(SIDEBAR_MIN_WIDTH, ...)`.
+**Note if sidebar width ever returns:** WP 01 removed the old clamp code from `LayoutTab.tsx`. `SIDEBAR_MIN_WIDTH`, `SIDEBAR_MAX_WIDTH_PCT_MIN`, and `SIDEBAR_MAX_WIDTH_PCT_MAX` stay in `src/constants.ts` and are currently unused. The old clamp could set the maximum below `SIDEBAR_MIN_WIDTH` when the window was narrow, so any new clamp must use `Math.max(SIDEBAR_MIN_WIDTH, ...)`.
 
 ## 2. Legacy stored fields (no UI)
 
@@ -58,11 +58,13 @@ Keep these for stored data compatibility. They are kept in the type, validated i
 | "Show Active Glow" label mismatch | Open | Indicators → Active Tab shows label **Show Active Glow** (registry id `show-active-glow`), but it toggles `showActiveIndicator`, which controls the active tab indicator bar. | Rename label/registry id to "Show Active Indicator" (or similar) and update tests/docs. Check `e2e` selectors. | `src/components/IndicatorsTab.tsx`, `docs/SETTINGS.md` |
 | Hard-coded theme preview colors | Open | `THEME_OPTIONS` in `AppearanceTab.tsx` duplicates colors from `THEME_DEFINITIONS` (`src/utils/themeDefs.ts`). Two sources can drift. | Read preview colors from `THEME_DEFINITIONS`. | `src/components/AppearanceTab.tsx`, `src/utils/themeDefs.ts` |
 | System theme has no live OS listener | Open | `resolveTheme('system')` checks `matchMedia` only when settings change. If the OS theme changes while the app is open, the app does not update. | Add a `matchMedia('(prefers-color-scheme: dark)')` change listener that re-applies theme variables when `theme === 'system'`. | `src/store/slices/useAppearanceSlice.ts` |
-| Sidebar width clamp bug | Open | Layout sidebar width clamp can go below `SIDEBAR_MIN_WIDTH` when the window is narrow. Control is hidden by WP 01, so this is latent. | Fix clamp if the width setting returns (see section 1). | `src/components/LayoutTab.tsx` |
+| Sidebar width clamp | Open (latent) | WP 01 removed the old clamp code, so the bug is not in the code today. The width control is hidden. | If the width setting returns, clamp with `Math.max(SIDEBAR_MIN_WIDTH, ...)` (see section 1). | `src/components/LayoutTab.tsx`, `src/constants.ts` |
 | Accent "None" hint | Open (optional) | Accent "None" removes `--gx-accent`, so the style sheet fallback shows. The behavior is now documented in `docs/SETTINGS.md`. | Optional: add a hint under the None option in Appearance. | `src/components/AppearanceTab.tsx` |
 | Transfer restore hint | Open (optional) | The Vault tab restore toggles also apply to Transfer dialog window import. The cross-use is now documented in `docs/SETTINGS.md`. | Optional: add a hint in the Transfer dialog. | `src/components/TransferDialog.tsx` |
 
 ## 4. Completed in the settings rework (2026-12-30)
+
+Work packages 01–05 are archived in [old/settings-rework/](./old/settings-rework/README.md).
 
 - WP 02: fixed duplicate search sections and the expansion reset bug; highlighted every visible control, including `ColorPalette`.
 - WP 03: added the full settings sanitizer, save of cleaned data, and readable toast; changed the custom manager hotkey default to `Alt+Shift+M` with one-time migration; Reset to Defaults now uses `setVaultSyncEnabled`.

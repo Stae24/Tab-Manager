@@ -1,6 +1,6 @@
 # Browser Checks
 
-**Status:** 2026-12-28. Manual-only checklist. Automated checks run in real Chromium from `e2e/`; the last full run on Linux (CachyOS) passed all 78 scenarios.
+**Status:** 2026-12-30. Manual-only checklist. Automated checks run in real Chromium from `e2e/` (158 tests in 12 spec files; list with `npx playwright test --list`). Last full run on Linux: 2026-12-30, 158 passed.
 
 Run the automated suite first:
 
@@ -9,7 +9,7 @@ npm run build
 xvfb-run -a npm run test:e2e
 ```
 
-Automated coverage now includes shell, live tabs, search, vault, transfer, settings resilience (`01`–`50`), hotkeys and manager page (`51`–`53`), settings/layout/accessibility (`54`–`58`), drag and drop (`59`–`65`), vault sync/quota/frozen/transfer round trip (`70`–`80`), and external refresh/window state (`81`–`82`).
+Automated coverage now includes shell (`shell.spec.ts`, `01`–`04`), live tabs (`live-tabs.spec.ts`, `05`–`16`), search (`search.spec.ts`, `17`–`25`), vault (`vault.spec.ts`, `26`–`35`), transfer (`transfer.spec.ts`, `36`–`44`), settings resilience (`settings-resilience.spec.ts`, `45`–`50`), hotkeys and manager page (`hotkeys.spec.ts`, `51`–`53`), settings/layout/accessibility (`settings-ui.spec.ts`, `54`–`58`), drag and drop (`drag-drop.spec.ts`, `59`–`120`, with gap, density, scale, and collapsed variants), vault sync/quota/frozen/transfer round trip (`vault-sync.spec.ts`, `70`–`80`), external refresh/window state (`live-refresh.spec.ts`, `81`–`82`), and undo/redo (`undo-redo.spec.ts`, `83`–`91`).
 
 ## Remaining manual checks
 
