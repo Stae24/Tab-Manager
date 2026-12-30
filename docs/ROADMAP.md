@@ -1,11 +1,14 @@
 # Opera GX Island Manager - Product Roadmap
 
-> **Status (2026-12-28):** Reviewed against the current code. Checked items are done in the code. Unchecked items are open.
+> **Status (2026-12-30):** Reviewed against the current code. Checked items are done in the code. Unchecked items are open.
 >
-> **Open work is tracked in dedicated plans such as [`as-any-cleanup.md`](./old/as-any-cleanup.md).** Related plans:
+> **Open work is tracked in dedicated plans:**
+> - [`settings-backlog.md`](./settings-backlog.md) — open settings follow-ups
 > - [`custom-bangs.md`](./custom-bangs.md) — custom bang aliases (not started)
-> - [`testing-followups.md`](./testing-followups.md) — test coverage and E2E gaps
+> - [`testing-followups.md`](./testing-followups.md) — test coverage, test cleanup, and E2E gaps
 > - [`browser-checks.md`](./browser-checks.md) — manual checks that need a real browser
+>
+> **Done plans are archived in [`docs/old/`](./old/).**
 
 **Current baseline:** Chromium (Chrome and Opera GX, `npm run build` → `dist/`) and Firefox 139+ (`npm run build:firefox` → `dist-firefox/`), live tabs and groups, vault with sync, compression, and quota handling, search syntax and commands, transfer import/export, themes, virtualized panels, unit tests, and Playwright E2E in CI.
 
@@ -28,7 +31,7 @@
 - [ ] Add error tracking integration (optional)
 
 ### Memory Leak Fixes
-- [x] Clean up [`useProximityGap.ts`](../src/hooks/useProximityGap.ts) (no timers remain; scroll/resize listeners are removed)
+- [x] Remove the old proximity gap hook and fixed thresholds (replaced by the drag-and-drop rework; see [`drag-drop-rework-plan.md`](./old/drag-drop-rework-plan.md))
 - [ ] Audit all `setTimeout`/`setInterval` calls for cleanup
 - [ ] Verify `useEffect` cleanup for all event listeners
 - [ ] Use `WeakRef` for large tab data caches
@@ -240,10 +243,10 @@
 
 ### High Priority
 - [x] Enable TypeScript strict mode
-- [ ] Remove the ~300 `as any` casts in test files (source files are clean; see [`as-any-cleanup.md`](./old/as-any-cleanup.md))
+- [x] Remove the ~300 `as any` casts in test files (source files are clean; done, see [`as-any-cleanup.md`](./old/as-any-cleanup.md))
 - [ ] Consolidate duplicate DnD logic between panels
 - [ ] Add an ESLint setup, fix warnings, and add pre-commit hooks
-- [ ] Raise branch coverage to 80%+ (current: ~84% lines, ~76% branches; gaps in [`testing-followups.md`](./testing-followups.md))
+- [ ] Raise branch coverage to 80%+ (current on 2026-12-30: 81.62% lines, 72.22% branches; gaps in [`testing-followups.md`](./testing-followups.md))
 - [ ] Catch and log rejected promises from fire-and-forget async calls (see [`testing-followups.md`](./testing-followups.md))
 
 ### Medium Priority
@@ -256,7 +259,8 @@
 
 ### Low Priority
 - [x] Move to React 19 (now on React 19.2)
-- [ ] Code splitting and module federation
+- [x] Split large vendor code into separate chunks (React and `@dnd-kit` via `manualChunks` in [`vite.config.ts`](../vite.config.ts))
+- [ ] Add module federation
 - [ ] Add visual regression testing
 - [ ] Add performance benchmarks to CI (search benchmarks exist via `npm run bench`)
 - [ ] Document remaining magic numbers and constants
@@ -301,5 +305,5 @@ This roadmap follows [Semantic Versioning](https://semver.org/). Each version in
 
 ---
 
-*Last Updated: 2026-12-28*  
+*Last Updated: 2026-12-30*  
 *Maintained by: Opera GX Island Manager Team*
