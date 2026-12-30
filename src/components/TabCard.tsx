@@ -305,7 +305,7 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
         {...listeners}
         {...attributes}
         className={cn(
-          `group relative flex items-center transition-all cursor-grab active:cursor-grabbing touch-none`,
+          `group/tab relative flex items-center transition-all cursor-grab active:cursor-grabbing touch-none`,
           getBorderRadiusClass(appearanceSettings.borderRadius),
           densityClasses[appearanceSettings.tabDensity],
           'bg-gx-gray border border-gx-border',
@@ -385,7 +385,7 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
 
         {/* Action Buttons - visible on hover */}
         {!isOverlay && (
-          <div className="hidden group-hover:flex items-stretch relative z-20" style={{ gap: tabActionButtonGap }}>
+          <div className="hidden group-hover/tab:flex items-stretch relative z-20" style={{ gap: tabActionButtonGap }}>
             {!isVault && onSave && showUnsaveButton && (
               <button
                 onClick={(e) => {
