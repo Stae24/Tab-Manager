@@ -298,7 +298,7 @@ export const Island: React.FC<IslandProps> = React.memo(({
         data-island-id={isOverlay ? undefined : String(island.id)}
         data-collapsed={isOverlay ? undefined : (island.collapsed ? 'true' : 'false')}
         className={cn(
-          "relative group transition-all duration-300",
+          "relative transition-all duration-300",
           isOverlay && "z-[9999] scale-105"
         )}
       >
@@ -306,7 +306,7 @@ export const Island: React.FC<IslandProps> = React.memo(({
         {...attributes}
         {...listeners}
         className={cn(
-          "relative flex items-center bg-gx-gray/80 border-t-2 border-x-2 border-transparent cursor-grab active:cursor-grabbing",
+          "group/header relative flex items-center bg-gx-gray/80 border-t-2 border-x-2 border-transparent cursor-grab active:cursor-grabbing",
           getBorderRadiusClass(appearanceSettings.borderRadius),
           island.collapsed && cn(getBottomBorderRadiusClass(appearanceSettings.borderRadius), "border-b-2 shadow-lg"),
           isOverlay && cn("shadow-2xl ring-2 ring-gx-accent/50 bg-gx-dark border-b-2", getBorderRadiusClass(appearanceSettings.borderRadius))
@@ -405,7 +405,7 @@ export const Island: React.FC<IslandProps> = React.memo(({
           color={appearanceSettings.vaultIndicatorColor}
         />
         <div className={cn(
-          "flex items-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-auto relative z-10",
+          "flex items-center opacity-0 group-hover/header:opacity-100 transition-opacity pointer-events-auto relative z-10",
           isEditing && "hidden"
         )}>
           {!isVault && !isOverlay && (
