@@ -7,6 +7,7 @@
 - Build: `npm run build`
 - Benchmarks: `npm run bench`
 - E2E (Playwright): `npm run test:e2e`
+- Before writing or editing E2E tests: read `docs/playwright-testing.md`
 - **ALWAYS MINIMIZE TOKEN NOISE**: if a tool output is large, ALWAYS use filtering or sampling (e.g., `grep`, `head`, `tail`) to extract only the relevant lines.
 
 ## Verification Loop
