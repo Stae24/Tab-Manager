@@ -1,5 +1,7 @@
 # Opera GX Island Manager - Product Roadmap
 
+> **This is an idea list, not a plan.** Check the code before you start an item.
+>
 > **Status (2026-12-30):** Reviewed against the current code. Checked items are done in the code. Unchecked items are open.
 >
 > **Open work is tracked in dedicated plans:**
@@ -82,7 +84,7 @@
 
 ### Optimistic UI for Vault
 - [ ] Add optimistic updates for vault saves
-- [ ] Add rollback for failed vault saves
+- [ ] **Important:** Add rollback for failed vault saves
 - [ ] Add pending state indicators for vault items
 - [ ] Add optimistic delete with undo
 - [ ] Add toast notifications for vault operations
@@ -147,7 +149,7 @@
 - [x] Add sync quota tracking, warning banner, and local fallback
 - [x] Keep sync settings across reloads
 - [ ] Add end-to-end encryption with a user key
-- [ ] Add a conflict resolution UI (currently last-timestamp wins)
+- [ ] **Important:** Add a conflict resolution UI (currently last-timestamp wins)
 - [ ] Add sync history and restore points
 - [ ] Add a device management UI
 - [ ] Add sync scheduling options
