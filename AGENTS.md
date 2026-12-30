@@ -20,7 +20,7 @@ Run any relevant e2e tests.
 Never run the full test command unless you have to.
 If tests related to your changes fail, fix the code and re-run until passing.
 Then run `npm run build` to ensure the code compiles.
-If you can view images and it is applicable, check the task visually with Playwright.
+If you can view images, check the task visually with Playwright when it is applicable and worth doing.
 Do not commit screenshot files.
 Report what you viewed and what you did not view.
 
