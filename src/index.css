@@ -149,4 +149,20 @@ body {
   animation: loading-slide 1.5s ease-in-out infinite;
 }
 
+/* Animation intensity controls */
+:root[data-animation-intensity="subtle"] *,
+:root[data-animation-intensity="subtle"] *::before,
+:root[data-animation-intensity="subtle"] *::after {
+  animation-duration: 200ms !important;
+  transition-duration: 120ms !important;
+}
+
+:root[data-animation-intensity="off"] *,
+:root[data-animation-intensity="off"] *::before,
+:root[data-animation-intensity="off"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
 /* Header title collapse styles - REMOVED, using CSS truncation only */

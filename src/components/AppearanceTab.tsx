@@ -35,7 +35,8 @@ export const SETTING_SECTIONS: SettingSection[] = [
         controls: [
             { id: 'theme-backgrounds', label: 'Backgrounds', description: 'Main app background color', keywords: ['background', 'theme', 'color'] },
             { id: 'theme-panels', label: 'Panels & Sidebars', description: 'Islands, settings panels, and context menus', keywords: ['panel', 'sidebar', 'island', 'theme'] },
-            { id: 'theme-text', label: 'Text & Borders', description: 'Typography and outline colors', keywords: ['text', 'border', 'typography', 'theme'] },
+            { id: 'theme-text', label: 'Text', description: 'Text color', keywords: ['text', 'typography', 'theme'] },
+            { id: 'theme-borders', label: 'Borders', description: 'Outline and divider colors', keywords: ['border', 'outline', 'divider', 'theme'] },
         ],
     },
     {
@@ -102,11 +103,13 @@ export const AppearanceTab: React.FC<AppearanceTabProps> = ({
     const backgroundsHighlighted = isHighlighted('themed-elements', 'theme-backgrounds');
     const panelsHighlighted = isHighlighted('themed-elements', 'theme-panels');
     const textHighlighted = isHighlighted('themed-elements', 'theme-text');
+    const bordersHighlighted = isHighlighted('themed-elements', 'theme-borders');
     const themeOptionRef = useHighlightScroll<HTMLButtonElement>(themeHighlighted);
     const accentOptionRef = useHighlightScroll<HTMLButtonElement>(accentHighlighted);
     const backgroundsRef = useHighlightScroll<HTMLButtonElement>(backgroundsHighlighted);
     const panelsRef = useHighlightScroll<HTMLButtonElement>(panelsHighlighted);
     const textRef = useHighlightScroll<HTMLButtonElement>(textHighlighted);
+    const bordersRef = useHighlightScroll<HTMLButtonElement>(bordersHighlighted);
 
     const handleThemeChange = useCallback((value: ThemeMode) => {
         setAppearanceSettings({ theme: value });
@@ -131,7 +134,7 @@ export const AppearanceTab: React.FC<AppearanceTabProps> = ({
         });
     }, [appearanceSettings.themeElements, setAppearanceSettings]);
 
-    const handleThemeElementToggle = useCallback((key: 'background' | 'panels' | 'text') => {
+    const handleThemeElementToggle = useCallback((key: 'background' | 'panels' | 'text' | 'borders') => {
         setAppearanceSettings({
             themeElements: {
                 ...appearanceSettings.themeElements,
@@ -393,14 +396,41 @@ export const AppearanceTab: React.FC<AppearanceTabProps> = ({
                         )}
                     >
                         <div>
-                            <span className="text-sm font-medium text-gx-text">Text & Borders</span>
-                            <span className="text-xs text-gx-muted block">Typography and outline colors</span>
+                            <span className="text-sm font-medium text-gx-text">Text</span>
+                            <span className="text-xs text-gx-muted block">Text color</span>
                         </div>
                         <div className={cn(
                             "w-5 h-5 rounded-full border-2 flex items-center justify-center",
                             appearanceSettings.themeElements.text ? "border-gx-accent" : "border-gx-border"
                         )}>
                             {appearanceSettings.themeElements.text && (
+                                <Check size={12} className="text-gx-accent" />
+                            )}
+                        </div>
+                    </button>
+                    <button
+                        ref={bordersRef}
+                        onClick={() => handleThemeElementToggle('borders')}
+                        className={cn(
+                            "w-full flex items-center justify-between p-3 rounded-lg border transition-all",
+                            appearanceSettings.themeElements.borders
+                                ? "border-gx-accent/30 bg-gx-accent/10"
+                                : "border-gx-border bg-gx-gray/30",
+                            bordersHighlighted && "ring-2 ring-gx-accent animate-pulse"
+                        )}
+                    >
+                        <div>
+                            <div className="flex items-center gap-1.5">
+                                <Square size={12} className="text-gx-muted" />
+                                <span className="text-sm font-medium text-gx-text">Borders</span>
+                            </div>
+                            <span className="text-xs text-gx-muted block">Outline and divider colors</span>
+                        </div>
+                        <div className={cn(
+                            "w-5 h-5 rounded-full border-2 flex items-center justify-center",
+                            appearanceSettings.themeElements.borders ? "border-gx-accent" : "border-gx-border"
+                        )}>
+                            {appearanceSettings.themeElements.borders && (
                                 <Check size={12} className="text-gx-accent" />
                             )}
                         </div>

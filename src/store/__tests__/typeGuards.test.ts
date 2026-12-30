@@ -105,6 +105,13 @@ describe('Type Guards', () => {
       expect(isAppearanceSettings({ ...defaultAppearanceSettings, emptyStatePadding: '16' })).toBe(false);
     });
 
+    it('accepts legacy theme elements without borders and rejects invalid borders', () => {
+      const legacy = { ...defaultAppearanceSettings, themeElements: { ...defaultAppearanceSettings.themeElements } };
+      delete (legacy.themeElements as Partial<typeof legacy.themeElements>).borders;
+      expect(isAppearanceSettings(legacy)).toBe(true);
+      expect(isAppearanceSettings({ ...defaultAppearanceSettings, themeElements: { ...defaultAppearanceSettings.themeElements, borders: 'yes' } })).toBe(false);
+    });
+
     it('should merge defaults for legacy settings without the new spacing fields', () => {
       const legacy = { ...defaultAppearanceSettings };
       delete (legacy as Partial<typeof legacy>).searchBarMinWidth;
@@ -236,6 +243,7 @@ describe('sanitizeAppearanceSettings', () => {
       background: true,
       panels: true,
       text: true,
+      borders: true,
       accent: 'custom',
     });
     expect(partialTheme.fixedFields).toEqual([]);
@@ -338,6 +346,28 @@ describe('sanitizeAppearanceSettings', () => {
 
     const invalid = sanitizeAppearanceSettings({ ...defaultAppearanceSettings, panelHeaderPaddingY: '8' });
     expect(invalid.fixedFields).toContain('panelHeaderPaddingY');
+  });
+
+  it('handles the borders theme element on old and invalid stored data', () => {
+    const legacy = { ...defaultAppearanceSettings, themeElements: { ...defaultAppearanceSettings.themeElements } };
+    delete (legacy.themeElements as Partial<typeof legacy.themeElements>).borders;
+    const merged = sanitizeAppearanceSettings(legacy);
+    expect(merged.settings.themeElements.borders).toBe(true);
+    expect(merged.fixedFields).toEqual([]);
+
+    const invalid = sanitizeAppearanceSettings({
+      ...defaultAppearanceSettings,
+      themeElements: { ...defaultAppearanceSettings.themeElements, borders: 'yes' },
+    });
+    expect(invalid.settings.themeElements.borders).toBe(true);
+    expect(invalid.fixedFields).toEqual(['themeElements.borders']);
+
+    const disabled = sanitizeAppearanceSettings({
+      ...defaultAppearanceSettings,
+      themeElements: { ...defaultAppearanceSettings.themeElements, borders: false },
+    });
+    expect(disabled.settings.themeElements.borders).toBe(false);
+    expect(disabled.fixedFields).toEqual([]);
   });
 
   it('formats a readable toast message', () => {

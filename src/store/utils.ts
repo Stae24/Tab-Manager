@@ -259,7 +259,7 @@ export const isAppearanceSettings = (settings: unknown): settings is AppearanceS
 
   return (
     !!s.theme && VALID_THEMES.includes(s.theme as typeof VALID_THEMES[number]) &&
-    !!s.themeElements && typeof s.themeElements.background === 'boolean' && typeof s.themeElements.panels === 'boolean' && typeof s.themeElements.text === 'boolean' && (s.themeElements.accent === 'custom' || s.themeElements.accent === 'theme' || s.themeElements.accent === 'none') &&
+    !!s.themeElements && typeof s.themeElements.background === 'boolean' && typeof s.themeElements.panels === 'boolean' && typeof s.themeElements.text === 'boolean' && (s.themeElements.borders === undefined || typeof s.themeElements.borders === 'boolean') && (s.themeElements.accent === 'custom' || s.themeElements.accent === 'theme' || s.themeElements.accent === 'none') &&
     typeof s.uiScale === 'number' &&
     typeof s.settingsScale === 'number' &&
     !!s.tabDensity && ['minified', 'compact', 'normal', 'spacious'].includes(s.tabDensity) &&
@@ -558,7 +558,7 @@ export const sanitizeAppearanceSettings = (settings: unknown): {
   } else {
     const defaultThemeElements = defaults.themeElements as unknown as Record<string, unknown>;
     const nextThemeElements: Record<string, unknown> = { ...defaultThemeElements };
-    for (const key of ['background', 'panels', 'text'] as const) {
+    for (const key of ['background', 'panels', 'text', 'borders'] as const) {
       const rawValue = rawThemeElements[key];
       if (rawValue === undefined) {
         nextThemeElements[key] = defaultThemeElements[key];
@@ -715,6 +715,7 @@ export const defaultAppearanceSettings: AppearanceSettings = {
     background: true,
     panels: true,
     text: true,
+    borders: true,
     accent: 'theme'
   },
   uiScale: 1,

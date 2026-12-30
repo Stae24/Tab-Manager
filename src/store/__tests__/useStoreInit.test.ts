@@ -279,6 +279,18 @@ describe('useStore initialization', () => {
     expect(useStore.getState().historyToast).toBeNull();
   });
 
+  it('applies the stored animation intensity on startup', async () => {
+    mocks.settingsService.loadSettings.mockResolvedValue({
+      appearanceSettings: { ...appearance, animationIntensity: 'subtle' },
+    });
+    try {
+      await importStoreAndWaitForInit();
+      expect(document.documentElement.dataset.animationIntensity).toBe('subtle');
+    } finally {
+      document.documentElement.removeAttribute('data-animation-intensity');
+    }
+  });
+
   it('logs an error when initialization fails', async () => {
     mocks.settingsService.loadSettings.mockRejectedValue(new Error('storage unavailable'));
 

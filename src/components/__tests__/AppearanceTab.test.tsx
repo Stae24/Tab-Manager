@@ -161,13 +161,35 @@ describe('AppearanceTab', () => {
       },
     });
 
-    await userEvent.click(screen.getByText('Text & Borders'));
+    await userEvent.click(screen.getByText('Text'));
     expect(setAppearanceSettings).toHaveBeenCalledWith({
       themeElements: {
         ...defaultAppearanceSettings.themeElements,
         text: !defaultAppearanceSettings.themeElements.text,
       },
     });
+  });
+
+  it('toggles the borders theme element', async () => {
+    renderTab();
+
+    await userEvent.click(screen.getByText('Borders'));
+    expect(setAppearanceSettings).toHaveBeenCalledWith({
+      themeElements: {
+        ...defaultAppearanceSettings.themeElements,
+        borders: !defaultAppearanceSettings.themeElements.borders,
+      },
+    });
+  });
+
+  it('registers the borders theme element for search', () => {
+    const themed = SETTING_SECTIONS.find((section) => section.id === 'themed-elements');
+    expect(themed?.controls?.map((control) => control.id)).toEqual([
+      'theme-backgrounds',
+      'theme-panels',
+      'theme-text',
+      'theme-borders',
+    ]);
   });
 
   it('does not render the hidden Icon Pack or Loading Spinner sections', () => {
@@ -191,8 +213,16 @@ describe('AppearanceTab', () => {
     Element.prototype.scrollIntoView = vi.fn();
 
     renderTab(allSections, { sectionId: 'themed-elements', controlId: 'theme-text' });
-    expect(screen.getByText('Text & Borders').closest('button')).toHaveClass('ring-2');
+    expect(screen.getByText('Text').closest('button')).toHaveClass('ring-2');
     expect(screen.getByText('Backgrounds').closest('button')).not.toHaveClass('ring-2');
+  });
+
+  it('highlights the borders theme element', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+
+    renderTab(allSections, { sectionId: 'themed-elements', controlId: 'theme-borders' });
+    expect(screen.getByText('Borders').closest('button')).toHaveClass('ring-2');
+    expect(screen.getByText('Text').closest('button')).not.toHaveClass('ring-2');
   });
 
   it('highlights the animation and corner style dropdowns', () => {

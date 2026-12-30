@@ -156,6 +156,7 @@ export interface ThemeElementsConfig {
   background: boolean;
   panels: boolean;
   text: boolean;
+  borders: boolean;
   accent: AccentMode;
 }
 

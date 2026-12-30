@@ -1,5 +1,5 @@
 import { StateCreator } from 'zustand';
-import { AppearanceSettings, ThemeMode, AccentMode } from '../../types/index';
+import { AppearanceSettings, ThemeMode, AccentMode, AnimationIntensity } from '../../types/index';
 import { settingsService } from '../../services/settingsService';
 import { defaultAppearanceSettings } from '../utils';
 import { logger, setDebugMode } from '../../utils/logger';
@@ -21,6 +21,15 @@ const resolveTheme = (theme: ThemeMode): string => {
   return theme;
 };
 
+const applyAnimationIntensity = (intensity: AnimationIntensity) => {
+  const root = document.documentElement;
+  if (intensity === 'full') {
+    root.removeAttribute('data-animation-intensity');
+  } else {
+    root.dataset.animationIntensity = intensity;
+  }
+};
+
 const applyThemeVariables = (theme: ThemeMode, elements: AppearanceSettings['themeElements']) => {
   const root = document.documentElement;
 
@@ -30,12 +39,12 @@ const applyThemeVariables = (theme: ThemeMode, elements: AppearanceSettings['the
   const fallbackTheme = THEME_DEFINITIONS[isDarkBase ? 'dark' : 'light'];
   const activeTheme = THEME_DEFINITIONS[resolvedTheme] || THEME_DEFINITIONS.dark;
 
-  const safeElements = elements || { background: true, panels: true, text: true, accent: 'theme' as AccentMode };
+  const safeElements = elements || { background: true, panels: true, text: true, borders: true, accent: 'theme' as AccentMode };
 
   root.style.setProperty('--base-dark', safeElements.background ? activeTheme.bg : fallbackTheme.bg);
   root.style.setProperty('--base-gray', safeElements.panels ? activeTheme.panel : fallbackTheme.panel);
   root.style.setProperty('--base-text', safeElements.text ? activeTheme.text : fallbackTheme.text);
-  root.style.setProperty('--base-border', safeElements.panels ? activeTheme.border : fallbackTheme.border);
+  root.style.setProperty('--base-border', safeElements.borders ? activeTheme.border : fallbackTheme.border);
   root.style.setProperty('--base-muted', activeTheme.muted || (isDarkBase ? '#a1a1aa' : '#71717a'));
   root.style.setProperty('--base-subtle', activeTheme.subtle || (isDarkBase ? '#71717a' : '#a1a1aa'));
   root.style.setProperty('--base-hover', activeTheme.hover || (isDarkBase ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)'));
@@ -60,6 +69,10 @@ export const createAppearanceSlice: StateCreator<AppearanceSlice, [], [], Appear
 
     if ('debugMode' in newSettings) {
       setDebugMode(newSettings.debugMode ?? false);
+    }
+
+    if (newSettings.animationIntensity !== undefined) {
+      applyAnimationIntensity(newSettings.animationIntensity);
     }
 
     set({ appearanceSettings: updated });

@@ -1,6 +1,6 @@
 # WP 04 — Appearance and Animation
 
-**Status:** Planned — not started.
+**Status:** Done (2026-12-30).
 **Date:** 2026-12-29
 **Main doc:** [README.md](./README.md)
 **Depends on:** WP 02 (highlight wiring for the new Borders control) and WP 03 (sanitizer/merge changes in `src/store/utils.ts`).
@@ -122,6 +122,15 @@ Decision #3: keep the current fallback. `accentMode === 'none'` removes `--gx-ac
 - UI remains functional in `off` mode; loading and highlight indicators remain visible.
 - Tests, `npm run test:fail-only`, `e2e/settings-ui.spec.ts` (relevant), and `npm run build` pass.
 - No `as any`, `@ts-ignore`, or `@ts-expect-error`.
+
+## Outcome
+
+- Added `borders: boolean` to `ThemeElementsConfig` (default `true`). `isAppearanceSettings` accepts old data without it; the sanitizer fills missing `borders` silently and reports invalid values.
+- `applyThemeVariables` now sets `--base-border` from `borders` (active theme border on, fallback border off). `--base-gray` still follows `panels`.
+- Appearance → Themed Elements now shows Backgrounds, Panels & Sidebars, Text, and Borders. The Text label and description no longer mention borders. Borders is in the search registry and supports highlighting.
+- Added `applyAnimationIntensity` in `useAppearanceSlice` and `data-animation-intensity` CSS rules in `src/index.css`: `subtle` shortens animation/transition durations, `off` disables non-essential animations and transitions, and `full` leaves the attribute unset.
+- Tests cover the borders toggle, highlight, search entry, merge/sanitize behavior, slice border variables, startup animation attribute, and setting the attribute on change.
+- CSS visual check: not run in a browser in this pass. Check the three animation modes and the Borders toggle in the running app.
 
 ## Files likely touched
 
