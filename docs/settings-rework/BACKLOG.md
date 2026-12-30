@@ -15,7 +15,7 @@ This document collects settings that do nothing, settings that are kept only for
 
 ## 1. Dead controls hidden in WP 01
 
-These controls are shown today but no runtime code reads them. WP 01 hides them and removes their empty sections and search entries.
+These controls were shown before WP 01, but no runtime code reads them. WP 01 hid them and removed their empty sections and search entries.
 
 | Setting key | UI label | Location today | Why it does nothing | Later options | Key files |
 |---|---|---|---|---|---|
@@ -38,18 +38,18 @@ Do not confuse Layout → **Sidebar** with **Sidebar Spacing** or Behavior → *
 
 ## 2. Legacy stored fields (no UI)
 
-Keep these for stored data compatibility. They are validated in `isAppearanceSettings` / merged in `mergeAppearanceSettings` (`src/store/utils.ts`). Do not show them in Settings unless the feature is built.
+Keep these for stored data compatibility. They are kept in the type, validated in `isAppearanceSettings`, and defaulted by `sanitizeAppearanceSettings` (`mergeAppearanceSettings` calls it) in `src/store/utils.ts`. Do not show them in Settings unless the feature is built.
 
 | Setting key | Status | Why it exists | Later options | Notes / files |
 |---|---|---|---|---|
 | `customFontFamily` | Legacy stored; never had UI in current code | Optional string in type and default only. No font picker and no consumer. | Implement a font picker, or remove the field and default. | `src/types/index.ts`, `src/store/utils.ts` |
 | `groupTabGap` | Legacy stored, marked `@deprecated` | Old group tab gap. Comment says the gap now uses `tabGap`. Still has a default and validation. | Remove field, default, validation, and related tests; confirm no runtime reader. | `src/types/index.ts`, `src/store/utils.ts`, `src/store/__tests__/typeGuards.test.ts` |
-| `menuPosition` | Legacy stored | Old menu alignment setting. Context menus now open at the pointer (`menuPosition` state in `TabCard.tsx` and `Island.tsx` is unrelated local state). | Remove field, `MenuPosition` type, default, validation. Docs reference is fixed in WP 05. | `src/types/index.ts`, `src/store/utils.ts`, `docs/SETTINGS.md` |
+| `menuPosition` | Legacy stored | Old menu alignment setting. Context menus now open at the pointer (`menuPosition` state in `TabCard.tsx` and `Island.tsx` is unrelated local state). | Remove field, `MenuPosition` type, default, validation. | `src/types/index.ts`, `src/store/utils.ts` |
 | `sidebarPanelPadding` | Legacy stored, marked `@deprecated` | Comment says use `panelListPaddingX` instead. No UI. No migration code copies the value. | Add migration to `panelListPaddingX` if desired, then remove field/default/validation. | `src/types/index.ts`, `src/store/utils.ts` |
 | `managerPanelPadding` | Legacy stored, marked `@deprecated` | Comment says use `panelListPaddingX` instead. No UI. No migration code copies the value. | Same as `sidebarPanelPadding`. | Same |
 | `panelHeaderPaddingX` | Legacy stored, marked `@deprecated` | Old horizontal panel header padding. `mergeAppearanceSettings` copies it to `panelHeaderPaddingLeft/Right` when the granular fields are missing. | Keep migration. Remove only if old stored data no longer matters; otherwise keep indefinitely. | `src/store/utils.ts` |
 | `panelHeaderPaddingY` | Legacy stored, marked `@deprecated` | Old vertical panel header padding. Migration copies it to `panelHeaderPaddingTop/Bottom`. | Same as `panelHeaderPaddingX`. | `src/store/utils.ts` |
-| `disableProximityGap` | Legacy stored, marked `@deprecated` | Comment says the proximity gap was replaced by a stable-layout drop indicator. No UI and no consumer. Docs listed it as a control (fixed in WP 05). | Remove field, default, and validation. | `src/types/index.ts`, `src/store/utils.ts`, `docs/SETTINGS.md` |
+| `disableProximityGap` | Legacy stored, marked `@deprecated` | Comment says the proximity gap was replaced by a stable-layout drop indicator. No UI and no consumer. It was removed from the docs in WP 05. | Remove field, default, and validation. | `src/types/index.ts`, `src/store/utils.ts` |
 
 ## 3. Other settings follow-ups
 
@@ -59,17 +59,17 @@ Keep these for stored data compatibility. They are validated in `isAppearanceSet
 | Hard-coded theme preview colors | Open | `THEME_OPTIONS` in `AppearanceTab.tsx` duplicates colors from `THEME_DEFINITIONS` (`src/utils/themeDefs.ts`). Two sources can drift. | Read preview colors from `THEME_DEFINITIONS`. | `src/components/AppearanceTab.tsx`, `src/utils/themeDefs.ts` |
 | System theme has no live OS listener | Open | `resolveTheme('system')` checks `matchMedia` only when settings change. If the OS theme changes while the app is open, the app does not update. | Add a `matchMedia('(prefers-color-scheme: dark)')` change listener that re-applies theme variables when `theme === 'system'`. | `src/store/slices/useAppearanceSlice.ts` |
 | Sidebar width clamp bug | Open | Layout sidebar width clamp can go below `SIDEBAR_MIN_WIDTH` when the window is narrow. Control is hidden by WP 01, so this is latent. | Fix clamp if the width setting returns (see section 1). | `src/components/LayoutTab.tsx` |
-| `animationIntensity` only affected cleanup delays | Scheduled (WP 04) | The setting did not change CSS animations or transitions. | WP 04 wires it to a root attribute and CSS, and keeps cleanup delays aligned. Remove this row when WP 04 lands. | `src/components/AppearanceTab.tsx`, `src/store/slices/useAppearanceSlice.ts`, `src/index.css`, `LivePanel.tsx`, `VaultPanel.tsx` |
-| `themeElements.text` controls only text color | Scheduled (WP 04) | The UI label was "Text & Borders" but borders followed `Panels`. | WP 04 adds a `Borders` toggle, renames the toggle to `Text`, and updates docs. Remove this row when WP 04 lands. | `src/types/index.ts`, `src/store/slices/useAppearanceSlice.ts`, `src/components/AppearanceTab.tsx` |
-| Accent "None" shows stylesheet fallback | Scheduled (WP 05, docs only) | `accent === 'none'` removes `--gx-accent`; the style sheet root fallback shows (`#7f22fe`, or `#ef4444` in light mode). | Decision: keep behavior, document it. Optional: add a hint under the None option in Appearance. | `src/store/slices/useAppearanceSlice.ts`, `src/index.css`, `docs/SETTINGS.md` |
-| Settings load does not validate all fields | Scheduled (WP 03) | Invalid stored values can override defaults. | WP 03 adds a full sanitizer, saves cleaned data, and shows a toast with what was fixed. Remove when WP 03 lands. | `src/store/utils.ts`, `src/store/useStore.ts` |
-| Duplicate / conflicting hotkey defaults | Scheduled (WP 03) | Manifest command and custom manager hotkey share `Primary+Shift+M`. Default objects are duplicated in `utils/hotkeys.ts`, `store/utils.ts`, and `contentScript.ts`. | WP 03 changes the custom default, imports one source, and migrates old stored defaults once. | `public/manifest.json`, `src/utils/hotkeys.ts`, `src/store/utils.ts`, `src/contentScript.ts` |
-| Restore toggles also control Transfer window import | Scheduled (WP 05, docs only) | `restorePinnedState`, `restoreMutedState`, `restoreFrozenState` live on the Vault tab but also apply to Transfer dialog window import. No Transfer controls exist. | Decision: keep on Vault tab. Document the cross-use in `docs/SETTINGS.md`. Optional later: add a hint in the Transfer dialog. | `src/components/VaultSettings.tsx`, `src/components/TransferDialog.tsx` |
-| Settings search duplicate sections and expansion bug | Scheduled (WP 02) | Control matches duplicated into the Sections list; clicking a result collapsed the target section because the clear-search effect restored old expansions. | WP 02 fixes both. | `src/components/AppearanceSettingsPanel.tsx` |
-| Search highlights only 24 of 123 controls | Scheduled (WP 02) | Appearance and Behavior had no highlight wiring; many Layout/Indicators/Advanced controls missing; `ColorPalette` has no highlight prop. | WP 02 wires every control and adds `ColorPalette` highlight. | `src/components/*Tab.tsx`, `src/components/ui/ColorPalette.tsx` |
-| Settings docs drifted from code | Scheduled (WP 05) | Wrong tab locations, wrong option lists, wrong retry count, lists dead/legacy fields as controls. | WP 05 updates `docs/SETTINGS.md`. Leave `docs/old/SETTINGS-legacy.md` alone. | `docs/SETTINGS.md` |
+| Accent "None" hint | Open (optional) | Accent "None" removes `--gx-accent`, so the style sheet fallback shows. The behavior is now documented in `docs/SETTINGS.md`. | Optional: add a hint under the None option in Appearance. | `src/components/AppearanceTab.tsx` |
+| Transfer restore hint | Open (optional) | The Vault tab restore toggles also apply to Transfer dialog window import. The cross-use is now documented in `docs/SETTINGS.md`. | Optional: add a hint in the Transfer dialog. | `src/components/TransferDialog.tsx` |
 
-## 4. Checklist for removing a legacy setting later
+## 4. Completed in the settings rework (2026-12-30)
+
+- WP 02: fixed duplicate search sections and the expansion reset bug; highlighted every visible control, including `ColorPalette`.
+- WP 03: added the full settings sanitizer, save of cleaned data, and readable toast; changed the custom manager hotkey default to `Alt+Shift+M` with one-time migration; Reset to Defaults now uses `setVaultSyncEnabled`.
+- WP 04: wired `animationIntensity` to CSS via `data-animation-intensity`; added the `Borders` toggle and renamed the `Text` toggle.
+- WP 05: updated `docs/SETTINGS.md`; documented accent None fallback, animation behavior, borders, hotkey defaults, restore cross-use in Transfer, retry count, load cleanup, and hidden/legacy fields.
+
+## 5. Checklist for removing a legacy setting later
 
 1. Confirm no runtime reader with a full-repo search of the setting key.
 2. Remove the field from `AppearanceSettings` (and any dedicated type in `src/types/index.ts`).

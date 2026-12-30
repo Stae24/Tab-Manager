@@ -79,7 +79,7 @@ Run in this order:
 
 - Appearance: **Icon Pack** and **Loading Spinner** sections and their registry entries removed; `Type`, `MoreHorizontal`, `IconPack`, `LoadingSpinnerStyle` imports dropped.
 - Layout: **Sidebar** section, its registry entry, the `sidebarWidthMaxPct` resize/clamp state and effects, the `Sidebar` icon, `useState`/`useEffect` imports, and the `SidebarLayoutMode`/`SidebarDockSide` type imports removed.
-- `SIDEBAR_MIN_WIDTH`, `SIDEBAR_MAX_WIDTH_PCT_MIN`, `SIDEBAR_MAX_WIDTH_PCT_MAX` stay in `src/constants.ts`: they are only referenced by the (still open) sidebar clamp bug in [BACKLOG.md](./BACKLOG.md).
+- `SIDEBAR_MIN_WIDTH`, `SIDEBAR_MAX_WIDTH_PCT_MIN`, `SIDEBAR_MAX_WIDTH_PCT_MAX` stay in `src/constants.ts`. The clamp code that used them was removed, so they are currently unused and kept for the (still open) sidebar width follow-up in [BACKLOG.md](./BACKLOG.md).
 - Settings registry is now 34 sections and 117 controls.
 - Tests: `AppearanceTab.test.tsx` and `LayoutTab.test.tsx` now assert the hidden sections are gone instead of interacting with them.
 

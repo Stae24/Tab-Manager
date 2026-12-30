@@ -1,6 +1,6 @@
 # WP 05 — Update Settings Docs
 
-**Status:** Planned — not started. Run after WP 01–04.
+**Status:** Done (2026-12-30).
 **Date:** 2026-12-29
 **Main doc:** [README.md](./README.md)
 **Depends on:** WP 01, 02, 03, 04 (docs must describe the final code).
@@ -92,6 +92,12 @@ Check each statement against the code, not only this list:
 - **Legacy fields** — update the list/examples: `sidebarPanelPadding`, `managerPanelPadding`, `panelHeaderPaddingX`, `panelHeaderPaddingY`, `groupTabGap`, `disableProximityGap`, `menuPosition`, `customFontFamily`. Mention that the code keeps them for saved data and see `docs/settings-rework/BACKLOG.md`.
 - **Load cleanup** — after WP 03, loading validates every field, replaces invalid values with defaults, saves cleaned settings, and shows a toast with what changed (`HistoryToast`). Add a short note.
 - **Vault data** — keep the pointer to `src/services/vaultService.ts`.
+
+## Outcome
+
+- Rewrote `docs/SETTINGS.md` against the code after WP 01–04: storage model, all tabs and sections, exact option values, accent None fallback, borders, animation behavior and cleanup delays, hotkey defaults and Chrome command, restoration cross-use in Transfer, retry count, load cleanup toast, and legacy/hidden fields.
+- Did not edit `docs/old/SETTINGS-legacy.md`.
+- Updated plan statuses and the backlog. Markdown links checked by reading the files.
 
 ## Style rules
 

@@ -14,7 +14,7 @@ This folder holds current plans, specs, and reference docs. Completed and replac
 | [playwright-testing.md](./playwright-testing.md) | Playwright E2E setup, test rules, and debugging | Current guide |
 | [testing-followups.md](./testing-followups.md) | Test coverage and E2E follow-up items | Current |
 | [as-any-cleanup.md](./as-any-cleanup.md) | Plan to remove `as any` casts from test files | Handed off |
-| [settings-rework/README.md](./settings-rework/README.md) | Settings review decisions, agent work packages 01–05, and [hidden/legacy settings backlog](./settings-rework/BACKLOG.md) | Planned (2026-12-29) |
+| [settings-rework/README.md](./settings-rework/README.md) | Settings review decisions, agent work packages 01–05, and [hidden/legacy settings backlog](./settings-rework/BACKLOG.md) | Done (2026-12-30) |
 
 ## Archive (`docs/old/`)
 

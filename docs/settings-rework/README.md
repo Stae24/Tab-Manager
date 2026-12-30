@@ -1,8 +1,8 @@
 # Settings Rework Plan (Main)
 
-**Status:** In progress. WP 01–04 are done; WP 05 is not started.
+**Status:** Done (2026-12-30). WP 01–05 are done.
 **Date:** 2026-12-29
-**Open work:** Work packages 01–05 below, plus the hidden/legacy settings backlog in [BACKLOG.md](./BACKLOG.md).
+**Open work:** None for this plan. Remaining follow-ups are in [BACKLOG.md](./BACKLOG.md).
 
 This is the main plan and holds all decisions and requirements. Each work package is also a self-contained brief that can be handed to another agent. Work packages touch overlapping files, so follow the order in [Suggested order](#suggested-order).
 
@@ -23,7 +23,7 @@ This is the main plan and holds all decisions and requirements. Each work packag
 | 11 | Theme elements | Add a `Borders` toggle. Borders no longer follow `Panels`. |
 | 12 | Docs | Update `docs/SETTINGS.md`. Leave `docs/old/SETTINGS-legacy.md` alone. |
 
-## Current state (snapshot from the review)
+## Baseline snapshot (before WP 01)
 
 - Settings registry: 37 sections, 123 controls across 6 tabs.
 - Highlight support: 24 of 123 controls (Layout 5, Indicators 7, Advanced 5, Vault 7; Appearance 0, Behavior 0).
