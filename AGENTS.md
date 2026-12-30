@@ -6,6 +6,7 @@
 - Output only failed tests: `npm run test:fail-only`
 - Build: `npm run build`
 - Benchmarks: `npm run bench`
+- E2E (Playwright): `npm run test:e2e`
 - **ALWAYS MINIMIZE TOKEN NOISE**: if a tool output is large, ALWAYS use filtering or sampling (e.g., `grep`, `head`, `tail`) to extract only the relevant lines.
 
 ## Verification Loop
@@ -15,6 +16,7 @@ Before finishing any task, check for any failing tests:
 npm run test:fail-only
 ```
 It will output nothing if there are no failing tests.
+Run any relevant e2e tests.
 Never run the full test command unless you have to.
 If tests related to your changes fail, fix the code and re-run until passing.
 Then run `npm run build` to ensure the code compiles.
