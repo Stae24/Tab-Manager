@@ -3,6 +3,23 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import LZString from 'lz-string';
 
+type BackgroundServices = {
+  tabService: {
+    ungroupTab: (tabIds: number | number[]) => Promise<void>;
+    getSearchTabs: (scope: 'current' | 'all') => Promise<chrome.tabs.Tab[]>;
+    createWindowWithUrl: (url: string) => Promise<{ windowId: number; tabId: number } | null>;
+    removeWindow: (windowId: number) => Promise<void>;
+  };
+  storageService: {
+    getLocal: (keys: string[] | null) => Promise<Record<string, unknown>>;
+    setLocal: (items: object) => Promise<void>;
+    getSync: (keys: string[] | null) => Promise<Record<string, unknown>>;
+    setSync: (items: object) => Promise<void>;
+    getSession: (keys: string[] | null) => Promise<Record<string, unknown>>;
+    setSession: (items: object) => Promise<void>;
+  };
+};
+
 export type SeedVaultTab = {
   id: string;
   title: string;
@@ -60,23 +77,82 @@ export async function seedLocalVault(
 }
 
 export async function readLocalStorage<T>(sw: Worker, key: string): Promise<T | undefined> {
-  const result = await sw.evaluate(async (storageKey) => chrome.storage.local.get([storageKey]), key);
+  const result = await sw.evaluate(async (storageKey) => {
+    const services = (globalThis as unknown as { __tabManagerServices: BackgroundServices }).__tabManagerServices;
+    return services.storageService.getLocal([storageKey]);
+  }, key);
   return result[key] as T | undefined;
 }
 
 export async function readSyncSettings(sw: Worker): Promise<Record<string, unknown>> {
-  const result = await sw.evaluate(async () => chrome.storage.sync.get(['appearanceSettings']));
+  const result = await sw.evaluate(async () => {
+    const services = (globalThis as unknown as { __tabManagerServices: BackgroundServices }).__tabManagerServices;
+    return services.storageService.getSync(['appearanceSettings']);
+  });
   return (result.appearanceSettings ?? {}) as Record<string, unknown>;
 }
 
 export async function readSyncStorage<T>(sw: Worker, key: string): Promise<T | undefined> {
-  const result = await sw.evaluate(async (storageKey) => chrome.storage.sync.get([storageKey]), key);
+  const result = await sw.evaluate(async (storageKey) => {
+    const services = (globalThis as unknown as { __tabManagerServices: BackgroundServices }).__tabManagerServices;
+    return services.storageService.getSync([storageKey]);
+  }, key);
   return result[key] as T | undefined;
 }
 
 export async function readSessionStorage<T>(sw: Worker, key: string): Promise<T | undefined> {
-  const result = await sw.evaluate(async (storageKey) => chrome.storage.session.get([storageKey]), key);
+  const result = await sw.evaluate(async (storageKey) => {
+    const services = (globalThis as unknown as { __tabManagerServices: BackgroundServices }).__tabManagerServices;
+    return services.storageService.getSession([storageKey]);
+  }, key);
   return result[key] as T | undefined;
+}
+
+export async function setSessionStorage(sw: Worker, items: Record<string, unknown>): Promise<void> {
+  await sw.evaluate(async (sessionItems) => {
+    const services = (globalThis as unknown as { __tabManagerServices: BackgroundServices }).__tabManagerServices;
+    await services.storageService.setSession(sessionItems);
+  }, items);
+}
+
+function collectTitlesFromVaultItem(item: unknown): string[] {
+  if (Array.isArray(item)) {
+    const title = typeof item[1] === 'string' ? [item[1]] : [];
+    const tabs = Array.isArray(item[8]) ? item[8].flatMap(collectTitlesFromVaultItem) : [];
+    return [...title, ...tabs];
+  }
+  if (item && typeof item === 'object') {
+    const entry = item as { title?: unknown; tabs?: unknown };
+    const title = typeof entry.title === 'string' ? [entry.title] : [];
+    const tabs = Array.isArray(entry.tabs) ? entry.tabs.flatMap(collectTitlesFromVaultItem) : [];
+    return [...title, ...tabs];
+  }
+  return [];
+}
+
+function collectVaultTitles(parsed: unknown): string[] {
+  if (Array.isArray(parsed)) return parsed.flatMap(collectTitlesFromVaultItem);
+  if (parsed && typeof parsed === 'object') {
+    const items = (parsed as { items?: unknown }).items;
+    if (Array.isArray(items)) return items.flatMap(collectTitlesFromVaultItem);
+  }
+  return [];
+}
+
+export async function readSyncVaultTitles(sw: Worker): Promise<string[]> {
+  const meta = await readSyncStorage<{ chunkCount?: number; chunkKeys?: string[] }>(sw, 'vault_meta');
+  if (!meta) return [];
+  const chunkKeys = meta.chunkKeys?.length
+    ? meta.chunkKeys
+    : Array.from({ length: meta.chunkCount ?? 0 }, (_, index) => `vault_chunk_${index}`);
+  const chunks: string[] = [];
+  for (const key of chunkKeys) {
+    const chunk = await readSyncStorage<string>(sw, key);
+    if (typeof chunk === 'string') chunks.push(chunk);
+  }
+  const json = LZString.decompressFromUTF16(chunks.join(''));
+  if (!json) return [];
+  return collectVaultTitles(JSON.parse(json) as unknown);
 }
 
 export async function openSettings(dashboard: Page): Promise<void> {
@@ -137,7 +213,35 @@ export async function createTabPage(
 }
 
 export async function getChromeTabs(sw: Worker): Promise<chrome.tabs.Tab[]> {
-  return sw.evaluate(async () => chrome.tabs.query({}));
+  return sw.evaluate(async () => {
+    const services = (globalThis as unknown as { __tabManagerServices: BackgroundServices }).__tabManagerServices;
+    return services.tabService.getSearchTabs('all');
+  });
+}
+
+export async function ungroupTabs(sw: Worker, tabIds: number[]): Promise<void> {
+  await sw.evaluate(async (ids) => {
+    const services = (globalThis as unknown as { __tabManagerServices: BackgroundServices }).__tabManagerServices;
+    await services.tabService.ungroupTab(ids);
+  }, tabIds);
+}
+
+export async function createWindow(sw: Worker, url: string): Promise<number> {
+  const created = await sw.evaluate(async (pageUrl) => {
+    const services = (globalThis as unknown as { __tabManagerServices: BackgroundServices }).__tabManagerServices;
+    return services.tabService.createWindowWithUrl(pageUrl);
+  }, url);
+  if (!created || typeof created.windowId !== 'number') {
+    throw new Error('Could not create a browser window');
+  }
+  return created.windowId;
+}
+
+export async function removeWindow(sw: Worker, windowId: number): Promise<void> {
+  await sw.evaluate(async (id) => {
+    const services = (globalThis as unknown as { __tabManagerServices: BackgroundServices }).__tabManagerServices;
+    await services.tabService.removeWindow(id);
+  }, windowId);
 }
 
 export async function waitForTab(

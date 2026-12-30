@@ -4,6 +4,7 @@ import { CollapsibleSection } from './ui/CollapsibleSection';
 import { Slider } from './ui/Slider';
 import { Toggle } from './ui/Toggle';
 import { Dropdown } from './ui/Dropdown';
+import { Button } from './ui/Button';
 import {
     DRAG_OPACITY_MIN,
     DRAG_OPACITY_MAX,
@@ -353,8 +354,9 @@ export const BehaviorTab: React.FC<BehaviorTabProps> = ({
                     <div className="space-y-2">
                         <span className="text-[10px] text-gray-500 font-bold tracking-widest uppercase block">Sidebar Toggle Hotkey</span>
                         <div className="flex items-center gap-2">
-                            <button
+                            <Button
                                 type="button"
+                                variant="outline"
                                 onClick={() => startRecordingHotkey('sidebarToggleHotkey')}
                                 onKeyDown={(event) => handleHotkeyKeyDown('sidebarToggleHotkey', event)}
                                 onBlur={() => {
@@ -368,22 +370,24 @@ export const BehaviorTab: React.FC<BehaviorTabProps> = ({
                                         ? 'Press new hotkey...'
                                         : formatHotkey(appearanceSettings.sidebarToggleHotkey)}
                                 </span>
-                            </button>
-                            <button
+                            </Button>
+                            <Button
+                                variant="link"
                                 onClick={() => setAppearanceSettings({ sidebarToggleHotkey: DEFAULT_SIDEBAR_TOGGLE_HOTKEY })}
                                 className="px-3 py-2 text-[10px] text-gray-500 hover:text-gx-red transition-colors"
                                 aria-label="Reset sidebar toggle hotkey"
                             >
                                 Reset
-                            </button>
+                            </Button>
                         </div>
                     </div>
 
                     <div className="space-y-2">
                         <span className="text-[10px] text-gray-500 font-bold tracking-widest uppercase block">Manager Page Hotkey</span>
                         <div className="flex items-center gap-2">
-                            <button
+                            <Button
                                 type="button"
+                                variant="outline"
                                 onClick={() => startRecordingHotkey('managerPageHotkey')}
                                 onKeyDown={(event) => handleHotkeyKeyDown('managerPageHotkey', event)}
                                 onBlur={() => {
@@ -397,14 +401,15 @@ export const BehaviorTab: React.FC<BehaviorTabProps> = ({
                                         ? 'Press new hotkey...'
                                         : formatHotkey(appearanceSettings.managerPageHotkey)}
                                 </span>
-                            </button>
-                            <button
+                            </Button>
+                            <Button
+                                variant="link"
                                 onClick={() => setAppearanceSettings({ managerPageHotkey: DEFAULT_MANAGER_PAGE_HOTKEY })}
                                 className="px-3 py-2 text-[10px] text-gray-500 hover:text-gx-red transition-colors"
                                 aria-label="Reset manager page hotkey"
                             >
                                 Reset
-                            </button>
+                            </Button>
                         </div>
                     </div>
 

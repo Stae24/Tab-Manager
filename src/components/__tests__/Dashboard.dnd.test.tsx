@@ -646,7 +646,14 @@ describe('Dashboard DnD Integration', () => {
         { id: 'live-group-10', title: 'Group A', color: 'blue', collapsed: false, tabs: [tab1, tab2] },
         tab3,
       ];
-      mockStore.executeCommand = vi.fn().mockResolvedValue(undefined);
+      mockStore.executeCommand = vi.fn().mockImplementation(async () => {
+        mockStore.islands = [
+          { id: 'live-group-10', title: 'Group A', color: 'blue', collapsed: false, tabs: [tab2] },
+          tab3,
+          tab1,
+        ];
+        return { ok: true };
+      });
 
       const { container } = render(<Dashboard />);
       const active = { id: 'live-tab-1', data: { current: { type: 'tab', tab: tab1 } } };
@@ -672,7 +679,10 @@ describe('Dashboard DnD Integration', () => {
       const tab1 = { id: 'live-tab-1', title: 'One', url: 'https://one.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: -1, windowId: 1, index: 0 };
       const tab2 = { id: 'live-tab-2', title: 'Two', url: 'https://two.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: -1, windowId: 1, index: 1 };
       mockStore.islands = [tab1, tab2];
-      mockStore.executeCommand = vi.fn().mockResolvedValue(undefined);
+      mockStore.executeCommand = vi.fn().mockImplementation(async () => {
+        mockStore.islands = [tab2, tab1];
+        return { ok: true };
+      });
 
       const { container } = render(<Dashboard />);
       const active = { id: 'live-tab-1', data: { current: { type: 'tab', tab: tab1 } } };
@@ -698,7 +708,10 @@ describe('Dashboard DnD Integration', () => {
       const tab1 = { id: 'live-tab-1', title: 'One', url: 'https://one.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: -1, windowId: 1, index: 0 };
       const tab2 = { id: 'live-tab-2', title: 'Two', url: 'https://two.test', favicon: '', active: false, discarded: false, muted: false, pinned: false, audible: false, groupId: -1, windowId: 1, index: 1 };
       mockStore.islands = [tab1, tab2];
-      mockStore.executeCommand = vi.fn().mockResolvedValue(undefined);
+      mockStore.executeCommand = vi.fn().mockImplementation(async () => {
+        mockStore.islands = [tab2, tab1];
+        return { ok: true };
+      });
 
       const { container } = render(<Dashboard />);
       const active = { id: 'live-tab-2', data: { current: { type: 'tab', tab: tab2 } } };
@@ -728,7 +741,12 @@ describe('Dashboard DnD Integration', () => {
         { id: 'live-group-10', title: 'Group A', color: 'blue', collapsed: false, tabs: [tab1, tab2] },
         tab3,
       ];
-      mockStore.executeCommand = vi.fn().mockResolvedValue(undefined);
+      mockStore.executeCommand = vi.fn().mockImplementation(async () => {
+        mockStore.islands = [
+          { id: 'live-group-10', title: 'Group A', color: 'blue', collapsed: false, tabs: [tab1, tab2, tab3] },
+        ];
+        return { ok: true };
+      });
 
       const { container } = render(<Dashboard />);
       const active = { id: 'live-tab-3', data: { current: { type: 'tab', tab: tab3 } } };

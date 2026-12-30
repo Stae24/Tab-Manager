@@ -494,6 +494,10 @@ export const tabService = {
     }
   },
 
+  removeWindow: async (windowId: number): Promise<void> => {
+    return chrome.windows.remove(windowId);
+  },
+
   createWindowWithUrl: async (url: string): Promise<{ windowId: number; tabId: number } | null> => {
     let createdWindowId: number | null = null;
 

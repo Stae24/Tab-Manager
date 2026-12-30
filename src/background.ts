@@ -1,6 +1,11 @@
 import { ISLAND_CREATION_REFRESH_DELAY_MS, REFRESH_UI_DELAY_MS } from './constants';
 import { quotaService } from './services/quotaService';
 import { sidebarService, setupSidebarMessageListener } from './services/sidebarService';
+import { tabService } from './services/tabService';
+import { storageService } from './services/storageService';
+
+const testServices = { tabService, storageService };
+(globalThis as unknown as { __tabManagerServices?: typeof testServices }).__tabManagerServices = testServices;
 import { mergeAppearanceSettings, defaultAppearanceSettings } from './store/utils';
 import { logger } from './utils/logger';
 

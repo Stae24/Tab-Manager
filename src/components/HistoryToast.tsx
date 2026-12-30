@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Undo, X, CheckCircle2, AlertTriangle, XCircle, Info } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import { cn } from '../utils/cn';
+import { Button } from './ui/Button';
 
 const TOAST_DURATION_MS = 5000;
 
@@ -41,8 +42,10 @@ export const HistoryToast: React.FC = () => {
       {icon}
       <span className="flex-1 truncate">{toast.message}</span>
       {toast.canUndo && (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={() => {
             if (typeof undo === 'function') void undo();
             if (typeof dismissHistoryToast === 'function') dismissHistoryToast();
@@ -52,16 +55,18 @@ export const HistoryToast: React.FC = () => {
         >
           <Undo size={11} />
           Undo
-        </button>
+        </Button>
       )}
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="icon"
         onClick={() => { if (typeof dismissHistoryToast === 'function') dismissHistoryToast(); }}
         aria-label="Dismiss notification"
         className="p-0.5 rounded text-gx-muted hover:text-gx-text hover:bg-gx-hover"
       >
         <X size={12} />
-      </button>
+      </Button>
     </div>
   );
 };

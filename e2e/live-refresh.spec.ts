@@ -1,8 +1,13 @@
 import { expect, test } from './fixtures/extension';
 import {
   createTabPage,
+  createWindow,
   getChromeTabs,
   groupRealTabs,
+  readSessionStorage,
+  removeWindow,
+  setSessionStorage,
+  ungroupTabs,
   waitForTab,
   waitForTitle,
 } from './helpers';
@@ -20,9 +25,7 @@ test.describe('External browser changes and window state', () => {
     await groupRealTabs(serviceWorker, [tabA.id, tabB.id], 'E2E External Group');
     await waitForTitle(dashboard, 'E2E External Group');
 
-    await serviceWorker.evaluate(async (tabIds) => {
-      await chrome.tabs.ungroup(tabIds as [number, ...number[]]);
-    }, [tabA.id, tabB.id]);
+    await ungroupTabs(serviceWorker, [tabA.id, tabB.id]);
 
     await expect(dashboard.getByText('E2E External Group', { exact: true })).toHaveCount(0, { timeout: 10_000 });
     await expect(dashboard.getByText('E2E External Group A', { exact: true })).toBeVisible();
@@ -30,30 +33,19 @@ test.describe('External browser changes and window state', () => {
   });
 
   test('82 closing a browser window removes its sidebar sticky state', async ({ serviceWorker }) => {
-    const createdWindowId = await serviceWorker.evaluate(async () => {
-      const windowInfo = await chrome.windows.create({ url: 'about:blank' });
-      return windowInfo.id;
+    const createdWindowId = await createWindow(serviceWorker, 'about:blank');
+
+    const existing = await readSessionStorage<Record<string, boolean>>(serviceWorker, 'sidebarStickyState');
+    const current = existing ?? {};
+    await setSessionStorage(serviceWorker, {
+      sidebarStickyState: { ...current, [String(createdWindowId)]: true, '987654': true },
     });
-    if (createdWindowId === undefined) throw new Error('Could not create a browser window');
 
-    await serviceWorker.evaluate(async (windowId) => {
-      const existing = await chrome.storage.session.get(['sidebarStickyState']);
-      const current = (existing.sidebarStickyState ?? {}) as Record<string, boolean>;
-      await chrome.storage.session.set({
-        sidebarStickyState: { ...current, [String(windowId)]: true, '987654': true },
-      });
-    }, createdWindowId);
-
-    await serviceWorker.evaluate(async (windowId) => {
-      await chrome.windows.remove(windowId);
-    }, createdWindowId);
+    await removeWindow(serviceWorker, createdWindowId);
 
     await expect.poll(async () => {
-      return serviceWorker.evaluate(async (windowId) => {
-        const stored = await chrome.storage.session.get(['sidebarStickyState']);
-        const state = stored.sidebarStickyState as Record<string, boolean> | undefined;
-        return Boolean(state && !(String(windowId) in state) && state['987654'] === true);
-      }, createdWindowId);
+      const state = await readSessionStorage<Record<string, boolean>>(serviceWorker, 'sidebarStickyState');
+      return Boolean(state && !(String(createdWindowId) in state) && state['987654'] === true);
     }, { timeout: 10_000 }).toBe(true);
 
     const tabs = await getChromeTabs(serviceWorker);

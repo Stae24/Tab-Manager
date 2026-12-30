@@ -6,6 +6,7 @@ import {
   clickSettingsSwitch,
   createTabPage,
   expandSettingsSection,
+  getChromeTabs,
   getDownload,
   getSyncVaultStats,
   hoverCardAction,
@@ -17,6 +18,7 @@ import {
   readLocalStorage,
   readSyncSettings,
   readSyncStorage,
+  readSyncVaultTitles,
   rightClickCardAction,
   routeHtmlPage,
   saveLiveTabToVault,
@@ -88,6 +90,8 @@ test.describe('Vault sync, quota, and frozen state', () => {
 
       const local = await readLocalStorage<Array<{ title?: string }>>(serviceWorker, 'vault_local');
       expect(local?.some((item) => item.title === 'E2E Compressed Save')).toBe(true);
+      const syncTitles = await readSyncVaultTitles(serviceWorker);
+      expect(syncTitles).toContain('E2E Compressed Save');
       const settings = await readSyncSettings(serviceWorker);
       expect(settings.vaultSyncEnabled).not.toBe(false);
       const stats = await getSyncVaultStats(serviceWorker);
@@ -242,10 +246,10 @@ test.describe('Vault sync, quota, and frozen state', () => {
 
       const importedTab = await waitForTab(serviceWorker, (tab) => tab.url === url, 'imported frozen tab not found');
       await expect.poll(async () => {
-        const tabs = await serviceWorker.evaluate(async () => chrome.tabs.query({}));
+        const tabs = await getChromeTabs(serviceWorker);
         return tabs.find((tab) => tab.id === importedTab.id)?.discarded ?? false;
       }, { timeout: 15_000 }).toBe(true);
-      const tabs = await serviceWorker.evaluate(async () => chrome.tabs.query({}));
+      const tabs = await getChromeTabs(serviceWorker);
       const current = tabs.find((tab) => tab.id === importedTab.id);
       expect(current?.url).toBe(url);
       expect(current?.url).not.toBe('about:blank');
@@ -270,10 +274,10 @@ test.describe('Vault sync, quota, and frozen state', () => {
 
       await rightClickCardAction(dashboard, 'E2E Freeze Save', 'FREEZE');
       await expect.poll(async () => {
-        const tabs = await serviceWorker.evaluate(async () => chrome.tabs.query({}));
+        const tabs = await getChromeTabs(serviceWorker);
         return tabs.find((tab) => tab.title === 'E2E Freeze Save')?.discarded ?? false;
       }, { timeout: 10_000 }).toBe(true);
-      const tabsBeforeSave = await serviceWorker.evaluate(async () => chrome.tabs.query({}));
+      const tabsBeforeSave = await getChromeTabs(serviceWorker);
       const originalTab = tabsBeforeSave.find((tab) => tab.title === 'E2E Freeze Save');
       expect(originalTab?.id).toBeDefined();
 
@@ -291,11 +295,11 @@ test.describe('Vault sync, quota, and frozen state', () => {
         tab.url === targetUrl && tab.id !== originalTab?.id,
       'restored frozen tab not found');
       await expect.poll(async () => {
-        const tabs = await serviceWorker.evaluate(async () => chrome.tabs.query({}));
+        const tabs = await getChromeTabs(serviceWorker);
         const current = tabs.find((tab) => tab.id === restoredTab.id);
         return Boolean(current && current.discarded === true && current.url === targetUrl);
       }, { timeout: 15_000 }).toBe(true);
-      const finalTabs = await serviceWorker.evaluate(async () => chrome.tabs.query({}));
+      const finalTabs = await getChromeTabs(serviceWorker);
       const restored = finalTabs.find((tab) => tab.id === restoredTab.id);
       expect(restored?.url).toBe(targetUrl);
       expect(restored?.url).not.toBe('about:blank');
@@ -391,7 +395,7 @@ test.describe('Vault sync, quota, and frozen state', () => {
 
       await rightClickCardAction(dashboard, 'E2E No Frozen Save', 'FREEZE');
       await expect.poll(async () => {
-        const tabs = await serviceWorker.evaluate(async () => chrome.tabs.query({}));
+        const tabs = await getChromeTabs(serviceWorker);
         return tabs.find((tab) => tab.title === 'E2E No Frozen Save')?.discarded ?? false;
       }, { timeout: 10_000 }).toBe(true);
 
