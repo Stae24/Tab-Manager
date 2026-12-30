@@ -16,7 +16,7 @@ import { tabService } from '../services/tabService';
 
 const { ungroupTab, discardTabs, duplicateIsland, closeTabs } = tabService;
 import { useStore, parseNumericId } from '../store/useStore';
-import { VIRTUAL_ROW_ESTIMATE_SIZE, Z_INDEX_SCALE, GROUP_TAB_PADDING_X_DEFAULT, GROUP_TAB_PADDING_TOP_DEFAULT, GROUP_TAB_PADDING_BOTTOM_DEFAULT, GROUP_TAB_GAP_DEFAULT, GROUP_HEADER_GAP_DEFAULT, GROUP_BORDER_WIDTH_DEFAULT } from '../constants';
+import { VIRTUAL_ROW_ESTIMATE_SIZE, Z_INDEX_SCALE, GROUP_TAB_PADDING_X_DEFAULT, GROUP_TAB_PADDING_TOP_DEFAULT, GROUP_TAB_PADDING_BOTTOM_DEFAULT, TAB_GAP_DEFAULT, GROUP_HEADER_GAP_DEFAULT, GROUP_BORDER_WIDTH_DEFAULT } from '../constants';
 import { getGroupHeaderPadding } from '../utils/spacingHelpers';
 import { logger } from '../utils/logger';
 import { isIsland } from '../store/utils';
@@ -76,7 +76,7 @@ export const Island: React.FC<IslandProps> = React.memo(({
   const groupTabPaddingX = appearanceSettings.groupTabPaddingX ?? GROUP_TAB_PADDING_X_DEFAULT;
   const groupTabPaddingTop = appearanceSettings.groupTabPaddingTop ?? GROUP_TAB_PADDING_TOP_DEFAULT;
   const groupTabPaddingBottom = appearanceSettings.groupTabPaddingBottom ?? GROUP_TAB_PADDING_BOTTOM_DEFAULT;
-  const groupTabGap = appearanceSettings.groupTabGap ?? GROUP_TAB_GAP_DEFAULT;
+  const tabGap = appearanceSettings.tabGap ?? TAB_GAP_DEFAULT;
   const groupHeaderGap = appearanceSettings.groupHeaderGap ?? GROUP_HEADER_GAP_DEFAULT;
   const groupBorderWidth = appearanceSettings.groupBorderWidth ?? GROUP_BORDER_WIDTH_DEFAULT;
   const groupHeaderPaddingDefaults = getGroupHeaderPadding(appearanceSettings.compactGroupHeaders);
@@ -575,7 +575,7 @@ export const Island: React.FC<IslandProps> = React.memo(({
           )}
           style={{ borderColor: `${borderColor}33`, borderBottomColor: borderColor, paddingLeft: groupTabPaddingX, paddingRight: groupTabPaddingX, paddingTop: groupTabPaddingTop, paddingBottom: groupTabPaddingBottom, borderLeftWidth: groupBorderWidth, borderRightWidth: groupBorderWidth, borderBottomWidth: groupBorderWidth }}
         >
-          <div className="flex flex-col relative" style={{ gap: groupTabGap }}>
+          <div className="flex flex-col relative" style={{ gap: tabGap }}>
             <SortableContext items={(island.tabs || []).map(t => t.id)} strategy={verticalListSortingStrategy}>
               {(island.tabs || []).map((tab) => (
                 <TabCard
@@ -603,7 +603,7 @@ export const Island: React.FC<IslandProps> = React.memo(({
           )}
           style={{ borderColor: `${borderColor}33`, paddingLeft: groupTabPaddingX, paddingRight: groupTabPaddingX, paddingTop: groupTabPaddingTop, paddingBottom: groupTabPaddingBottom, borderLeftWidth: groupBorderWidth, borderRightWidth: groupBorderWidth, borderBottomWidth: groupBorderWidth }}
         >
-          <div className="flex flex-col" style={{ gap: groupTabGap }}>
+          <div className="flex flex-col" style={{ gap: tabGap }}>
             {(island.tabs || []).map((tab) => (
               <TabCard
                 key={tab.id}

@@ -222,6 +222,7 @@ export interface AppearanceSettings {
   searchBarMinWidth?: number;
   searchBarFontSize?: number;
   searchBarIconSize?: number;
+  /** @deprecated The group tab gap now uses tabGap. Kept for saved settings compatibility. */
   groupTabGap?: number;
   groupHeaderPaddingTop?: number;
   groupHeaderPaddingBottom?: number;

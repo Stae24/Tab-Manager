@@ -158,10 +158,6 @@ import {
     SEARCH_BAR_ICON_SIZE_MAX,
     SEARCH_BAR_ICON_SIZE_DEFAULT,
     SEARCH_BAR_ICON_SIZE_STEP,
-    GROUP_TAB_GAP_MIN,
-    GROUP_TAB_GAP_MAX,
-    GROUP_TAB_GAP_DEFAULT,
-    GROUP_TAB_GAP_STEP,
     GROUP_HEADER_PADDING_TOP_MIN,
     GROUP_HEADER_PADDING_TOP_MAX,
     GROUP_HEADER_PADDING_TOP_STEP,
@@ -352,7 +348,6 @@ export const SETTING_SECTIONS: SettingSection[] = [
             { id: 'group-tab-padding-x', label: 'Group Tab Padding Left/Right', keywords: ['group', 'island', 'tab', 'padding', 'left', 'right', 'horizontal', 'spacing'] },
             { id: 'group-tab-padding-top', label: 'Group Tab Padding Top', keywords: ['group', 'island', 'tab', 'padding', 'top', 'vertical', 'spacing'] },
             { id: 'group-tab-padding-bottom', label: 'Group Tab Padding Bottom', keywords: ['group', 'island', 'tab', 'padding', 'bottom', 'vertical', 'spacing'] },
-            { id: 'group-tab-gap', label: 'Group Tab Gap', keywords: ['group', 'island', 'tab', 'gap', 'spacing'] },
             { id: 'group-header-padding-top', label: 'Group Header Padding Top', keywords: ['group', 'header', 'padding', 'top'] },
             { id: 'group-header-padding-bottom', label: 'Group Header Padding Bottom', keywords: ['group', 'header', 'padding', 'bottom'] },
             { id: 'group-header-padding-left', label: 'Group Header Padding Left', keywords: ['group', 'header', 'padding', 'left'] },
@@ -989,15 +984,6 @@ export const LayoutTab: React.FC<LayoutTabProps> = ({
                         displayValue={`${appearanceSettings.groupTabPaddingBottom ?? GROUP_TAB_PADDING_BOTTOM_DEFAULT}px`}
                     />
                     <div className="text-[10px] text-gx-muted font-bold tracking-widest uppercase">Group Look</div>
-                    <Slider
-                        value={appearanceSettings.groupTabGap ?? GROUP_TAB_GAP_DEFAULT}
-                        onChange={(value) => setAppearanceSettings({ groupTabGap: value })}
-                        min={GROUP_TAB_GAP_MIN}
-                        max={GROUP_TAB_GAP_MAX}
-                        step={GROUP_TAB_GAP_STEP}
-                        label="Group Tab Gap"
-                        displayValue={`${appearanceSettings.groupTabGap ?? GROUP_TAB_GAP_DEFAULT}px`}
-                    />
                     <Slider
                         value={appearanceSettings.groupBorderWidth ?? GROUP_BORDER_WIDTH_DEFAULT}
                         onChange={(value) => setAppearanceSettings({ groupBorderWidth: value })}

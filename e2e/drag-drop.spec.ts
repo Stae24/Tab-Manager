@@ -16,7 +16,6 @@ import {
   waitForTitle,
 } from './helpers';
 
-const DEFAULT_GROUP_TAB_GAP = 4;
 const TAB_GAP_MATRIX = [0, 8, 16] as const;
 
 type AppearancePatch = Record<string, unknown>;
@@ -65,7 +64,6 @@ async function runUiScaleDragScenario(
   await applySettingsAndReload(dashboard, sw, {
     uiScale,
     tabGap: 8,
-    groupTabGap: DEFAULT_GROUP_TAB_GAP,
   });
   if (uiScale > 1) {
     await dashboard.setViewportSize({ width: 1280, height: 1200 });
@@ -540,13 +538,11 @@ async function runSeamAndCrossGroupScenario(
   options: {
     prefix: string;
     tabGap: number;
-    groupTabGap?: number;
     tabDensity?: 'minified' | 'spacious';
   }
 ) {
-  const { prefix, tabGap, groupTabGap, tabDensity } = options;
+  const { prefix, tabGap, tabDensity } = options;
   const settings: AppearancePatch = { tabGap };
-  if (groupTabGap !== undefined) settings.groupTabGap = groupTabGap;
   if (tabDensity !== undefined) settings.tabDensity = tabDensity;
   await applySettingsAndReload(dashboard, sw, settings);
 
@@ -602,8 +598,7 @@ async function runSeamAndCrossGroupScenario(
     tabGap,
   });
 
-  const allowedHeightDelta = Math.max(0, tabGap - (groupTabGap ?? DEFAULT_GROUP_TAB_GAP)) + 4;
-  expect(sampled.maxListHeight - sampled.baselineListHeight).toBeLessThanOrEqual(allowedHeightDelta);
+  expect(sampled.maxListHeight - sampled.baselineListHeight).toBeLessThanOrEqual(4);
 
   expectSeamPreview(sampled);
 
@@ -849,7 +844,7 @@ async function activePlacement(dashboard: Page, panel: 'live' | 'vault', activeI
 }
 
 const CORE_FORMAT_VARIANTS: Array<{ name: string; settings: Record<string, unknown> }> = [
-  { name: 'gap0-minified', settings: { tabGap: 0, groupTabGap: 0, tabDensity: 'minified' } },
+  { name: 'gap0-minified', settings: { tabGap: 0, tabDensity: 'minified' } },
   { name: 'gap0-compact', settings: { tabGap: 0, tabDensity: 'compact' } },
 ];
 
@@ -1290,7 +1285,7 @@ test.describe('Drag and drop', () => {
       return (window as unknown as Record<string, unknown>).__maxListHeight as number;
     });
 
-    // Only the difference between tabGap (16px) and groupTabGap (4px) = 12px is allowed (plus 4px slack);
+    // tabGap applies to both root rows and group rows, so the height stays within a small slack;
     // an extra tab height (+40px or more) means the gap pushed items down while the tab was still in Group A.
     expect(maxListHeight - baselineListHeight).toBeLessThanOrEqual(16);
 
@@ -1433,19 +1428,17 @@ test.describe('Drag and drop', () => {
     });
   }
 
-  test('72 keeps seam drop and height stability with tabGap 0 and groupTabGap 16', async ({ context, serviceWorker, dashboard }) => {
+  test('72 keeps seam drop and height stability with tabGap 0 for group and root rows', async ({ context, serviceWorker, dashboard }) => {
     await runSeamAndCrossGroupScenario(dashboard, serviceWorker, context, {
-      prefix: 'E2E Inverse A',
+      prefix: 'E2E Zero Gap',
       tabGap: 0,
-      groupTabGap: 16,
     });
   });
 
-  test('73 keeps seam drop and height stability with tabGap 16 and groupTabGap 0', async ({ context, serviceWorker, dashboard }) => {
+  test('73 keeps seam drop and height stability with tabGap 16 for group and root rows', async ({ context, serviceWorker, dashboard }) => {
     await runSeamAndCrossGroupScenario(dashboard, serviceWorker, context, {
-      prefix: 'E2E Inverse B',
+      prefix: 'E2E Wide Gap',
       tabGap: 16,
-      groupTabGap: 0,
     });
   });
 
@@ -1556,8 +1549,7 @@ test.describe('Drag and drop', () => {
     });
     expectSeamPreview(sampled);
 
-    const allowedHeightDelta = Math.max(0, 8 - DEFAULT_GROUP_TAB_GAP) + 4;
-    expect(sampled.maxListHeight - sampled.baselineListHeight).toBeLessThanOrEqual(allowedHeightDelta);
+    expect(sampled.maxListHeight - sampled.baselineListHeight).toBeLessThanOrEqual(4);
 
     await expect.poll(async () => {
       const tabs = await getChromeTabs(serviceWorker);
@@ -1608,8 +1600,7 @@ test.describe('Drag and drop', () => {
     });
     expectSeamPreview(sampled);
 
-    const allowedHeightDelta = Math.max(0, 16 - DEFAULT_GROUP_TAB_GAP) + 4;
-    expect(sampled.maxListHeight - sampled.baselineListHeight).toBeLessThanOrEqual(allowedHeightDelta);
+    expect(sampled.maxListHeight - sampled.baselineListHeight).toBeLessThanOrEqual(4);
 
     await expect.poll(async () => {
       const items = await readLocalStorage<Array<{ id?: string; tabs?: Array<{ id?: string }> }>>(
@@ -1636,7 +1627,7 @@ test.describe('Drag and drop', () => {
 
   for (const gap of GROUP_BOTTOM_TAB_GAPS) {
     test(`78 (${gap}) enters a group at its bottom border without oscillation, overlap, or height spikes`, async ({ context, serviceWorker, dashboard }) => {
-      await applySettingsAndReload(dashboard, serviceWorker, { tabGap: gap, groupTabGap: DEFAULT_GROUP_TAB_GAP });
+      await applySettingsAndReload(dashboard, serviceWorker, { tabGap: gap });
       const prefix = `E2E Enter ${gap}`;
       const groupTitle = `${prefix} Group`;
       const g1Title = `${prefix} G1`;
@@ -1690,7 +1681,7 @@ test.describe('Drag and drop', () => {
 
       const stats = await stopGroupBorderSampler(dashboard);
       const finalHeight = await getListHeight(dashboard, '#live-dropzone div.relative.shrink-0');
-      const expectedFinal = baseline + (DEFAULT_GROUP_TAB_GAP - gap);
+      const expectedFinal = baseline;
 
       expect(stats.frames).toBeGreaterThan(0);
       expect(Math.abs(finalHeight - expectedFinal)).toBeLessThanOrEqual(2);
@@ -1723,7 +1714,7 @@ test.describe('Drag and drop', () => {
 
   for (const gap of GROUP_BOTTOM_TAB_GAPS) {
     test(`79 (${gap}) exits a group across its bottom border without oscillation, overlap, or extra space`, async ({ context, serviceWorker, dashboard }) => {
-      await applySettingsAndReload(dashboard, serviceWorker, { tabGap: gap, groupTabGap: DEFAULT_GROUP_TAB_GAP });
+      await applySettingsAndReload(dashboard, serviceWorker, { tabGap: gap });
       const prefix = `E2E Exit ${gap}`;
       const groupTitle = `${prefix} Group`;
       const g1Title = `${prefix} G1`;
@@ -1771,7 +1762,7 @@ test.describe('Drag and drop', () => {
 
       const stats = await stopGroupBorderSampler(dashboard);
       const finalHeight = await getListHeight(dashboard, '#live-dropzone div.relative.shrink-0');
-      const expectedFinal = baseline + (gap - DEFAULT_GROUP_TAB_GAP);
+      const expectedFinal = baseline;
 
       expect(stats.frames).toBeGreaterThan(0);
       expect(Math.abs(finalHeight - expectedFinal)).toBeLessThanOrEqual(2);
@@ -1862,7 +1853,7 @@ test.describe('Drag and drop', () => {
   }
 
   test('81 reorders tabs inside a group under pointer jitter without oscillation or height changes', async ({ context, serviceWorker, dashboard }) => {
-    await applySettingsAndReload(dashboard, serviceWorker, { tabGap: 2, groupTabGap: DEFAULT_GROUP_TAB_GAP });
+    await applySettingsAndReload(dashboard, serviceWorker, { tabGap: 2 });
     const groupTitle = 'E2E Inner Group';
     const g1Title = 'E2E Inner G1';
     const g2Title = 'E2E Inner G2';
@@ -1986,7 +1977,7 @@ test.describe('Drag and drop', () => {
 
     const stats = await stopGroupBorderSampler(dashboard);
     const finalHeight = await getListHeight(dashboard, '#vault-dropzone div.relative.shrink-0');
-    const expectedFinal = baseline + (DEFAULT_GROUP_TAB_GAP - 2);
+    const expectedFinal = baseline;
     expect(stats.frames).toBeGreaterThan(0);
     expect(Math.abs(finalHeight - expectedFinal)).toBeLessThanOrEqual(2);
     expect(stats.minListHeight).toBeGreaterThanOrEqual(Math.min(baseline, expectedFinal) - 1.5);
@@ -2015,7 +2006,7 @@ test.describe('Drag and drop', () => {
     expect(items?.some((item) => item.id === 'vault-enter-v')).toBe(true);
   });
   test('91 dragging a group tab downward exits before the next tab on every frame', async ({ context, serviceWorker, dashboard }) => {
-    await applySettingsAndReload(dashboard, serviceWorker, { tabGap: 8, groupTabGap: DEFAULT_GROUP_TAB_GAP });
+    await applySettingsAndReload(dashboard, serviceWorker, { tabGap: 8 });
     const g1Title = 'E2E Frame Exit G1';
     const g2Title = 'E2E Frame Exit G2';
     const vTitle = 'E2E Frame Exit V';
@@ -2172,7 +2163,7 @@ test.describe('Drag and drop', () => {
   });
 
   test('92 root tab enters an expanded group one pixel inside its bottom border', async ({ context, serviceWorker, dashboard }) => {
-    await applySettingsAndReload(dashboard, serviceWorker, { tabGap: 8, groupTabGap: DEFAULT_GROUP_TAB_GAP });
+    await applySettingsAndReload(dashboard, serviceWorker, { tabGap: 8 });
     const g1Title = 'E2E Border Enter G1';
     const g2Title = 'E2E Border Enter G2';
     const uTitle = 'E2E Border Enter U';
@@ -2269,7 +2260,6 @@ test.describe('Drag and drop', () => {
   test('93 1px pointer sweep over group and root rows stays monotonic with minified density and zero gaps', async ({ context, serviceWorker, dashboard }) => {
     await applySettingsAndReload(dashboard, serviceWorker, {
       tabGap: 0,
-      groupTabGap: 0,
       tabDensity: 'minified',
     });
     const g1Title = 'E2E Sweep G1';
@@ -2428,7 +2418,7 @@ test.describe('Drag and drop', () => {
   });
 
   test('94 pointer drags suppress sibling sortable transforms and keep layout stable', async ({ context, serviceWorker, dashboard }) => {
-    await applySettingsAndReload(dashboard, serviceWorker, { tabGap: 8, groupTabGap: DEFAULT_GROUP_TAB_GAP });
+    await applySettingsAndReload(dashboard, serviceWorker, { tabGap: 8 });
     const g1Title = 'E2E Stable Transform G1';
     const g2Title = 'E2E Stable Transform G2';
     const aTitle = 'E2E Stable Transform A';
@@ -2531,7 +2521,7 @@ test.describe('Drag and drop', () => {
         makeVaultTab('vault-indicator-tab-1', 'E2E Indicator V1', 'https://vault-indicator-1.test/'),
       ]),
       makeVaultTab('vault-indicator-tab-2', 'E2E Indicator V2', 'https://vault-indicator-2.test/'),
-    ], { tabGap: 8, groupTabGap: DEFAULT_GROUP_TAB_GAP });
+    ], { tabGap: 8 });
     await dashboard.reload();
     await dashboard.waitForLoadState('domcontentloaded');
     await expect(dashboard.locator('#vault-dropzone').getByText('E2E Indicator Vault Group').first()).toBeVisible({ timeout: 10_000 });
@@ -2879,10 +2869,9 @@ test.describe('Drag and drop', () => {
     }, { timeout: 10_000 }).toBe(true);
   });
 
-  test('100 drag targeting works with compact density, compact headers, custom padding, zero tab gap and max group gap', async ({ context, serviceWorker, dashboard }) => {
+  test('100 drag targeting works with compact density, compact headers, custom padding and zero tab gap', async ({ context, serviceWorker, dashboard }) => {
     await applySettingsAndReload(dashboard, serviceWorker, {
       tabGap: 0,
-      groupTabGap: 16,
       tabDensity: 'compact',
       compactGroupHeaders: true,
       tabPaddingTop: 2,
@@ -3189,7 +3178,6 @@ test.describe('Drag and drop', () => {
       makeVaultTab('vault-cfg-loose', 'E2E Vault Cfg Loose', 'https://vault-cfg-loose.test/'),
     ], {
       tabGap: 16,
-      groupTabGap: 0,
       tabDensity: 'compact',
       compactGroupHeaders: true,
       tabPaddingTop: 2,
@@ -3485,7 +3473,7 @@ test.describe('Drag and drop', () => {
         makeVaultTab('vault-slot-g1', 'E2E Slot Vault G1', 'https://vault-slot-g1.test/'),
       ]),
       makeVaultTab('vault-slot-loose', 'E2E Slot Vault Loose', 'https://vault-slot-loose.test/'),
-    ], { tabGap: 8, groupTabGap: DEFAULT_GROUP_TAB_GAP });
+    ], { tabGap: 8 });
     await dashboard.reload();
     await dashboard.waitForLoadState('domcontentloaded');
     await expect(dashboard.locator('#vault-dropzone').getByText('E2E Slot Vault Loose', { exact: true })).toBeVisible({ timeout: 10_000 });
@@ -3528,7 +3516,7 @@ test.describe('Drag and drop', () => {
         makeVaultTab('vault-in-g2', 'E2E In Vault G2', 'https://in-vault-g2.test/'),
       ]),
       makeVaultTab('vault-in-loose', 'E2E In Vault Loose', 'https://in-vault-loose.test/'),
-    ], { tabGap: 8, groupTabGap: DEFAULT_GROUP_TAB_GAP });
+    ], { tabGap: 8 });
     await dashboard.reload();
     await dashboard.waitForLoadState('domcontentloaded');
     await expect(dashboard.locator('#vault-dropzone').getByText('E2E In Vault G2', { exact: true })).toBeVisible({ timeout: 10_000 });
@@ -3570,7 +3558,7 @@ test.describe('Drag and drop', () => {
         makeVaultTab('vault-out-g1', 'E2E Out Vault G1', 'https://out-vault-g1.test/'),
       ]),
       makeVaultTab('vault-out-tab', 'E2E Out Vault Tab', 'https://out-vault-tab.test/'),
-    ], { tabGap: 8, groupTabGap: DEFAULT_GROUP_TAB_GAP });
+    ], { tabGap: 8 });
     await dashboard.reload();
     await dashboard.waitForLoadState('domcontentloaded');
     await expect(dashboard.locator('#vault-dropzone').getByText('E2E Out Vault Tab', { exact: true })).toBeVisible({ timeout: 10_000 });
@@ -3617,7 +3605,7 @@ test.describe('Drag and drop', () => {
     await seedLocalVault(serviceWorker, [
       makeVaultTab('vault-join-tab', 'E2E Join Vault Tab', 'https://join-group-vault.test/'),
       makeVaultTab('vault-join-loose', 'E2E Join Vault Loose', 'https://join-vault-loose.test/'),
-    ], { tabGap: 8, groupTabGap: DEFAULT_GROUP_TAB_GAP });
+    ], { tabGap: 8 });
     await dashboard.reload();
     await dashboard.waitForLoadState('domcontentloaded');
     await expect(dashboard.locator('#vault-dropzone').getByText('E2E Join Vault Tab', { exact: true })).toBeVisible({ timeout: 10_000 });
@@ -3681,7 +3669,7 @@ test.describe('Drag and drop', () => {
       ]),
       makeVaultTab('vault-cross-loose', 'E2E Cross Vault Loose', 'https://cross-vault-loose.test/'),
       makeVaultTab('vault-cross-end', 'E2E Cross Vault End', 'https://cross-vault-end.test/'),
-    ], { tabGap: 8, groupTabGap: DEFAULT_GROUP_TAB_GAP });
+    ], { tabGap: 8 });
     await dashboard.reload();
     await dashboard.waitForLoadState('domcontentloaded');
     await expect(dashboard.locator('#vault-dropzone').getByText('E2E Cross Vault End', { exact: true })).toBeVisible({ timeout: 10_000 });
@@ -3731,7 +3719,7 @@ test.describe('Drag and drop', () => {
         makeVaultTab('vault-head-v2', 'E2E Head Vault V2', 'https://head-vault-v2.test/'),
       ]),
       makeVaultTab('vault-head-loose', 'E2E Head Vault Loose', 'https://head-vault-loose.test/'),
-    ], { tabGap: 8, groupTabGap: DEFAULT_GROUP_TAB_GAP });
+    ], { tabGap: 8 });
     await dashboard.reload();
     await dashboard.waitForLoadState('domcontentloaded');
     await expect(dashboard.locator('#vault-dropzone').getByText('E2E Vault Head Group').first()).toBeVisible({ timeout: 10_000 });
@@ -4320,7 +4308,6 @@ test.describe('Drag and drop', () => {
   test('117 extreme layout settings keep drag targeting and drops correct', async ({ context, serviceWorker, dashboard }) => {
     const extremeSettings = {
       tabGap: 0,
-      groupTabGap: 0,
       tabDensity: 'minified',
       compactGroupHeaders: true,
       tabPaddingTop: 0,

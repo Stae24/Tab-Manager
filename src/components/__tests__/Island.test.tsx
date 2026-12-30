@@ -34,7 +34,7 @@ const mockStore = {
     groupTabPaddingX: undefined as number | undefined,
     groupTabPaddingTop: undefined as number | undefined,
     groupTabPaddingBottom: undefined as number | undefined,
-    groupTabGap: undefined as number | undefined,
+    tabGap: undefined as number | undefined,
     groupHeaderPaddingTop: undefined as number | undefined,
     groupHeaderPaddingBottom: undefined as number | undefined,
     groupHeaderPaddingLeft: undefined as number | undefined,
@@ -147,7 +147,7 @@ describe('Island', () => {
     mockStore.appearanceSettings.groupTabPaddingX = undefined;
     mockStore.appearanceSettings.groupTabPaddingTop = undefined;
     mockStore.appearanceSettings.groupTabPaddingBottom = undefined;
-    mockStore.appearanceSettings.groupTabGap = undefined;
+    mockStore.appearanceSettings.tabGap = undefined;
     mockStore.appearanceSettings.groupHeaderPaddingTop = undefined;
     mockStore.appearanceSettings.groupHeaderPaddingBottom = undefined;
     mockStore.appearanceSettings.groupHeaderPaddingLeft = undefined;
@@ -638,8 +638,8 @@ describe('Island', () => {
       expect(overlayContainer.style.paddingBottom).toBe('4px');
     });
 
-    it('applies custom group tab gap, header padding, header gap, and border width', () => {
-      mockStore.appearanceSettings.groupTabGap = 10;
+    it('applies tabGap to the inner group gap, plus header padding, header gap, and border width', () => {
+      mockStore.appearanceSettings.tabGap = 10;
       mockStore.appearanceSettings.groupHeaderPaddingTop = 5;
       mockStore.appearanceSettings.groupHeaderPaddingBottom = 6;
       mockStore.appearanceSettings.groupHeaderPaddingLeft = 14;
