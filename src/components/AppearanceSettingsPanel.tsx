@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { cn } from '../utils/cn';
 import { useStore, defaultAppearanceSettings } from '../store/useStore';
+import { logger } from '../utils/logger';
 import {
   SETTINGS_PANEL_MIN_WIDTH,
   SETTINGS_PANEL_MAX_WIDTH,
@@ -80,6 +81,7 @@ export const AppearanceSettingsPanel: React.FC<AppearanceSettingsPanelProps> = (
   const clearVaultFrozenState = useStore((state) => state.clearVaultFrozenState);
   const settingsPanelWidth = useStore((state) => state.settingsPanelWidth);
   const setSettingsPanelWidth = useStore((state) => state.setSettingsPanelWidth);
+  const showHistoryToast = useStore((state) => state.showHistoryToast);
 
   const blurValue = appearanceSettings.settingsBackgroundBlur ?? 0;
   const opacityValue = appearanceSettings.settingsBackgroundOpacity ?? 0;
@@ -105,6 +107,7 @@ export const AppearanceSettingsPanel: React.FC<AppearanceSettingsPanelProps> = (
   const priorExpandedRef = useRef<Set<string> | null>(null);
   const pendingExpansionRef = useRef<string | null>(null);
   const expandedSectionsRef = useRef(expandedSections);
+  const isResettingRef = useRef(false);
 
   useEffect(() => {
     expandedSectionsRef.current = expandedSections;
@@ -210,6 +213,34 @@ export const AppearanceSettingsPanel: React.FC<AppearanceSettingsPanelProps> = (
 
   const handleClose = () => {
     onClose();
+  };
+
+  const handleResetToDefaults = async () => {
+    if (isResettingRef.current) return;
+    isResettingRef.current = true;
+    try {
+      const { vaultSyncEnabled: defaultSyncEnabled, ...restDefaults } = defaultAppearanceSettings;
+      setAppearanceSettings(restDefaults);
+      if (appearanceSettings.vaultSyncEnabled !== defaultSyncEnabled) {
+        const showResetFailure = () => {
+          if (typeof showHistoryToast === 'function') {
+            showHistoryToast({ kind: 'warning', message: 'Settings were reset, but vault sync could not be changed.' });
+          }
+        };
+        try {
+          const result = await setVaultSyncEnabled(defaultSyncEnabled);
+          if (!result.success) {
+            logger.error('[AppearanceSettingsPanel] Failed to reset vault sync setting:', result.error ?? 'Unknown error');
+            showResetFailure();
+          }
+        } catch (error: unknown) {
+          logger.error('[AppearanceSettingsPanel] Failed to reset vault sync setting:', error);
+          showResetFailure();
+        }
+      }
+    } finally {
+      isResettingRef.current = false;
+    }
   };
 
   const filterSettings = (category: string) => {
@@ -583,7 +614,7 @@ export const AppearanceSettingsPanel: React.FC<AppearanceSettingsPanelProps> = (
               </span>
             </div>
             <button
-              onClick={() => setAppearanceSettings({ ...defaultAppearanceSettings })}
+              onClick={() => { void handleResetToDefaults(); }}
               className="text-[10px] font-bold text-gray-500 hover:text-gx-red transition-all uppercase tracking-wider"
             >
               Reset to Defaults

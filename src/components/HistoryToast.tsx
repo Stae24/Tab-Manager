@@ -40,7 +40,7 @@ export const HistoryToast: React.FC = () => {
       )}
     >
       {icon}
-      <span className="flex-1 truncate">{toast.message}</span>
+      <span className="flex-1 break-words">{toast.message}</span>
       {toast.canUndo && (
         <Button
           type="button"

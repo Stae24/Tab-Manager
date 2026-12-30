@@ -1,6 +1,6 @@
 # Settings Rework Plan (Main)
 
-**Status:** In progress. WP 01 and WP 02 are done; WP 03–05 are not started.
+**Status:** In progress. WP 01–03 are done; WP 04–05 are not started.
 **Date:** 2026-12-29
 **Open work:** Work packages 01–05 below, plus the hidden/legacy settings backlog in [BACKLOG.md](./BACKLOG.md).
 

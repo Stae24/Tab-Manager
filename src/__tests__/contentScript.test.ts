@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleKeyDown, settings, matchesHotkey, isRestrictedPage, initialize } from '../contentScript';
+import { DEFAULT_MANAGER_PAGE_HOTKEY, DEFAULT_SIDEBAR_TOGGLE_HOTKEY } from '../utils/hotkeys';
 
 describe('contentScript', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         // Default settings
-        settings.sidebarToggleHotkey = { code: 'Space', ctrl: true, meta: true, alt: false, shift: true };
-        settings.managerPageHotkey = { code: 'KeyM', ctrl: true, meta: true, alt: false, shift: true };
+        settings.sidebarToggleHotkey = { ...DEFAULT_SIDEBAR_TOGGLE_HOTKEY };
+        settings.managerPageHotkey = { ...DEFAULT_MANAGER_PAGE_HOTKEY };
     });
 
     describe('matchesHotkey', () => {
@@ -55,10 +56,10 @@ describe('contentScript', () => {
         it('should send OPEN_MANAGER_PAGE for manager hotkey', () => {
             const event = new KeyboardEvent('keydown', {
                 code: 'KeyM',
-                ctrlKey: true,
-                metaKey: true,
+                ctrlKey: false,
+                metaKey: false,
                 shiftKey: true,
-                altKey: false
+                altKey: true
             });
             const preventDefaultSpy = vi.spyOn(event, 'preventDefault');
 
@@ -87,9 +88,9 @@ describe('contentScript', () => {
             document.body.appendChild(input);
             const event = new KeyboardEvent('keydown', {
                 code: 'KeyM',
-                ctrlKey: true,
+                ctrlKey: false,
                 shiftKey: true,
-                altKey: false,
+                altKey: true,
                 bubbles: true,
             });
             input.dispatchEvent(event);

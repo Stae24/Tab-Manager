@@ -1,9 +1,10 @@
 import React from 'react';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AppearanceSettingsPanel } from '../AppearanceSettingsPanel';
 import { useStore, defaultAppearanceSettings } from '../../store/useStore';
+import { logger } from '../../utils/logger';
 
 vi.mock('../../store/useStore', () => ({
     useStore: vi.fn(),
@@ -41,7 +42,8 @@ vi.mock('../../store/useStore', () => ({
         sidebarWidthPx: 300,
         sidebarWidthMaxPct: 40,
         sidebarToggleHotkey: { code: 'Space', ctrl: true, meta: true, alt: false, shift: true },
-        managerPageHotkey: { code: 'KeyM', ctrl: true, meta: true, alt: false, shift: true },
+        managerPageHotkey: { code: 'KeyM', ctrl: false, meta: false, alt: true, shift: true },
+        hotkeyDefaultsVersion: 1,
         debugMode: false,
     }
 }));
@@ -56,18 +58,24 @@ describe('AppearanceSettingsPanel', () => {
     const mockSetAppearanceSettings = vi.fn();
     const mockSetSettingsPanelWidth = vi.fn();
     const mockOnClose = vi.fn();
+    const mockSetVaultSyncEnabled = vi.fn();
+    const mockShowHistoryToast = vi.fn();
+    let appearanceState: typeof defaultAppearanceSettings;
 
     beforeEach(() => {
         vi.clearAllMocks();
         Element.prototype.scrollIntoView = vi.fn();
+        appearanceState = defaultAppearanceSettings;
+        mockSetVaultSyncEnabled.mockReset().mockResolvedValue({ success: true });
         asMock(useStore).mockImplementation((selector: any) => {
             const state = {
-                appearanceSettings: defaultAppearanceSettings,
+                appearanceSettings: appearanceState,
                 setAppearanceSettings: mockSetAppearanceSettings,
                 vaultQuota: { used: 0, total: 100 },
-                setVaultSyncEnabled: vi.fn(),
+                setVaultSyncEnabled: mockSetVaultSyncEnabled,
                 settingsPanelWidth: 400,
                 setSettingsPanelWidth: mockSetSettingsPanelWidth,
+                showHistoryToast: mockShowHistoryToast,
             };
             return selector(state);
         });
@@ -213,6 +221,69 @@ describe('AppearanceSettingsPanel', () => {
         fireEvent.change(screen.getByPlaceholderText(/search settings/i), { target: { value: 'zzzznotreal' } });
 
         expect(screen.getByText(/No settings found/)).toBeInTheDocument();
+    });
+
+    it('resets non-sync settings and enables vault sync through the service when sync is off', async () => {
+        appearanceState = { ...defaultAppearanceSettings, vaultSyncEnabled: false };
+        render(<AppearanceSettingsPanel isOpen={true} onClose={mockOnClose} />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Reset to Defaults' }));
+
+        await waitFor(() => expect(mockSetVaultSyncEnabled).toHaveBeenCalledWith(true));
+        const resetPayload = mockSetAppearanceSettings.mock.calls[0][0] as Record<string, unknown>;
+        expect(resetPayload).not.toHaveProperty('vaultSyncEnabled');
+        expect(resetPayload.theme).toBe('system');
+        expect(mockShowHistoryToast).not.toHaveBeenCalled();
+    });
+
+    it('does not call the vault sync service when sync is already at its default', async () => {
+        appearanceState = { ...defaultAppearanceSettings, vaultSyncEnabled: true };
+        render(<AppearanceSettingsPanel isOpen={true} onClose={mockOnClose} />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Reset to Defaults' }));
+
+        expect(mockSetAppearanceSettings).toHaveBeenCalled();
+        expect(mockSetVaultSyncEnabled).not.toHaveBeenCalled();
+    });
+
+    it('reports a failed vault sync reset and does not force sync on', async () => {
+        const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
+        try {
+            appearanceState = { ...defaultAppearanceSettings, vaultSyncEnabled: false };
+            mockSetVaultSyncEnabled.mockResolvedValueOnce({ success: false, error: 'storage-error' });
+            render(<AppearanceSettingsPanel isOpen={true} onClose={mockOnClose} />);
+
+            fireEvent.click(screen.getByRole('button', { name: 'Reset to Defaults' }));
+
+            await waitFor(() => expect(mockShowHistoryToast).toHaveBeenCalledWith({
+                kind: 'warning',
+                message: expect.stringContaining('vault sync'),
+            }));
+            const resetPayload = mockSetAppearanceSettings.mock.calls[0][0] as Record<string, unknown>;
+            expect(resetPayload).not.toHaveProperty('vaultSyncEnabled');
+            expect(errorSpy).toHaveBeenCalled();
+        } finally {
+            errorSpy.mockRestore();
+        }
+    });
+
+    it('reports a thrown vault sync reset error', async () => {
+        const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {});
+        try {
+            appearanceState = { ...defaultAppearanceSettings, vaultSyncEnabled: false };
+            mockSetVaultSyncEnabled.mockRejectedValueOnce(new Error('boom'));
+            render(<AppearanceSettingsPanel isOpen={true} onClose={mockOnClose} />);
+
+            fireEvent.click(screen.getByRole('button', { name: 'Reset to Defaults' }));
+
+            await waitFor(() => expect(mockShowHistoryToast).toHaveBeenCalledWith({
+                kind: 'warning',
+                message: expect.stringContaining('vault sync'),
+            }));
+            expect(errorSpy).toHaveBeenCalled();
+        } finally {
+            errorSpy.mockRestore();
+        }
     });
 
     it('should handle closing', () => {

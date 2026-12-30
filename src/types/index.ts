@@ -255,6 +255,8 @@ export interface AppearanceSettings {
   sidebarWidthMaxPct?: number;
   sidebarToggleHotkey: HotkeyBinding;
   managerPageHotkey: HotkeyBinding;
+  /** One-time marker used to migrate stored hotkey defaults without overwriting later user choices. */
+  hotkeyDefaultsVersion?: number;
   /**
    * @deprecated Use panelListPaddingX instead.
    * This field will be removed in a future version.

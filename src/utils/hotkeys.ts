@@ -26,7 +26,7 @@ export const DEFAULT_SIDEBAR_TOGGLE_HOTKEY: HotkeyBinding = {
 };
 
 export const DEFAULT_MANAGER_PAGE_HOTKEY: HotkeyBinding = {
-  code: 'KeyM', ctrl: true, meta: true, alt: false, shift: true
+  code: 'KeyM', ctrl: false, meta: false, alt: true, shift: true
 };
 
 export const normalizeHotkeyFromEvent = (event: KeyboardEvent): HotkeyBinding => {

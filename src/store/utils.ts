@@ -2,6 +2,7 @@ import { UniqueIdentifier } from '@dnd-kit/core';
 import { Island, Tab, VaultItem, VaultTab, VaultIsland, AppearanceSettings, LiveItem, HotkeyBinding, AccentMode } from '../types/index';
 import { logger } from '../utils/logger';
 import { storageService } from '../services/storageService';
+import { DEFAULT_SIDEBAR_TOGGLE_HOTKEY, DEFAULT_MANAGER_PAGE_HOTKEY } from '../utils/hotkeys';
 import {
   DEBOUNCE_DEFAULT_MS,
   CHROME_32BIT_INT_MAX,
@@ -347,62 +348,330 @@ export const isAppearanceSettings = (settings: unknown): settings is AppearanceS
   );
 };
 
-const sanitizeVaultIndicatorSettings = (settings: AppearanceSettings): AppearanceSettings => ({
-  ...settings,
-  vaultIndicatorStyle: isVaultIndicatorStyle(settings.vaultIndicatorStyle) ? settings.vaultIndicatorStyle : 'icon',
-  vaultIndicatorColor: sanitizeVaultIndicatorColor(settings.vaultIndicatorColor),
-  vaultIndicatorBorderWidth: sanitizeVaultIndicatorBorderWidth(settings.vaultIndicatorBorderWidth),
-});
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value);
 
-export const mergeAppearanceSettings = (settings: unknown): AppearanceSettings => {
-  if (isAppearanceSettings(settings)) {
-    const merged = { ...defaultAppearanceSettings, ...settings };
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
 
-    // Migrate legacy panel header padding to granular settings
-    const s = settings as Partial<AppearanceSettings>;
-    if (s.panelHeaderPaddingY !== undefined && s.panelHeaderPaddingTop === undefined) {
-      merged.panelHeaderPaddingTop = s.panelHeaderPaddingY;
-      merged.panelHeaderPaddingBottom = s.panelHeaderPaddingY;
-    }
-    if (s.panelHeaderPaddingX !== undefined && s.panelHeaderPaddingLeft === undefined) {
-      merged.panelHeaderPaddingLeft = s.panelHeaderPaddingX;
-      merged.panelHeaderPaddingRight = s.panelHeaderPaddingX;
-    }
-
-    return sanitizeVaultIndicatorSettings(merged);
-  }
-
-  if (settings && typeof settings === 'object') {
-    const s = settings as Partial<AppearanceSettings>;
-    if (s.themeElements && typeof s.themeElements.accent === 'boolean') {
-      const migratedAccent: AccentMode = s.themeElements.accent
-        ? (s.accentColor ? 'custom' : 'theme')
-        : 'none';
-      return sanitizeVaultIndicatorSettings({
-        ...defaultAppearanceSettings,
-        ...s,
-        themeElements: {
-          ...s.themeElements,
-          accent: migratedAccent
-        }
-      });
-    }
-
-    // Migrate legacy panel header padding to granular settings
-    const merged = { ...defaultAppearanceSettings, ...s };
-    if (s.panelHeaderPaddingY !== undefined && s.panelHeaderPaddingTop === undefined) {
-      merged.panelHeaderPaddingTop = s.panelHeaderPaddingY;
-      merged.panelHeaderPaddingBottom = s.panelHeaderPaddingY;
-    }
-    if (s.panelHeaderPaddingX !== undefined && s.panelHeaderPaddingLeft === undefined) {
-      merged.panelHeaderPaddingLeft = s.panelHeaderPaddingX;
-      merged.panelHeaderPaddingRight = s.panelHeaderPaddingX;
-    }
-    return sanitizeVaultIndicatorSettings(merged);
-  }
-
-  return defaultAppearanceSettings;
+const isHotkeyBinding = (value: unknown): value is HotkeyBinding => {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.code === 'string' &&
+    value.code.length > 0 &&
+    typeof value.ctrl === 'boolean' &&
+    typeof value.meta === 'boolean' &&
+    typeof value.alt === 'boolean' &&
+    typeof value.shift === 'boolean'
+  );
 };
+
+const LEGACY_DEFAULT_MANAGER_PAGE_HOTKEY: HotkeyBinding = {
+  code: 'KeyM', ctrl: true, meta: true, alt: false, shift: true
+};
+
+const isLegacyManagerPageHotkey = (value: unknown): boolean => {
+  if (!isHotkeyBinding(value)) return false;
+  return (
+    value.code === LEGACY_DEFAULT_MANAGER_PAGE_HOTKEY.code &&
+    value.ctrl === LEGACY_DEFAULT_MANAGER_PAGE_HOTKEY.ctrl &&
+    value.meta === LEGACY_DEFAULT_MANAGER_PAGE_HOTKEY.meta &&
+    value.alt === LEGACY_DEFAULT_MANAGER_PAGE_HOTKEY.alt &&
+    value.shift === LEGACY_DEFAULT_MANAGER_PAGE_HOTKEY.shift
+  );
+};
+
+const BOOLEAN_FIELDS = [
+  'showFavicons', 'unsaveSavedTabs', 'contextMenuSaveLink', 'contextMenuUnsaveLink',
+  'showFrozenIndicators', 'showActiveIndicator', 'showTabCount', 'showPanelName', 'showPanelIcon',
+  'compactGroupHeaders', 'vaultSyncEnabled', 'sortGroupsByCount', 'sortVaultGroupsByCount',
+  'customButtonHoverSize', 'autoPinTabManager', 'focusExistingTab',
+  'showIslandManagerIcon', 'showIslandManagerTitle', 'moveSettingsButtonDown',
+  'debugMode', 'showDebugOverlays', 'disableProximityGap',
+  'restorePinnedState', 'restoreMutedState', 'restoreFrozenState',
+  'skipPinnedTabsOnBulkActions', 'skipActiveTabOnFreeze', 'confirmCloseOtherTabs',
+] as const;
+
+const NUMBER_FIELDS = [
+  'uiScale', 'settingsScale', 'dragOpacity', 'dropAnimationDuration', 'buttonHoverPaddingPx',
+  'tabGap', 'tabIndicatorGap', 'tabFaviconMarginLeft', 'tabFaviconMarginRight',
+  'searchDebounce', 'searchBarButtonGap', 'searchBarScopeGap', 'searchBarPaddingX', 'searchBarPaddingY',
+  'searchBarInnerGap', 'searchBarMinWidth', 'searchBarFontSize', 'searchBarIconSize',
+  'groupTabGap', 'groupHeaderPaddingTop', 'groupHeaderPaddingBottom', 'groupHeaderPaddingLeft',
+  'groupHeaderPaddingRight', 'groupHeaderGap', 'groupBorderWidth',
+  'tabPaddingTop', 'tabPaddingBottom', 'tabPaddingLeft', 'tabPaddingRight',
+  'tabActionButtonGap', 'tabFaviconDisplaySize', 'activeIndicatorWidth', 'activeIndicatorHeight',
+  'tabIndicatorIconSize', 'tabBorderWidth', 'contextMenuItemPaddingX', 'contextMenuItemPaddingY',
+  'contextMenuItemFontSize', 'contextMenuItemGap', 'dialogPadding', 'dropzonePadding', 'emptyStatePadding',
+  'sidebarWidthPx', 'sidebarWidthMaxPct', 'sidebarPanelPadding', 'managerPanelPadding',
+  'sidebarHeaderPadding', 'sidebarRowGap', 'sidebarButtonGap', 'sidebarButtonPaddingY', 'sidebarButtonIconSize',
+  'panelHeaderPaddingY', 'panelHeaderPaddingX', 'panelHeaderPaddingTop', 'panelHeaderPaddingBottom',
+  'panelHeaderPaddingLeft', 'panelHeaderPaddingRight', 'panelHeaderIconTitleGap',
+  'panelHeaderTitleActionGap', 'panelHeaderActionGap',
+  'panelListGap', 'panelListPaddingTop', 'panelListPaddingBottom', 'panelListPaddingX',
+  'groupTabPaddingX', 'groupTabPaddingTop', 'groupTabPaddingBottom',
+  'settingsHeaderPadding', 'settingsTabsPadding', 'settingsTabGap', 'settingsContentPadding', 'settingsSectionGap',
+  'settingsBackgroundBlur', 'settingsBackgroundOpacity',
+] as const;
+
+const STRING_FIELDS = ['accentColor', 'customFontFamily'] as const;
+
+const ENUM_FIELDS: Record<string, readonly string[]> = {
+  theme: VALID_THEMES,
+  tabDensity: ['minified', 'compact', 'normal', 'spacious'],
+  animationIntensity: ['full', 'subtle', 'off'],
+  showAudioIndicators: ['off', 'playing', 'muted', 'both'],
+  borderRadius: ['none', 'small', 'medium', 'large', 'full'],
+  buttonSize: ['small', 'medium', 'large'],
+  iconPack: ['gx', 'default', 'minimal'],
+  loadingSpinnerStyle: ['pulse', 'dots', 'bars', 'ring'],
+  menuPosition: ['left', 'center', 'right'],
+  faviconSource: ['chrome', 'google', 'google-hd', 'duckduckgo', 'icon-horse'],
+  faviconFallback: ['chrome', 'google', 'google-hd', 'duckduckgo', 'icon-horse', 'none'],
+  faviconSize: ['16', '32', '64', '128'],
+  tabElementOrder: ['favicon-indicators-title', 'favicon-first', 'indicators-first'],
+  toolbarClickAction: ['toggle-sidebar', 'open-manager-page'],
+  sidebarLayoutMode: ['overlay', 'push'],
+  sidebarDockSide: ['left', 'right'],
+  collapseExpandLayout: ['vertical', 'horizontal'],
+};
+
+const FIELD_LABELS: Record<string, string> = {
+  theme: 'Theme',
+  uiScale: 'UI Scale',
+  settingsScale: 'Settings Panel Scale',
+  themeElements: 'Theme Elements',
+  'themeElements.background': 'Backgrounds',
+  'themeElements.panels': 'Panels & Sidebars',
+  'themeElements.text': 'Text',
+  'themeElements.borders': 'Borders',
+  'themeElements.accent': 'Accent mode',
+  sidebarToggleHotkey: 'Sidebar Toggle Hotkey',
+  managerPageHotkey: 'Manager Page Hotkey',
+  hotkeyDefaultsVersion: 'Hotkey Defaults Version',
+  vaultIndicatorStyle: 'Vault Indicator Style',
+  vaultIndicatorColor: 'Vault Indicator Color',
+  vaultIndicatorBorderWidth: 'Vault Indicator Border Width',
+  iconPack: 'Icon Pack',
+  loadingSpinnerStyle: 'Loading Spinner',
+  vaultSyncEnabled: 'Vault Sync',
+};
+
+const humanizeFieldKey = (key: string): string => {
+  if (FIELD_LABELS[key]) return FIELD_LABELS[key];
+  const leaf = key.split('.').pop() ?? key;
+  return leaf.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/^./, (char) => char.toUpperCase());
+};
+
+export const formatFixedSettingsMessage = (fixedFields: string[]): string => {
+  const labels = fixedFields.map(humanizeFieldKey);
+  if (labels.length === 0) return '';
+  const shown = labels.slice(0, 3);
+  const remaining = labels.length - shown.length;
+  const list = remaining > 0
+    ? `${shown.join(', ')}, and ${remaining} more`
+    : shown.length === 1
+      ? shown[0]
+      : shown.length === 2
+        ? `${shown[0]} and ${shown[1]}`
+        : `${shown[0]}, ${shown[1]}, and ${shown[2]}`;
+  const noun = labels.length === 1 ? 'setting' : 'settings';
+  return `Fixed ${labels.length} invalid ${noun}: ${list}`;
+};
+
+export const sanitizeAppearanceSettings = (settings: unknown): {
+  settings: AppearanceSettings;
+  fixedFields: string[];
+} => {
+  const defaults = defaultAppearanceSettings;
+  const defaultRecord = defaults as unknown as Record<string, unknown>;
+  const fixedFields: string[] = [];
+
+  const result: AppearanceSettings = {
+    ...defaults,
+    themeElements: { ...defaults.themeElements },
+    sidebarToggleHotkey: { ...defaults.sidebarToggleHotkey },
+    managerPageHotkey: { ...defaults.managerPageHotkey },
+  };
+  const mutableResult = result as unknown as Record<string, unknown>;
+
+  if (!isRecord(settings)) {
+    return { settings: result, fixedFields };
+  }
+  const raw = settings;
+
+  for (const [key, allowed] of Object.entries(ENUM_FIELDS)) {
+    const rawValue = raw[key];
+    if (rawValue === undefined) {
+      mutableResult[key] = defaultRecord[key];
+    } else if (typeof rawValue === 'string' && allowed.includes(rawValue)) {
+      mutableResult[key] = rawValue;
+    } else {
+      fixedFields.push(key);
+      mutableResult[key] = defaultRecord[key];
+    }
+  }
+
+  for (const key of BOOLEAN_FIELDS) {
+    const rawValue = raw[key];
+    if (rawValue === undefined) {
+      mutableResult[key] = defaultRecord[key];
+    } else if (typeof rawValue === 'boolean') {
+      mutableResult[key] = rawValue;
+    } else {
+      fixedFields.push(key);
+      mutableResult[key] = defaultRecord[key];
+    }
+  }
+
+  for (const key of NUMBER_FIELDS) {
+    const rawValue = raw[key];
+    if (rawValue === undefined) {
+      mutableResult[key] = defaultRecord[key];
+    } else if (isFiniteNumber(rawValue)) {
+      mutableResult[key] = rawValue;
+    } else {
+      fixedFields.push(key);
+      mutableResult[key] = defaultRecord[key];
+    }
+  }
+
+  for (const key of STRING_FIELDS) {
+    const rawValue = raw[key];
+    if (rawValue === undefined) {
+      mutableResult[key] = defaultRecord[key];
+    } else if (typeof rawValue === 'string') {
+      mutableResult[key] = rawValue;
+    } else {
+      fixedFields.push(key);
+      mutableResult[key] = defaultRecord[key];
+    }
+  }
+
+  // Theme elements (nested object)
+  const rawThemeElements = raw.themeElements;
+  if (rawThemeElements === undefined) {
+    mutableResult.themeElements = { ...defaults.themeElements };
+  } else if (!isRecord(rawThemeElements)) {
+    fixedFields.push('themeElements');
+    mutableResult.themeElements = { ...defaults.themeElements };
+  } else {
+    const defaultThemeElements = defaults.themeElements as unknown as Record<string, unknown>;
+    const nextThemeElements: Record<string, unknown> = { ...defaultThemeElements };
+    for (const key of ['background', 'panels', 'text'] as const) {
+      const rawValue = rawThemeElements[key];
+      if (rawValue === undefined) {
+        nextThemeElements[key] = defaultThemeElements[key];
+      } else if (typeof rawValue === 'boolean') {
+        nextThemeElements[key] = rawValue;
+      } else {
+        fixedFields.push(`themeElements.${key}`);
+        nextThemeElements[key] = defaultThemeElements[key];
+      }
+    }
+    const rawAccent = rawThemeElements.accent;
+    if (rawAccent === undefined) {
+      nextThemeElements.accent = defaultThemeElements.accent;
+    } else if (rawAccent === 'custom' || rawAccent === 'theme' || rawAccent === 'none') {
+      nextThemeElements.accent = rawAccent;
+    } else if (typeof rawAccent === 'boolean') {
+      const migratedAccent: AccentMode = rawAccent
+        ? (typeof raw.accentColor === 'string' && raw.accentColor ? 'custom' : 'theme')
+        : 'none';
+      nextThemeElements.accent = migratedAccent;
+    } else {
+      fixedFields.push('themeElements.accent');
+      nextThemeElements.accent = defaultThemeElements.accent;
+    }
+    mutableResult.themeElements = nextThemeElements;
+  }
+
+  // Vault indicator settings use the existing sanitizers
+  const rawIndicatorStyle = raw.vaultIndicatorStyle;
+  if (rawIndicatorStyle === undefined) {
+    mutableResult.vaultIndicatorStyle = defaults.vaultIndicatorStyle;
+  } else if (isVaultIndicatorStyle(rawIndicatorStyle)) {
+    mutableResult.vaultIndicatorStyle = rawIndicatorStyle;
+  } else {
+    fixedFields.push('vaultIndicatorStyle');
+    mutableResult.vaultIndicatorStyle = defaults.vaultIndicatorStyle;
+  }
+  const rawIndicatorColor = raw.vaultIndicatorColor;
+  if (rawIndicatorColor === undefined) {
+    mutableResult.vaultIndicatorColor = defaults.vaultIndicatorColor;
+  } else if (isValidVaultIndicatorColor(rawIndicatorColor)) {
+    mutableResult.vaultIndicatorColor = rawIndicatorColor;
+  } else {
+    fixedFields.push('vaultIndicatorColor');
+    mutableResult.vaultIndicatorColor = sanitizeVaultIndicatorColor(rawIndicatorColor);
+  }
+  const rawIndicatorBorder = raw.vaultIndicatorBorderWidth;
+  if (rawIndicatorBorder === undefined) {
+    mutableResult.vaultIndicatorBorderWidth = defaults.vaultIndicatorBorderWidth;
+  } else if (isValidVaultIndicatorBorderWidth(rawIndicatorBorder)) {
+    mutableResult.vaultIndicatorBorderWidth = rawIndicatorBorder;
+  } else {
+    fixedFields.push('vaultIndicatorBorderWidth');
+    mutableResult.vaultIndicatorBorderWidth = sanitizeVaultIndicatorBorderWidth(rawIndicatorBorder);
+  }
+
+  // Hotkey bindings
+  const rawSidebarHotkey = raw.sidebarToggleHotkey;
+  if (rawSidebarHotkey === undefined) {
+    mutableResult.sidebarToggleHotkey = { ...defaults.sidebarToggleHotkey };
+  } else if (isHotkeyBinding(rawSidebarHotkey)) {
+    mutableResult.sidebarToggleHotkey = rawSidebarHotkey;
+  } else {
+    fixedFields.push('sidebarToggleHotkey');
+    mutableResult.sidebarToggleHotkey = { ...defaults.sidebarToggleHotkey };
+  }
+  const rawManagerHotkey = raw.managerPageHotkey;
+  if (rawManagerHotkey === undefined) {
+    mutableResult.managerPageHotkey = { ...defaults.managerPageHotkey };
+  } else if (isHotkeyBinding(rawManagerHotkey)) {
+    mutableResult.managerPageHotkey = rawManagerHotkey;
+  } else {
+    fixedFields.push('managerPageHotkey');
+    mutableResult.managerPageHotkey = { ...defaults.managerPageHotkey };
+  }
+
+  // One-time migration for the old manager-page hotkey default.
+  const rawVersion = raw.hotkeyDefaultsVersion;
+  let version = defaults.hotkeyDefaultsVersion ?? 1;
+  let needsMigration = rawVersion === undefined;
+  if (rawVersion !== undefined) {
+    if (isFiniteNumber(rawVersion)) {
+      version = rawVersion;
+      needsMigration = rawVersion < 1;
+    } else {
+      fixedFields.push('hotkeyDefaultsVersion');
+      version = 1;
+      needsMigration = true;
+    }
+  }
+  if (needsMigration) {
+    if (isLegacyManagerPageHotkey(rawManagerHotkey)) {
+      mutableResult.managerPageHotkey = { ...DEFAULT_MANAGER_PAGE_HOTKEY };
+    }
+    version = 1;
+  }
+  mutableResult.hotkeyDefaultsVersion = version;
+
+  // Legacy panel-header padding migration (no toast for normal upgrades)
+  if (isFiniteNumber(raw.panelHeaderPaddingY) && raw.panelHeaderPaddingTop === undefined) {
+    mutableResult.panelHeaderPaddingTop = raw.panelHeaderPaddingY;
+    mutableResult.panelHeaderPaddingBottom = raw.panelHeaderPaddingY;
+  }
+  if (isFiniteNumber(raw.panelHeaderPaddingX) && raw.panelHeaderPaddingLeft === undefined) {
+    mutableResult.panelHeaderPaddingLeft = raw.panelHeaderPaddingX;
+    mutableResult.panelHeaderPaddingRight = raw.panelHeaderPaddingX;
+  }
+
+  return { settings: result, fixedFields };
+};
+
+export const mergeAppearanceSettings = (settings: unknown): AppearanceSettings =>
+  sanitizeAppearanceSettings(settings).settings;
 
 // Tactical Item Discovery
 export const findItemInList = <T extends LiveItem | VaultItem>(
@@ -437,22 +706,6 @@ export const cloneWithDeepGroups = <T extends LiveItem | VaultItem>(list: T[]): 
     }
     return item;
   });
-};
-
-const DEFAULT_SIDEBAR_TOGGLE_HOTKEY: HotkeyBinding = {
-  code: 'Space',
-  ctrl: true,
-  meta: true,
-  alt: false,
-  shift: true
-};
-
-const DEFAULT_MANAGER_PAGE_HOTKEY: HotkeyBinding = {
-  code: 'KeyM',
-  ctrl: true,
-  meta: true,
-  alt: false,
-  shift: true
 };
 
 // Default appearance settings for reset functionality
@@ -538,6 +791,7 @@ export const defaultAppearanceSettings: AppearanceSettings = {
   sidebarWidthMaxPct: SIDEBAR_MAX_WIDTH_PCT_DEFAULT,
   sidebarToggleHotkey: DEFAULT_SIDEBAR_TOGGLE_HOTKEY,
   managerPageHotkey: DEFAULT_MANAGER_PAGE_HOTKEY,
+  hotkeyDefaultsVersion: 1,
   sidebarPanelPadding: SIDEBAR_PANEL_PADDING_DEFAULT,
   managerPanelPadding: MANAGER_PANEL_PADDING_DEFAULT,
   showIslandManagerIcon: true,

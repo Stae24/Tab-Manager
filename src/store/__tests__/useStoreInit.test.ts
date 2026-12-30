@@ -253,6 +253,32 @@ describe('useStore initialization', () => {
     expect(mocks.logger.error).toHaveBeenCalled();
   });
 
+  it('repairs invalid stored settings on load, saves them, and shows one toast', async () => {
+    mocks.settingsService.loadSettings.mockResolvedValue({
+      appearanceSettings: { ...appearance, theme: 'invalid', tabGap: 'wide' },
+    });
+
+    const useStore = await importStoreAndWaitForInit();
+    const state = useStore.getState();
+
+    expect(state.appearanceSettings.theme).toBe(defaultAppearanceSettings.theme);
+    expect(state.appearanceSettings.tabGap).toBe(defaultAppearanceSettings.tabGap);
+    expect(state.historyToast).toMatchObject({ kind: 'warning' });
+    expect(state.historyToast?.message).toContain('Theme');
+    expect(state.historyToast?.message).toContain('Tab Gap');
+    expect(mocks.settingsService.saveSettings).toHaveBeenCalledWith({
+      appearanceSettings: expect.objectContaining({
+        theme: defaultAppearanceSettings.theme,
+        tabGap: defaultAppearanceSettings.tabGap,
+      }),
+    });
+  });
+
+  it('does not show a toast when stored settings are clean', async () => {
+    const useStore = await importStoreAndWaitForInit();
+    expect(useStore.getState().historyToast).toBeNull();
+  });
+
   it('logs an error when initialization fails', async () => {
     mocks.settingsService.loadSettings.mockRejectedValue(new Error('storage unavailable'));
 
@@ -370,5 +396,29 @@ describe('useStore settings watcher', () => {
     await watcher({ other: { newValue: 1 } }, 'local');
 
     expect(useStore.getState().appearanceSettings).toEqual(snapshot);
+  });
+
+  it('sanitizes invalid appearance changes from sync and shows a warning toast', async () => {
+    const { useStore, watcher } = await setupWatcher();
+    mocks.settingsService.saveSettings.mockClear();
+
+    await watcher(
+      { appearanceSettings: { newValue: { ...appearance, theme: 'bogus', uiScale: Number.NaN } } },
+      'sync'
+    );
+
+    const state = useStore.getState();
+    expect(state.appearanceSettings.theme).toBe(defaultAppearanceSettings.theme);
+    expect(state.appearanceSettings.uiScale).toBe(defaultAppearanceSettings.uiScale);
+    expect(state.historyToast).toMatchObject({ kind: 'warning' });
+    expect(state.historyToast?.message).toContain('Theme');
+    expect(state.historyToast?.message).toContain('UI Scale');
+    expect(mocks.settingsService.saveSettings).toHaveBeenCalledTimes(1);
+    expect(mocks.settingsService.saveSettings).toHaveBeenCalledWith({
+      appearanceSettings: expect.objectContaining({
+        theme: defaultAppearanceSettings.theme,
+        uiScale: defaultAppearanceSettings.uiScale,
+      }),
+    });
   });
 });

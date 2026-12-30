@@ -1,6 +1,6 @@
 import { AppearanceSettings } from './types';
 import type { HotkeyBinding } from './types';
-import { matchesHotkey, DEFAULT_SIDEBAR_TOGGLE_HOTKEY } from './utils/hotkeys';
+import { matchesHotkey, DEFAULT_SIDEBAR_TOGGLE_HOTKEY, DEFAULT_MANAGER_PAGE_HOTKEY } from './utils/hotkeys';
 
 export type { HotkeyBinding };
 export { matchesHotkey };
@@ -12,7 +12,7 @@ export interface SidebarSettings {
 
 export const settings: SidebarSettings = {
   sidebarToggleHotkey: { ...DEFAULT_SIDEBAR_TOGGLE_HOTKEY },
-  managerPageHotkey: { code: 'KeyM', ctrl: true, meta: true, alt: false, shift: true }
+  managerPageHotkey: { ...DEFAULT_MANAGER_PAGE_HOTKEY }
 };
 
 const isEditableTarget = (target: EventTarget | null): boolean => {

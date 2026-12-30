@@ -1,6 +1,6 @@
 # WP 03 — Data, Hotkeys, and Load Cleanup
 
-**Status:** Planned — not started.
+**Status:** Done (2026-12-30).
 **Date:** 2026-12-29
 **Main doc:** [README.md](./README.md)
 **Depends on:** WP 01. Shares `src/store/utils.ts` with WP 04; run before WP 04.
@@ -148,6 +148,14 @@ Fix three data-level settings issues:
 - Every field in stored settings is validated on load and on external sync updates; bad values become defaults; cleaned data is saved.
 - One readable toast appears when values were fixed; no toast on clean loads.
 - All tests and `npm run build` pass. No `as any`, `@ts-ignore`, or `@ts-expect-error`.
+
+## Outcome
+
+- Reset to Defaults now writes non-sync defaults and calls `setVaultSyncEnabled(true)` only when the current sync value differs. Failures are logged and reported with a warning toast.
+- Custom manager hotkey default is now `Alt+Shift+M`; duplicates were removed from `store/utils.ts` and `contentScript.ts`. Stored old defaults migrate once via `hotkeyDefaultsVersion`.
+- `sanitizeAppearanceSettings` validates every field, nested `themeElements`, vault indicators, hotkeys, and the hotkey version marker. `mergeAppearanceSettings` keeps its return type and delegates to it. Legacy migrations do not produce toasts.
+- Load init and the sync watcher sanitize settings, save fixed values, and show one readable toast with the fixed field labels. `HistoryToast` now wraps long messages.
+- Added unit tests for the sanitizer, migrations, init load repair, watcher repair, Reset sync paths, and toast rendering.
 
 ## Verification
 

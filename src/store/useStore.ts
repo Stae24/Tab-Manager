@@ -3,7 +3,7 @@ import { vaultService } from '../services/vaultService';
 import { quotaService } from '../services/quotaService';
 import { settingsService, LocalUISettings } from '../services/settingsService';
 import { logger, setDebugMode } from '../utils/logger';
-import { isAppearanceSettings, isVaultItems, defaultAppearanceSettings, mergeAppearanceSettings } from './utils';
+import { isAppearanceSettings, isVaultItems, defaultAppearanceSettings, sanitizeAppearanceSettings, formatFixedSettingsMessage } from './utils';
 import { detectBrowser } from '../utils/browser';
 
 import { createTabSlice } from './slices/useTabSlice';
@@ -100,11 +100,20 @@ const init = async () => {
 
   const state = useStore.getState();
 
+  const sanitizeResult = sync.appearanceSettings
+    ? sanitizeAppearanceSettings(sync.appearanceSettings)
+    : { settings: defaultAppearanceSettings, fixedFields: [] as string[] };
+  const mergedSettings = sanitizeResult.settings;
+
   if (sync.appearanceSettings) {
-    const mergedSettings = mergeAppearanceSettings(sync.appearanceSettings);
     state.setAppearanceSettings(mergedSettings);
   } else {
     state.setAppearanceSettings(defaultAppearanceSettings);
+  }
+
+  if (sanitizeResult.fixedFields.length > 0) {
+    const message = formatFixedSettingsMessage(sanitizeResult.fixedFields);
+    if (message) state.showHistoryToast({ kind: 'warning', message });
   }
 
   // Load local-only UI settings (not synced)
@@ -118,19 +127,15 @@ const init = async () => {
     state.setSettingsPanelWidth(Number(local.settingsPanelWidth));
   }
 
-  const debugMode = sync.appearanceSettings
-    ? mergeAppearanceSettings(sync.appearanceSettings).debugMode
-    : defaultAppearanceSettings.debugMode;
+  const debugMode = mergedSettings.debugMode;
   setDebugMode(debugMode);
 
-  const syncEnabled = sync.appearanceSettings
-    ? mergeAppearanceSettings(sync.appearanceSettings).vaultSyncEnabled
-    : defaultAppearanceSettings.vaultSyncEnabled;
+  const syncEnabled = mergedSettings.vaultSyncEnabled;
 
   logger.info('Store', 'Settings loaded:', {
     hasAppearanceSettings: !!sync.appearanceSettings,
     isValidSettings: sync.appearanceSettings ? isAppearanceSettings(sync.appearanceSettings) : false,
-    storedVaultSyncEnabled: sync.appearanceSettings ? mergeAppearanceSettings(sync.appearanceSettings).vaultSyncEnabled : undefined,
+    storedVaultSyncEnabled: mergedSettings.vaultSyncEnabled,
     defaultVaultSyncEnabled: defaultAppearanceSettings.vaultSyncEnabled,
     finalSyncEnabled: syncEnabled
   });
@@ -150,9 +155,7 @@ const init = async () => {
   if (migrationResult.fallbackToLocal) {
     logger.warn('Store', 'Migration triggered fallback to local');
     effectiveSyncEnabled = false;
-    const currentSettings = sync.appearanceSettings
-      ? mergeAppearanceSettings(sync.appearanceSettings)
-      : defaultAppearanceSettings;
+    const currentSettings = useStore.getState().appearanceSettings;
     const updatedSettings = { ...currentSettings, vaultSyncEnabled: false };
     useStore.setState({ appearanceSettings: updatedSettings, showSyncDisabledWarning: true });
     await settingsService.saveSettings({ appearanceSettings: updatedSettings });
@@ -177,9 +180,7 @@ const init = async () => {
       logger.info('Store', 'Sync recovered from backup');
     } else {
       effectiveSyncEnabled = false;
-      const currentSettings = sync.appearanceSettings
-        ? mergeAppearanceSettings(sync.appearanceSettings)
-        : defaultAppearanceSettings;
+      const currentSettings = useStore.getState().appearanceSettings;
       const updatedSettings = { ...currentSettings, vaultSyncEnabled: false };
 
       await vaultService.disableVaultSync(loadResult.vault);
@@ -228,7 +229,15 @@ const init = async () => {
     const { setAppearanceSettings, setShowVault, setDividerPosition, setSettingsPanelWidth } = useStore.getState();
     if (area === 'sync') {
       if (changes.appearanceSettings?.newValue) {
-        setAppearanceSettings(mergeAppearanceSettings(changes.appearanceSettings.newValue));
+        const { settings: sanitized, fixedFields } = sanitizeAppearanceSettings(changes.appearanceSettings.newValue);
+        setAppearanceSettings(sanitized);
+        if (fixedFields.length > 0) {
+          const message = formatFixedSettingsMessage(fixedFields);
+          const showToast = useStore.getState().showHistoryToast;
+          if (message && typeof showToast === 'function') {
+            showToast({ kind: 'warning', message });
+          }
+        }
       }
 
       if (changes.vault_meta) {

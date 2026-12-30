@@ -132,7 +132,7 @@ describe('BehaviorTab', () => {
     fireEvent.keyDown(recorder, { code: 'KeyK' });
     expect(screen.getByRole('alert')).toHaveTextContent('Use at least one modifier key');
 
-    fireEvent.keyDown(recorder, { code: 'KeyM', ctrlKey: true, metaKey: true, shiftKey: true });
+    fireEvent.keyDown(recorder, { code: 'KeyM', altKey: true, shiftKey: true });
     expect(screen.getByRole('alert')).toHaveTextContent('already used by the other action');
     expect(setAppearanceSettings).not.toHaveBeenCalled();
   });

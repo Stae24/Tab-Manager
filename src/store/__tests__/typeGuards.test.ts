@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { isAppearanceSettings, isVaultItems, defaultAppearanceSettings } from '../useStore';
-import { mergeAppearanceSettings } from '../utils';
+import { mergeAppearanceSettings, sanitizeAppearanceSettings, formatFixedSettingsMessage } from '../utils';
+import { DEFAULT_MANAGER_PAGE_HOTKEY } from '../../utils/hotkeys';
 import { VaultItem, VaultTab, Tab, Island } from '../../types';
 
 describe('Type Guards', () => {
@@ -194,5 +195,155 @@ describe('Type Guards', () => {
       const invalidIsland = { ...validVaultIsland, tabs: [{ ...validVaultTab, url: 123 } as unknown as VaultTab] };
       expect(isVaultItems([invalidIsland])).toBe(false);
     });
+  });
+});
+
+describe('sanitizeAppearanceSettings', () => {
+  it('replaces present invalid fields with defaults and reports them', () => {
+    const { settings, fixedFields } = sanitizeAppearanceSettings({
+      ...defaultAppearanceSettings,
+      theme: 'invalid',
+      showFavicons: 'yes',
+      tabGap: '4',
+      customFontFamily: 42,
+    });
+
+    expect(settings.theme).toBe(defaultAppearanceSettings.theme);
+    expect(settings.showFavicons).toBe(defaultAppearanceSettings.showFavicons);
+    expect(settings.tabGap).toBe(defaultAppearanceSettings.tabGap);
+    expect(settings.customFontFamily).toBe(defaultAppearanceSettings.customFontFamily);
+    expect(fixedFields).toEqual(['theme', 'showFavicons', 'tabGap', 'customFontFamily']);
+  });
+
+  it('rejects non-finite numbers', () => {
+    const { settings, fixedFields } = sanitizeAppearanceSettings({
+      ...defaultAppearanceSettings,
+      uiScale: Number.NaN,
+      settingsScale: Number.POSITIVE_INFINITY,
+    });
+
+    expect(settings.uiScale).toBe(defaultAppearanceSettings.uiScale);
+    expect(settings.settingsScale).toBe(defaultAppearanceSettings.settingsScale);
+    expect(fixedFields).toEqual(['uiScale', 'settingsScale']);
+  });
+
+  it('fills missing optional and nested theme fields silently', () => {
+    const partialTheme = sanitizeAppearanceSettings({
+      ...defaultAppearanceSettings,
+      themeElements: { accent: 'custom' },
+    });
+    expect(partialTheme.settings.themeElements).toEqual({
+      background: true,
+      panels: true,
+      text: true,
+      accent: 'custom',
+    });
+    expect(partialTheme.fixedFields).toEqual([]);
+
+    const legacy = { ...defaultAppearanceSettings };
+    delete (legacy as Partial<typeof legacy>).searchDebounce;
+    delete (legacy as Partial<typeof legacy>).tabGap;
+    const second = sanitizeAppearanceSettings(legacy);
+    expect(second.fixedFields).toEqual([]);
+    expect(second.settings.searchDebounce).toBe(defaultAppearanceSettings.searchDebounce);
+    expect(second.settings.tabGap).toBe(defaultAppearanceSettings.tabGap);
+  });
+
+  it('reports invalid nested theme element values', () => {
+    const { settings, fixedFields } = sanitizeAppearanceSettings({
+      ...defaultAppearanceSettings,
+      themeElements: { background: 'yes', panels: true, text: true, accent: 'weird' },
+    });
+
+    expect(settings.themeElements.background).toBe(true);
+    expect(settings.themeElements.accent).toBe('theme');
+    expect(fixedFields).toEqual(['themeElements.background', 'themeElements.accent']);
+  });
+
+  it('migrates boolean themeElements.accent without reporting a fix', () => {
+    const { settings, fixedFields } = sanitizeAppearanceSettings({
+      ...defaultAppearanceSettings,
+      accentColor: '#112233',
+      themeElements: { background: true, panels: true, text: true, accent: true },
+    });
+
+    expect(settings.themeElements.accent).toBe('custom');
+    expect(fixedFields).toEqual([]);
+  });
+
+  it('returns defaults for non-object input', () => {
+    const { settings, fixedFields } = sanitizeAppearanceSettings('not-settings');
+    expect(settings).toEqual(defaultAppearanceSettings);
+    expect(fixedFields).toEqual([]);
+  });
+
+  it('reports malformed hotkey bindings', () => {
+    const { settings, fixedFields } = sanitizeAppearanceSettings({
+      ...defaultAppearanceSettings,
+      sidebarToggleHotkey: { code: '', ctrl: true, meta: true, alt: false, shift: true },
+      managerPageHotkey: { code: 'KeyM' },
+    });
+
+    expect(settings.sidebarToggleHotkey).toEqual(defaultAppearanceSettings.sidebarToggleHotkey);
+    expect(settings.managerPageHotkey).toEqual(defaultAppearanceSettings.managerPageHotkey);
+    expect(fixedFields).toEqual(['sidebarToggleHotkey', 'managerPageHotkey']);
+  });
+
+  it('migrates the old manager hotkey default once and keeps custom bindings', () => {
+    const oldDefault = { code: 'KeyM', ctrl: true, meta: true, alt: false, shift: true };
+    const legacy = { ...defaultAppearanceSettings, managerPageHotkey: oldDefault };
+    delete (legacy as Partial<typeof legacy>).hotkeyDefaultsVersion;
+    const migrated = sanitizeAppearanceSettings(legacy);
+    expect(migrated.settings.managerPageHotkey).toEqual(DEFAULT_MANAGER_PAGE_HOTKEY);
+    expect(migrated.settings.hotkeyDefaultsVersion).toBe(1);
+    expect(migrated.fixedFields).toEqual([]);
+
+    const custom = { code: 'KeyK', ctrl: true, meta: false, alt: false, shift: true };
+    const customLegacy = { ...defaultAppearanceSettings, managerPageHotkey: custom };
+    delete (customLegacy as Partial<typeof customLegacy>).hotkeyDefaultsVersion;
+    const kept = sanitizeAppearanceSettings(customLegacy);
+    expect(kept.settings.managerPageHotkey).toEqual(custom);
+    expect(kept.settings.hotkeyDefaultsVersion).toBe(1);
+    expect(kept.fixedFields).toEqual([]);
+
+    const chosenLater = sanitizeAppearanceSettings({
+      ...defaultAppearanceSettings,
+      managerPageHotkey: oldDefault,
+      hotkeyDefaultsVersion: 1,
+    });
+    expect(chosenLater.settings.managerPageHotkey).toEqual(oldDefault);
+    expect(chosenLater.fixedFields).toEqual([]);
+
+    const fromZero = sanitizeAppearanceSettings({
+      ...defaultAppearanceSettings,
+      managerPageHotkey: oldDefault,
+      hotkeyDefaultsVersion: 0,
+    });
+    expect(fromZero.settings.managerPageHotkey).toEqual(DEFAULT_MANAGER_PAGE_HOTKEY);
+  });
+
+  it('migrates legacy panel header padding without reporting a fix', () => {
+    const legacy = { ...defaultAppearanceSettings, panelHeaderPaddingY: 12, panelHeaderPaddingX: 18 };
+    delete (legacy as Partial<typeof legacy>).panelHeaderPaddingTop;
+    delete (legacy as Partial<typeof legacy>).panelHeaderPaddingBottom;
+    delete (legacy as Partial<typeof legacy>).panelHeaderPaddingLeft;
+    delete (legacy as Partial<typeof legacy>).panelHeaderPaddingRight;
+
+    const { settings, fixedFields } = sanitizeAppearanceSettings(legacy);
+    expect(settings.panelHeaderPaddingTop).toBe(12);
+    expect(settings.panelHeaderPaddingBottom).toBe(12);
+    expect(settings.panelHeaderPaddingLeft).toBe(18);
+    expect(settings.panelHeaderPaddingRight).toBe(18);
+    expect(fixedFields).toEqual([]);
+
+    const invalid = sanitizeAppearanceSettings({ ...defaultAppearanceSettings, panelHeaderPaddingY: '8' });
+    expect(invalid.fixedFields).toContain('panelHeaderPaddingY');
+  });
+
+  it('formats a readable toast message', () => {
+    expect(formatFixedSettingsMessage(['theme', 'tabGap'])).toBe('Fixed 2 invalid settings: Theme and Tab Gap');
+    expect(formatFixedSettingsMessage(['themeElements.background'])).toBe('Fixed 1 invalid setting: Backgrounds');
+    expect(formatFixedSettingsMessage(['theme', 'tabGap', 'uiScale', 'themeElements.background']))
+      .toBe('Fixed 4 invalid settings: Theme, Tab Gap, UI Scale, and 1 more');
   });
 });
