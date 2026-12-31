@@ -1,4 +1,4 @@
-import { Tab, Island } from '../../types/index';
+import { Tab } from '../../types/index';
 import { BangType, FilterFunction, SearchContext, FilterValue } from '../types';
 import {
   isLocalUrl,

@@ -12,7 +12,7 @@ import { createUISlice } from './slices/useUISlice';
 import { createAppearanceSlice } from './slices/useAppearanceSlice';
 import { createCommandSlice } from './slices/useCommandSlice';
 import { StoreState } from './types';
-import { AppearanceSettings, VaultLoadResult, VaultItem } from '../types/index';
+import { VaultLoadResult, VaultItem } from '../types/index';
 import { VAULT_LOAD_MAX_RETRIES, VAULT_LOAD_RETRY_BASE_DELAY_MS } from '../constants';
 
 // Re-export types for public API consistency

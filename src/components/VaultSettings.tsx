@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Cloud, HardDrive, Link, Volume2, Snowflake, Menu } from 'lucide-react';
+import { Cloud, HardDrive, Link, Snowflake, Menu } from 'lucide-react';
 import { CollapsibleSection } from './ui/CollapsibleSection';
 import { Toggle } from './ui/Toggle';
 import { useHighlightScroll } from './ui/useHighlightScroll';

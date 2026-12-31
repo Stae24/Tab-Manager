@@ -174,7 +174,7 @@ export const Favicon: React.FC<FaviconProps> = ({
     }
 
     return null;
-  }, [src, url, effectiveUrl, tier, source, fallback, size, isDataSaver]);
+  }, [src, effectiveUrl, tier, source, fallback, size, isDataSaver]);
 
   const handleLoad = () => {
     setIsLoaded(true);

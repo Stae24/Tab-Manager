@@ -2,6 +2,8 @@
 
 ## Tooling
 - DO NOT RUN `npm run dev`
+- Lint: `npm run lint`
+- All checks: `npm run check` (lint, build, failed tests)
 - Test: `npm run test`
 - Output only failed tests: `npm run test:fail-only`
 - Build: `npm run build`
@@ -12,9 +14,14 @@
 
 ## Verification Loop
 
-Before finishing any task, check for any failing tests:
+Before finishing any task, run lint and check for failing tests:
 ```bash
+npm run lint
 npm run test:fail-only
+```
+Or run all checks in one command:
+```bash
+npm run check
 ```
 It will output nothing if there are no failing tests.
 Run any relevant e2e tests.
@@ -45,7 +52,7 @@ Report what you viewed and what you did not view.
 - Use `@ts-expect-error` only with a reason on the same line: `// @ts-expect-error -- <reason>`. Fix the type first.
 - For Chrome API mocks in tests, use `asMock()` from `src/test-utils/asMock.ts`. Do not define a local `asMock` or `MockFn` in test files. Do not use `vi.mocked(chrome...)` or cast Chrome APIs (`chrome.x as ReturnType<typeof vi.fn>`, `chrome.x as unknown as MockFn`).
 - For mocks of our own services and functions, use `vi.mocked()` when it compiles without casts.
-- `src/test-utils/__tests__/conventions.test.ts` enforces these rules and reports file and line numbers.
+- These rules are enforced by `npm run lint` (`eslint.config.mjs`).
 - Use `unknown` for catch blocks, then narrow
 
 ## ID Namespacing
@@ -69,11 +76,11 @@ Exceptions: entry points that must talk to Chrome directly:
 - `src/contentScript.ts` (content script entry, bundled alone)
 - `src/utils/browser.ts` (browser capability detection)
 
-`src/test-utils/__tests__/conventions.test.ts` enforces this.
+This is enforced by `npm run lint` (`eslint.config.mjs`).
 
 ## Logging
 
-Use `logger` utility with bracketed context:
+Use `logger` utility with bracketed context (raw `console.*` is blocked by lint outside `src/utils/logger.ts`):
 ```typescript
 logger.info('[ComponentName] Action succeeded');
 logger.warn('[Service] Non-critical issue:', warning);

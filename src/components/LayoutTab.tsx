@@ -1,5 +1,5 @@
 import React from 'react';
-import { ZoomIn, Layout, SlidersHorizontal, MinusCircle, Minus, Layers, Plus, Check, LayoutPanelTop } from 'lucide-react';
+import { ZoomIn, Layout, SlidersHorizontal, MinusCircle, Minus, Layers, Plus, LayoutPanelTop } from 'lucide-react';
 import { CollapsibleSection } from './ui/CollapsibleSection';
 import { Dropdown } from './ui/Dropdown';
 import { Slider } from './ui/Slider';

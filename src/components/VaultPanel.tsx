@@ -46,7 +46,6 @@ export const VaultPanel: React.FC<VaultPanelProps> = ({
   vault,
   removeFromVault,
   isDraggingLiveItem,
-  isDraggingGroup,
   createVaultGroup,
   onRenameGroup,
   onToggleCollapse,

@@ -20,6 +20,7 @@ export const useTabSync = () => {
   };
 
   useEffect(() => {
+    const timeouts = operationTimeouts.current;
     useStore.getState().syncLiveTabs();
 
     const listener = (message: RuntimeMessage) => {
@@ -69,8 +70,8 @@ export const useTabSync = () => {
       unsubscribe();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       if (refreshTimeout.current) clearTimeout(refreshTimeout.current);
-      operationTimeouts.current.forEach((timeout) => clearTimeout(timeout));
-      operationTimeouts.current.clear();
+      timeouts.forEach((timeout) => clearTimeout(timeout));
+      timeouts.clear();
     };
   }, []);
 

@@ -75,7 +75,7 @@ const deleteCommand: CommandFunction = async (
 
 const saveCommand: CommandFunction = async (
   tabs: Tab[],
-  context: SearchContext
+  _context: SearchContext
 ): Promise<CommandResult> => {
   if (tabs.length === 0) {
     return { success: true, affectedCount: 0 };

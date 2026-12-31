@@ -9,15 +9,12 @@ import type {
   MigrationResult,
   VaultLoadResult,
   CompressionTier,
-  Tab,
-  Island,
   MinifiedVaultWithDomains,
   UniversalId
 } from '../types/index';
 import { quotaService } from './quotaService';
 import {
   STORAGE_VERSION,
-  VAULT_CHUNK_SIZE,
   CHROME_SYNC_ITEM_MAX_BYTES,
   VAULT_QUOTA_SAFETY_MARGIN_BYTES,
   COMPRESSION_TIERS,
@@ -28,8 +25,6 @@ import { logger } from '../utils/logger';
 import { defaultAppearanceSettings, mergeAppearanceSettings } from '../store/utils';
 import { denormalizeStorageUrl, normalizeUrlForStorage } from '../utils/urlNormalization';
 import { normalizeVaultUrl } from '../utils/vaultConnection';
-
-const getByteLength = (str: string): number => new TextEncoder().encode(str).length;
 
 const PER_ITEM_SAFETY_BUFFER_BYTES = 16;
 
@@ -122,21 +117,7 @@ function estimateBytesInUse(
   return total;
 }
 
-const KEY_MAP = {
-  id: 'i', title: 't', url: 'u', favicon: 'f',
-  savedAt: 's', originalId: 'o', color: 'c',
-  collapsed: 'k', tabs: 'b',
-  wasPinned: 'wp', wasMuted: 'wm', wasFrozen: 'wf'
-} as const;
-
 export const KEY_ORDER = ['id', 'title', 'url', 'favicon', 'savedAt', 'originalId', 'color', 'collapsed', 'tabs', 'wasPinned', 'wasMuted', 'wasFrozen'] as const;
-
-const REVERSE_KEY_MAP: Record<string, string> = {
-  i: 'id', t: 'title', u: 'url', f: 'favicon',
-  s: 'savedAt', o: 'originalId', c: 'color',
-  k: 'collapsed', b: 'tabs',
-  wp: 'wasPinned', wm: 'wasMuted', wf: 'wasFrozen'
-};
 
 function minifyVaultTab(tab: VaultTab): unknown[] {
   const result: unknown[] = [];
@@ -343,10 +324,6 @@ function denormalizeUrlInItem(item: VaultItem): VaultItem {
   return item;
 }
 
-function expandVault(data: unknown[]): VaultItem[] {
-  return data.map((item: unknown) => expandVaultItem(item as unknown[]));
-}
-
 function expandVaultWithDenormalization(data: unknown[]): VaultItem[] {
   return data.map((item: unknown) => {
     const expanded = expandVaultItem(item as unknown[]);
@@ -372,20 +349,6 @@ function extractDomain(normalizedUrl: string): { domain: string; path: string } 
 
 function isTabWithUrl(item: VaultItem): item is VaultTab {
   return 'url' in item && typeof item.url === 'string';
-}
-
-function collectUrlsFromVault(vault: VaultItem[]): string[] {
-  const urls: string[] = [];
-  for (const item of vault) {
-    if (isTabWithUrl(item)) {
-      urls.push(item.url);
-    } else if ('tabs' in item && Array.isArray(item.tabs)) {
-      for (const tab of item.tabs) {
-        urls.push(tab.url);
-      }
-    }
-  }
-  return urls;
 }
 
 function minifyVaultWithDomains(vault: VaultItem[]): MinifiedVaultWithDomains {

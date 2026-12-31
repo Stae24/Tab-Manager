@@ -322,7 +322,7 @@ export const TabCard: React.FC<TabCardProps> = React.memo(({ tab, onClick, onClo
           paddingRight: tabPaddingRight,
           borderWidth: tabBorderWidth,
         }}
-        onClick={(e) => {
+        onClick={() => {
           if (isDragging || isOverlay) return;
           onClick?.();
         }}

@@ -7,7 +7,7 @@ import {
   CommandType,
   SortType,
 } from './types';
-import { resolveBang, resolveCommand, resolveSort, BANG_REGISTRY } from './bangRegistry';
+import { resolveBang, resolveCommand, BANG_REGISTRY } from './bangRegistry';
 
 const isTextScopeBang = (type: BangType): boolean => {
   return BANG_REGISTRY[type]?.type === 'text-scope';
@@ -266,12 +266,10 @@ export function parseQuery(query: string): ParsedQuery {
       }
 
       let bangValue: string | undefined;
-      let valueStart = token.position.end;
 
       if (isTextScopeBang(resolvedBang) || isValueBang(resolvedBang)) {
         const collectedText: string[] = [];
         let j = i + 1;
-        let currentEnd = token.position.end;
 
         while (j < tokens.length) {
           const nextToken = tokens[j];
@@ -286,7 +284,6 @@ export function parseQuery(query: string): ParsedQuery {
                 const firstPart = nextToken.value.slice(0, commaIdx).trim();
                 if (firstPart) {
                   collectedText.push(firstPart);
-                  currentEnd = nextToken.position.start + rawValueStart + commaIdx;
                 }
                 const remainder = nextToken.value.slice(commaIdx + 1).trimStart();
                 if (remainder) {
@@ -303,7 +300,6 @@ export function parseQuery(query: string): ParsedQuery {
               break;
             } else {
               collectedText.push(nextToken.value);
-              currentEnd = nextToken.position.end;
             }
           }
           j++;
@@ -315,7 +311,6 @@ export function parseQuery(query: string): ParsedQuery {
         } else {
           i++;
         }
-        valueStart = token.position.end;
       } else {
         i++;
       }

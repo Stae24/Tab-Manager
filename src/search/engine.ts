@@ -1,4 +1,4 @@
-import { Tab, Island, VaultItem, LiveItem } from '../types/index';
+import { Tab, Island, VaultItem } from '../types/index';
 import { tabService } from '../services/tabService';
 import { parseQuery } from './parser';
 import { applyAllFilters, applyTextSearch } from './filters';
@@ -8,7 +8,6 @@ import {
   ParsedQuery,
   SearchResult,
   SearchContext,
-  CommandType,
   SortType,
 } from './types';
 

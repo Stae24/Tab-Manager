@@ -6,7 +6,6 @@ import {
   Palette,
   Monitor,
   Sparkles,
-  Layers,
   Cloud,
   Zap,
   SlidersHorizontal,
@@ -263,10 +262,6 @@ export const AppearanceSettingsPanel: React.FC<AppearanceSettingsPanelProps> = (
     if (!searchQuery) return false;
     const query = searchQuery.toLowerCase();
     return section.title.toLowerCase().includes(query) || section.category.toLowerCase().includes(query);
-  };
-
-  const getMatchingControls = (section: SettingSection) => {
-    return searchMatchesControl(section);
   };
 
   const rawTabs: { id: TabId; label: string; icon: React.ElementType }[] = [

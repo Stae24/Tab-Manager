@@ -6,7 +6,6 @@ import { SearchBar } from './SearchBar';
 import { SearchHelp } from './SearchBar/SearchHelp';
 import { SearchResultList } from './SearchResultList';
 import { VirtualizedLiveList } from './VirtualizedLiveList';
-import { useDynamicRowHeight } from '../hooks/useDynamicRowHeight';
 import { cn } from '../utils/cn';
 import { logger } from '../utils/logger';
 import { needsCompanionTabForSingleTabGroup } from '../utils/browser';

@@ -1,5 +1,4 @@
 import { StateCreator } from 'zustand';
-import { UniqueIdentifier } from '@dnd-kit/core';
 import { Island, Tab, LiveItem, UniversalId, VaultItem } from '../../types/index';
 import { tabService } from '../../services/tabService';
 import { logger } from '../../utils/logger';

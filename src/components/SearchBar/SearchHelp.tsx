@@ -1,7 +1,6 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
-import { cn } from '../../utils/cn';
-import { BANG_REGISTRY, COMMAND_REGISTRY, SORT_OPTIONS, CHROME_GROUP_COLORS } from '../../search';
+import { BANG_REGISTRY, COMMAND_REGISTRY, CHROME_GROUP_COLORS } from '../../search';
 
 interface SearchHelpProps {
   isOpen: boolean;

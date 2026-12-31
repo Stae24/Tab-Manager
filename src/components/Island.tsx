@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import { ChevronDown, ChevronRight, Trash2, Save, LogOut, ExternalLink, Edit3, X, Snowflake, Copy, Check } from 'lucide-react';
 import { useSortable, SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { useDragMode } from './dnd/DragModeContext';
@@ -42,7 +42,6 @@ export const Island: React.FC<IslandProps> = React.memo(({
   island,
   onTabClick,
   onDelete,
-  onSave,
   onNonDestructiveSave,
   onRestore,
   onRename,

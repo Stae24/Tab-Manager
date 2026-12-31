@@ -1,7 +1,7 @@
 import { Tab, Island, LiveItem } from '../types/index';
 import { MAX_SYNC_RETRIES, TAB_ACTION_RETRY_DELAY_BASE } from '../constants';
 import { logger } from '../utils/logger';
-import { getCachedCapabilities, needsCompanionTabForSingleTabGroup, getBrowserCapabilities, needsVisualRefreshWorkaround } from '../utils/browser';
+import { getCachedCapabilities, needsCompanionTabForSingleTabGroup, needsVisualRefreshWorkaround } from '../utils/browser';
 
 const withRetry = async <T>(fn: () => Promise<T>, label: string, maxAttempts = MAX_SYNC_RETRIES): Promise<T> => {
   let lastError: unknown;
@@ -448,7 +448,7 @@ export const tabService = {
     return chrome.tabs.duplicate(tabId);
   },
 
-  duplicateIsland: async (tabIds: number[], windowId?: number) => {
+  duplicateIsland: async (tabIds: number[], _windowId?: number) => {
     const tabs = await Promise.all(tabIds.map(id => chrome.tabs.get(id).catch(() => null)));
     const validTabs = tabs.filter((t): t is chrome.tabs.Tab => t !== null && t.url !== undefined);
 
