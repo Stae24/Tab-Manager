@@ -14,20 +14,15 @@
 
 ## Verification Loop
 
-Before finishing any task, run lint and check for failing tests:
-```bash
-npm run lint
-npm run test:fail-only
-```
-Or run all checks in one command:
+Before finishing a task, run:
 ```bash
 npm run check
 ```
-It will output nothing if there are no failing tests.
+It runs lint, build, and tests. The test step prints only failures.
+Run `npm run test:fail-only` alone when you only need tests.
 Run any relevant e2e tests.
-Never run the full test command unless you have to.
+Avoid running `npm run test` unless you need the full test output.
 If tests related to your changes fail, fix the code and re-run until passing.
-Then run `npm run build` to ensure the code compiles.
 If you can view images, check the task visually with Playwright when it is applicable and worth doing.
 Do not commit screenshot files.
 Report what you viewed and what you did not view.
@@ -40,11 +35,10 @@ Report what you viewed and what you did not view.
 
 ## UI
 
-- Use shadcn/ui components
+- Use existing components in `src/components/ui/` when possible
 - Use lucide-react icons
 - Use tailwindcss for styling
-- Use clsx for conditional classes
-- Use cn for merging classes
+- Use `cn()` from `src/utils/cn.ts` for conditional and merged classes (`cn` wraps `clsx` and `tailwind-merge`)
 
 ## TypeScript
 
@@ -54,8 +48,8 @@ Report what you viewed and what you did not view.
 - Use `@ts-expect-error` only with a reason on the same line: `// @ts-expect-error -- <reason>`. Fix the type first.
 - For Chrome API mocks in tests, use `asMock()` from `src/test-utils/asMock.ts`. Do not define a local `asMock` or `MockFn` in test files. Do not use `vi.mocked(chrome...)` or cast Chrome APIs (`chrome.x as ReturnType<typeof vi.fn>`, `chrome.x as unknown as MockFn`).
 - For mocks of our own services and functions, use `vi.mocked()` when it compiles without casts.
-- These rules are enforced by `npm run lint` (`eslint.config.mjs`).
 - Use `unknown` for catch blocks, then narrow
+- These rules are enforced by `npm run lint` (`eslint.config.mjs`), except the `unknown` catch rule.
 
 ## ID Namespacing
 
@@ -67,26 +61,28 @@ Report what you viewed and what you did not view.
 
 ## Chrome API
 
-NEVER call `chrome.*` directly. Use services in `src/services/`:
+NEVER call `chrome.*` directly from app code. Use services in `src/services/**`, which are the only app code allowed to call `chrome.*`:
 - `tabService` for tabs/groups
 - `vaultService` for vault persistence
 - `settingsService` for preferences
 - `runtimeService` for runtime id and manifest info
 
-Exceptions: entry points that must talk to Chrome directly:
+Outside services, direct Chrome calls are allowed only in:
 - `src/background.ts` (service worker entry)
 - `src/contentScript.ts` (content script entry, bundled alone)
 - `src/utils/browser.ts` (browser capability detection)
+
+Tests and `src/test-utils/**` may reference `chrome.*` for mocks (use `asMock()`).
 
 This is enforced by `npm run lint` (`eslint.config.mjs`).
 
 ## Logging
 
-Use `logger` utility with bracketed context (raw `console.*` is blocked by lint outside `src/utils/logger.ts`):
+Use `logger` utility with a plain context name as the first argument. The logger adds `[context]` itself (raw `console.*` is blocked by lint outside `src/utils/logger.ts`):
 ```typescript
-logger.info('[ComponentName] Action succeeded');
-logger.warn('[Service] Non-critical issue:', warning);
-logger.error('[Service] Failed:', error);
+logger.info('ComponentName', 'Action succeeded');
+logger.warn('ServiceName', 'Non-critical issue:', warning);
+logger.error('ServiceName', 'Failed:', error);
 ```
 
 ## State Locking
