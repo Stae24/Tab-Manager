@@ -41,7 +41,9 @@ Report what you viewed and what you did not view.
 
 ## TypeScript
 
-- No `as any`, no `@ts-ignore`, no `@ts-expect-error`
+- No `as any`, no `@ts-ignore`
+- Use `@ts-expect-error` only with a reason on the same line: `// @ts-expect-error -- <reason>`. Fix the type first.
+- For Chrome API mocks in tests, use `asMock()` from `src/test-utils/asMock.ts`
 - Use `unknown` for catch blocks, then narrow
 
 ## ID Namespacing

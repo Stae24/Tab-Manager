@@ -47,8 +47,7 @@ describe('Sync Storage Robustness', () => {
 
   it('should retry on sync failure with exponential backoff', async () => {
     let attempts = 0;
-    // @ts-expect-error
-    chrome.storage.sync.set.mockImplementation(() => {
+    vi.mocked(chrome.storage.sync.set).mockImplementation(() => {
       attempts++;
       if (attempts < 3) {
         return Promise.reject(new Error('MAX_WRITE_OPERATIONS_PER_HOUR'));
@@ -74,8 +73,7 @@ describe('Sync Storage Robustness', () => {
   it('should log quota exceeded errors specifically', async () => {
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     
-    // @ts-expect-error
-    chrome.storage.sync.set.mockRejectedValue(new Error('QUOTA_EXCEEDED'));
+    vi.mocked(chrome.storage.sync.set).mockRejectedValue(new Error('QUOTA_EXCEEDED'));
 
     const { setAppearanceSettings } = useStore.getState();
     setAppearanceSettings({ theme: 'dark' });

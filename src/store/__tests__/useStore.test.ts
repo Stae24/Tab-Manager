@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { asMock } from '../../test-utils/asMock';
 
 // Mock ALL services BEFORE importing useStore
 vi.mock('../../services/vaultService', () => ({
@@ -98,10 +99,8 @@ describe('useStore - syncLiveTabs', () => {
       { id: 10, title: 'Group A', color: 'grey', collapsed: false },
     ];
     
-    // @ts-expect-error
-    chrome.tabs.query.mockResolvedValue(mockTabs);
-    // @ts-expect-error
-    chrome.tabGroups.query.mockResolvedValue(mockGroups);
+    asMock(chrome.tabs.query).mockResolvedValue(mockTabs);
+    asMock(chrome.tabGroups.query).mockResolvedValue(mockGroups);
 
     await useStore.getState().syncLiveTabs();
     const { islands } = useStore.getState();
@@ -137,8 +136,7 @@ describe('useStore - moveToVault', () => {
     };
     
     useStore.setState({ islands: [liveTab] });
-    // @ts-expect-error
-    chrome.tabs.remove.mockResolvedValue(undefined);
+    asMock(chrome.tabs.remove).mockResolvedValue(undefined);
     
     await useStore.getState().moveToVault(liveTab.id);
     
@@ -164,12 +162,9 @@ describe('useStore - restoreFromVault', () => {
     };
     
     useStore.setState({ vault: [vaultItem] });
-    // @ts-expect-error
-    chrome.tabs.create.mockResolvedValue({ id: 1 });
-    // @ts-expect-error
-    chrome.tabs.query.mockResolvedValue([]);
-    // @ts-expect-error
-    chrome.tabGroups.query.mockResolvedValue([]);
+    asMock(chrome.tabs.create).mockResolvedValue({ id: 1 });
+    asMock(chrome.tabs.query).mockResolvedValue([]);
+    asMock(chrome.tabGroups.query).mockResolvedValue([]);
     
     await useStore.getState().restoreFromVault(vaultItem.id);
     

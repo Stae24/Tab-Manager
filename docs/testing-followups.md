@@ -29,7 +29,6 @@
   - Files from the old list that improved: `TransferDialog.tsx` 84.4%, `AppearanceSettingsPanel.tsx` 79.8%, `background.ts` 91.9%, `sidebarService.ts` 87.1%.
 - [ ] **Audit remaining fire-and-forget async calls** (verified 2026-12-30): `src/components/TabCard.tsx` uses `void unsaveVaultTabsByUrl?.(tab.url)`, `void toggleVaultTabHint(tab.id, ...)`, `void store.setTabProperty(...)`, and other `void store.*` calls. The store methods return promises that can reject (for example `unsaveVaultTabsByUrl` and `toggleVaultTabHint` have rejection tests in `src/store/slices/__tests__/useVaultSlice.test.ts`). Catch and log rejections, or await the calls and show errors.
 - [ ] **Add E2E flow for the explicit `/ungroup` command**: `/ungroup` (`/ug`) exists in `src/search/commands/index.ts` and has unit tests in `src/search/__tests__/commandsGroupUngroup.test.ts`. No E2E test runs it through the search UI.
-- [ ] **Replace the remaining `@ts-expect-error` comments**: eight remain in `src/store/__tests__/sync.test.ts` (2) and `src/store/__tests__/useStore.test.ts` (6). Use the `asMock` helper pattern from [old/as-any-cleanup.md](./old/as-any-cleanup.md) instead, per the repo rule against `@ts-expect-error`.
 
 ## Bugs found during docs verification (2026-12-30)
 
