@@ -50,7 +50,7 @@ These consume everything after them until a comma, another bang, or a command as
 !t hello, !u google     → title contains "hello" AND url contains "google"
 ```
 
-> **Known bug (2026-12-30):** the parser stores the value on the bang, but `searchInternal` in `src/search/engine.ts` does not apply it, so `!t`/`!u` queries currently match all tabs. Tracked in [testing-followups.md](./testing-followups.md).
+> **Known bug (2026-12-30):** the parser stores the value on the bang, but `searchInternal` in `src/search/engine.ts` does not apply it. So `!t youtube` alone matches all tabs because its title value is ignored, while other filters, such as `!audio`, still restrict results. Tracked in [testing-followups.md](./testing-followups.md).
 
 ### Boolean bangs
 

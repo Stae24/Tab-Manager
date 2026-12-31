@@ -24,7 +24,7 @@ These controls were shown before WP 01, but no runtime code reads them. WP 01 hi
 | `sidebarDockSide` | Dock Side (section: Sidebar) | Layout tab | No consumer. Sidebar placement is fixed by the extension layout. | Implement dock left/right, or remove field, `SidebarDockSide` type, default, validation, constants, and tests. | `src/types/index.ts`, `src/store/utils.ts`, `src/components/LayoutTab.tsx`, `src/constants.ts` |
 | `sidebarLayoutMode` | Layout Mode (section: Sidebar) | Layout tab | No consumer. Overlay/push behavior is not implemented. | Implement overlay/push, or remove field, type, default, validation, constants, and tests. | Same as above |
 | `sidebarWidthPx` | Sidebar Width (section: Sidebar) | Layout tab | No consumer. The sidebar is the Chrome side panel, whose width is controlled by the browser. | Implement resizable width if possible, or remove. If restored, fix the clamp bug below. | Same as above |
-| `sidebarWidthMaxPct` | Max Width (section: Sidebar) | Layout tab | No consumer. Only used by the Layout tab clamp logic for `sidebarWidthPx`. | Implement with width, or remove. | Same as above |
+| `sidebarWidthMaxPct` | Max Width (section: Sidebar) | Layout tab | No consumer today. Its only former use was the Layout tab clamp logic for `sidebarWidthPx`, which WP 01 removed. | Implement with width, or remove. | Same as above |
 
 **Empty sections hidden by WP 01:**
 

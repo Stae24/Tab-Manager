@@ -193,7 +193,7 @@ describe('AppearanceTab', () => {
   });
 
   it('does not render the hidden Icon Pack or Loading Spinner sections', () => {
-    renderTab();
+    renderTab(new Set([...allSections, 'icon-pack', 'loading-spinner']));
 
     expect(screen.queryByText('Icon Pack')).not.toBeInTheDocument();
     expect(screen.queryByText('Loading Spinner')).not.toBeInTheDocument();
