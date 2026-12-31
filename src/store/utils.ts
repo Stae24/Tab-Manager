@@ -903,7 +903,7 @@ export const performSync = async (settings: SyncState, retryCount = 0) => {
 };
 
 export const syncSettings = debounce((settings: SyncState) => {
-  performSync(settings);
+  void performSync(settings);
 }, SYNC_SETTINGS_DEBOUNCE_MS);
 
 // Local-only UI settings (not synced across devices)
@@ -925,6 +925,6 @@ export const performLocalSync = async (settings: LocalSettingsState) => {
 };
 
 export const syncLocalSettings = debounce((settings: LocalSettingsState) => {
-  performLocalSync(settings);
+  void performLocalSync(settings);
 }, SYNC_SETTINGS_DEBOUNCE_MS);
 

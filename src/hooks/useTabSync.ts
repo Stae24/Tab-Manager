@@ -21,7 +21,7 @@ export const useTabSync = () => {
 
   useEffect(() => {
     const timeouts = operationTimeouts.current;
-    useStore.getState().syncLiveTabs();
+    void useStore.getState().syncLiveTabs();
 
     const listener = (message: RuntimeMessage) => {
       if (message.type === 'TAB_MOVED' && message.tabId !== undefined) {
@@ -48,10 +48,10 @@ export const useTabSync = () => {
           if (refreshTimeout.current) clearTimeout(refreshTimeout.current);
           refreshTimeout.current = setTimeout(() => {
             pendingRefresh.current = false;
-            syncLiveTabs();
+            void syncLiveTabs();
           }, REFRESH_TABS_DEBOUNCE_MS);
         } else {
-          syncLiveTabs();
+          void syncLiveTabs();
         }
       }
     };
@@ -60,7 +60,7 @@ export const useTabSync = () => {
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        useStore.getState().syncLiveTabs();
+        void useStore.getState().syncLiveTabs();
       }
     };
 
@@ -88,7 +88,7 @@ export const useTabSync = () => {
         refreshTimeout.current = null;
       }
       pendingRefresh.current = false;
-      useStore.getState().syncLiveTabs();
+      void useStore.getState().syncLiveTabs();
     }
 
     currentIds.forEach((id) => {
@@ -97,7 +97,7 @@ export const useTabSync = () => {
           const { removePendingOperation, hasPendingOperations } = useStore.getState();
           removePendingOperation(id);
           if (!hasPendingOperations()) {
-            useStore.getState().syncLiveTabs();
+            void useStore.getState().syncLiveTabs();
           }
         }, OPERATION_TIMEOUT_MS);
         operationTimeouts.current.set(id, timeout);

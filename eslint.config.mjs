@@ -104,10 +104,34 @@ export default tseslint.config(
     },
   },
   {
-    // Test, benchmark, and E2E code keeps legacy unused vars for now.
+    // Type-aware checks on app code (tests keep legacy patterns for now).
+    files: ['src/**/*.{ts,tsx}'],
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      // AGENTS.md "TypeScript": no `any` in app code.
+      '@typescript-eslint/no-explicit-any': 'error',
+      // AGENTS.md "TypeScript": do not drop promise results.
+      '@typescript-eslint/no-floating-promises': 'error',
+      // React event props often accept async handlers; ignore those.
+      '@typescript-eslint/no-misused-promises': [
+        'error',
+        { checksVoidReturn: { attributes: false } },
+      ],
+    },
+  },
+  {
+    // Test, benchmark, and E2E code keeps legacy patterns for now.
     files: ['src/**/__tests__/**', 'src/**/*.test.{ts,tsx}', 'tests/**/*.ts', 'e2e/**/*.ts'],
     rules: {
       '@typescript-eslint/no-unused-vars': 'off',
+      '@typescript-eslint/no-explicit-any': 'off',
+      '@typescript-eslint/no-floating-promises': 'off',
+      '@typescript-eslint/no-misused-promises': 'off',
     },
   },
   {

@@ -1,4 +1,4 @@
-import React, { forwardRef } from 'react';
+import { forwardRef } from 'react';
 import { Space, LucideProps } from 'lucide-react';
 
 export const SpacingIcon = forwardRef<SVGSVGElement, LucideProps>(({ className, size = 16, ...props }, ref) => {

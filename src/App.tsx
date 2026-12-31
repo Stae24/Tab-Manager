@@ -1,4 +1,3 @@
-import React from 'react';
 import { Dashboard } from './components/Dashboard';
 import { useTabSync } from './hooks/useTabSync';
 import { useHistoryShortcuts } from './hooks/useHistoryShortcuts';

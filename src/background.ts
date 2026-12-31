@@ -9,17 +9,20 @@ const testServices = { tabService, storageService };
 import { mergeAppearanceSettings, defaultAppearanceSettings } from './store/utils';
 import { logger } from './utils/logger';
 
-chrome.action.onClicked.addListener(async (tab) => {
-  try {
-    await sidebarService.handleToolbarClick(tab.windowId);
-  } catch (error) {
-    logger.error('Background', 'Error in action.onClicked listener:', error);
-  }
+chrome.action.onClicked.addListener((tab) => {
+  void (async () => {
+    try {
+      await sidebarService.handleToolbarClick(tab.windowId);
+    } catch (error) {
+      logger.error('Background', 'Error in action.onClicked listener:', error);
+    }
+  })();
 });
 
-chrome.commands.onCommand.addListener(async (command) => {
-  if (command === 'toggle-island-manager') {
-    logger.debug('Background', 'Keyboard shortcut triggered: toggle-island-manager');
+chrome.commands.onCommand.addListener((command) => {
+  if (command !== 'toggle-island-manager') return;
+  logger.debug('Background', 'Keyboard shortcut triggered: toggle-island-manager');
+  void (async () => {
     try {
       // sidePanel.open() is not allowed from commands.onCommand (requires user gesture),
       // so always open as a manager page tab when triggered via keyboard shortcut.
@@ -27,12 +30,10 @@ chrome.commands.onCommand.addListener(async (command) => {
     } catch (error) {
       logger.error('Background', 'Error in commands.onCommand listener:', error);
     }
-  }
-
-
+  })();
 });
 
-(async () => {
+void (async () => {
   try {
     const orphanedCount = await quotaService.cleanupOrphanedChunks();
     if (orphanedCount > 0) {
@@ -83,8 +84,14 @@ function notifyUI() {
   chrome.runtime.sendMessage({ type: 'REFRESH_TABS' }).catch(() => { });
 }
 
-chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  await sidebarService.handleContextMenuClick(info, tab);
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  void (async () => {
+    try {
+      await sidebarService.handleContextMenuClick(info, tab);
+    } catch (error) {
+      logger.error('Background', 'Error in contextMenus.onClicked listener:', error);
+    }
+  })();
 });
 
 export function messageListener(
@@ -116,7 +123,7 @@ export function messageListener(
       sendResponse({ success: false });
       return false;
     }
-    (async () => {
+    void (async () => {
       try {
         await chrome.tabs.get(tabId);
         const discardedTab = await chrome.tabs.discard(tabId);
@@ -130,7 +137,7 @@ export function messageListener(
   }
 
   if (message.type === 'SIDEBAR_SETTINGS_UPDATE' && message.settings) {
-    (async () => {
+    void (async () => {
       try {
         const result = await chrome.storage.sync.get(['appearanceSettings']);
         const currentSettings = result.appearanceSettings

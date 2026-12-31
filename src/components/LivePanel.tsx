@@ -170,7 +170,7 @@ export const LivePanel: React.FC<LivePanelProps> = ({
     }
 
     searchDebounceRef.current = setTimeout(() => {
-      runSearch(searchQuery);
+      void runSearch(searchQuery);
     }, searchDebounce ?? SEARCH_DEBOUNCE_MS);
 
     return () => {

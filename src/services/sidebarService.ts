@@ -185,11 +185,17 @@ export const sidebarService = {
   },
 
   async setupWindowListeners(): Promise<void> {
-    chrome.windows.onRemoved.addListener(async (windowId) => {
-      sidePanelOpenWindows.delete(windowId);
-      const state = await getStickyStateStorage();
-      delete state[windowId];
-      await setStickyStateStorage(state);
+    chrome.windows.onRemoved.addListener((windowId) => {
+      void (async () => {
+        try {
+          sidePanelOpenWindows.delete(windowId);
+          const state = await getStickyStateStorage();
+          delete state[windowId];
+          await setStickyStateStorage(state);
+        } catch (error) {
+          logger.error('SidebarService', 'Failed to update sticky state after window removal:', error);
+        }
+      })();
     });
 
     logger.info('SidebarService', 'Window listeners initialized');
@@ -240,7 +246,7 @@ export const sidebarService = {
         cachedContextMenuSaveLink = settings.contextMenuSaveLink !== false;
         cachedContextMenuUnsaveLink = settings.contextMenuUnsaveLink !== false;
         const action = settings.toolbarClickAction;
-        chrome.contextMenus.update(
+        await chrome.contextMenus.update(
           action === 'toggle-sidebar' ? 'toolbar-click-toggle-sidebar' : 'toolbar-click-open-manager',
           { checked: true }
         );

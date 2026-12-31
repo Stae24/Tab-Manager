@@ -49,6 +49,8 @@ Report what you viewed and what you did not view.
 ## TypeScript
 
 - No `as any`, no `@ts-ignore`
+- No `any` in app code. Test files keep legacy `any` for now.
+- Do not drop promises in app code. Await them, handle errors, or use `void` for deliberate fire-and-forget calls. Do not pass an async function where a callback must return `void` (React event props are exempt).
 - Use `@ts-expect-error` only with a reason on the same line: `// @ts-expect-error -- <reason>`. Fix the type first.
 - For Chrome API mocks in tests, use `asMock()` from `src/test-utils/asMock.ts`. Do not define a local `asMock` or `MockFn` in test files. Do not use `vi.mocked(chrome...)` or cast Chrome APIs (`chrome.x as ReturnType<typeof vi.fn>`, `chrome.x as unknown as MockFn`).
 - For mocks of our own services and functions, use `vi.mocked()` when it compiles without casts.

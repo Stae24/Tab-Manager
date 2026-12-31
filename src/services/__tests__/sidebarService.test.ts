@@ -340,12 +340,12 @@ describe('sidebarService', () => {
     describe('window listeners and initialization', () => {
         it('removes sticky state when a window is removed', async () => {
             await sidebarService.setupWindowListeners();
-            const listener = asMock(chrome.windows.onRemoved.addListener).mock.calls[0][0] as (windowId: number) => Promise<void>;
+            const listener = asMock(chrome.windows.onRemoved.addListener).mock.calls[0][0] as (windowId: number) => void;
             asMock(chrome.storage.session.get).mockResolvedValue({ sidebarStickyState: { 0: true, 10: true } });
 
-            await listener(10);
+            listener(10);
 
-            expect(chrome.storage.session.set).toHaveBeenCalledWith({ sidebarStickyState: { 0: true } });
+            await vi.waitFor(() => expect(chrome.storage.session.set).toHaveBeenCalledWith({ sidebarStickyState: { 0: true } }));
         });
 
         it('initializes listeners and caches toolbar settings', async () => {

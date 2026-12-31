@@ -45,8 +45,23 @@ export const settingsService = {
     syncLocalSettings(settings);
   },
 
-  watchSettings: (callback: (changes: { [key: string]: chrome.storage.StorageChange }, areaName: string) => void) => {
-    chrome.storage.onChanged.addListener(callback);
-    return () => chrome.storage.onChanged.removeListener(callback);
+  watchSettings: (
+    callback: (
+      changes: { [key: string]: chrome.storage.StorageChange },
+      areaName: string
+    ) => void | Promise<void>
+  ) => {
+    const listener = (
+      changes: { [key: string]: chrome.storage.StorageChange },
+      areaName: string
+    ) => {
+      void (async () => {
+        await callback(changes, areaName);
+      })().catch((error: unknown) => {
+        logger.error('SettingsService', 'Settings change listener failed:', error);
+      });
+    };
+    chrome.storage.onChanged.addListener(listener);
+    return () => chrome.storage.onChanged.removeListener(listener);
   }
 };

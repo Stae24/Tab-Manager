@@ -1,4 +1,3 @@
-import React from 'react';
 import { cn } from '../utils/cn';
 
 export type QuotaExceededAction = 'switch-local' | 'free-space' | 'cancel';

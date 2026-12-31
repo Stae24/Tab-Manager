@@ -598,7 +598,8 @@ describe('background - Action Handler', () => {
     });
 
     it('handles click without window ID gracefully', async () => {
-      await expect(actionClickHandler({})).resolves.toBeUndefined();
+      expect(() => actionClickHandler({})).not.toThrow();
+      await new Promise((resolve) => setTimeout(resolve, 0));
       expect(chrome.sidePanel.open).not.toHaveBeenCalled();
     });
   });

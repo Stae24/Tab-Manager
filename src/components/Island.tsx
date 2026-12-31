@@ -133,7 +133,7 @@ export const Island: React.FC<IslandProps> = React.memo(({
     if (onToggleCollapse) {
       onToggleCollapse();
     } else {
-      toggleLiveGroupCollapse(island.id);
+      void toggleLiveGroupCollapse(island.id);
     }
   };
 
@@ -152,7 +152,7 @@ export const Island: React.FC<IslandProps> = React.memo(({
     if (ids.length > 0) {
       const store = useStore.getState();
       if (typeof store.ungroupTabs === 'function') void store.ungroupTabs(ids);
-      else ungroupTab(ids);
+      else void ungroupTab(ids);
     }
   };
 
@@ -254,7 +254,7 @@ export const Island: React.FC<IslandProps> = React.memo(({
       if (typeof state.closeLiveTabs === 'function') {
         void state.closeLiveTabs(ids, 'Close other tabs');
       } else {
-        closeTabs(ids);
+        void closeTabs(ids);
       }
     }
   };
@@ -285,7 +285,7 @@ export const Island: React.FC<IslandProps> = React.memo(({
     if (ids.length > 0) {
       const store = useStore.getState();
       if (typeof store.duplicateIsland === 'function') void store.duplicateIsland(island.id);
-      else duplicateIsland(ids);
+      else void duplicateIsland(ids);
     }
   };
 
@@ -415,7 +415,7 @@ export const Island: React.FC<IslandProps> = React.memo(({
                 if (ids.length > 0) {
                   const store = useStore.getState();
                   if (typeof store.ungroupTabs === 'function') void store.ungroupTabs(ids);
-                  else ungroupTab(ids);
+                  else void ungroupTab(ids);
                 }
               }}
               title="Ungroup All"
