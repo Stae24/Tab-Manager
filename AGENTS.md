@@ -14,12 +14,18 @@
 
 ## Verification Loop
 
-Before finishing a task, run:
+Before finishing a task with a code change, run:
 ```bash
 npm run check
 ```
 It runs lint, build, and tests. The test step prints only failures.
-Run `npm run test:fail-only` alone when you only need tests.
+
+During work, run only the tests for the files you changed:
+```bash
+npm run test:fail-only -- src/path/to/file.test.ts
+```
+
+For docs-only tasks, review the diff instead.
 Run any relevant e2e tests.
 Avoid running `npm run test` unless you need the full test output.
 If tests related to your changes fail, fix the code and re-run until passing.
@@ -87,7 +93,7 @@ logger.error('ServiceName', 'Failed:', error);
 
 ## State Locking
 
-Always lock during async Chrome operations:
+Lock store state (`isUpdating`) while UI actions await Chrome operations, so incoming Chrome events do not race with local updates:
 ```typescript
 setIsUpdating(true);
 try {
@@ -96,3 +102,5 @@ try {
   setIsUpdating(false);
 }
 ```
+
+Services and background code do not use this flag.
