@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useStore } from '../useStore';
 import { performSync, defaultAppearanceSettings } from '../utils';
 import type { AppearanceSettings } from '../../types';
+import { asMock } from '../../test-utils/asMock';
 
 describe('Sync Storage Robustness', () => {
   beforeEach(() => {
@@ -47,7 +48,7 @@ describe('Sync Storage Robustness', () => {
 
   it('should retry on sync failure with exponential backoff', async () => {
     let attempts = 0;
-    vi.mocked(chrome.storage.sync.set).mockImplementation(() => {
+    asMock(chrome.storage.sync.set).mockImplementation(() => {
       attempts++;
       if (attempts < 3) {
         return Promise.reject(new Error('MAX_WRITE_OPERATIONS_PER_HOUR'));
@@ -73,7 +74,7 @@ describe('Sync Storage Robustness', () => {
   it('should log quota exceeded errors specifically', async () => {
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     
-    vi.mocked(chrome.storage.sync.set).mockRejectedValue(new Error('QUOTA_EXCEEDED'));
+    asMock(chrome.storage.sync.set).mockRejectedValue(new Error('QUOTA_EXCEEDED'));
 
     const { setAppearanceSettings } = useStore.getState();
     setAppearanceSettings({ theme: 'dark' });
@@ -90,7 +91,7 @@ describe('Sync Storage Robustness', () => {
   });
 
   it('merges disjoint payloads when a new call cancels a pending retry', async () => {
-    const storageSet = vi.mocked(chrome.storage.sync.set);
+    const storageSet = asMock(chrome.storage.sync.set);
     storageSet.mockRejectedValueOnce(new Error('QUOTA_EXCEEDED'));
     storageSet.mockResolvedValueOnce(undefined);
 
@@ -108,7 +109,7 @@ describe('Sync Storage Robustness', () => {
   });
 
   it('keeps a newer failed payload for retry when an older write succeeds', async () => {
-    const storageSet = vi.mocked(chrome.storage.sync.set);
+    const storageSet = asMock(chrome.storage.sync.set);
     let resolveFirst: () => void = () => {};
     const firstWrite = new Promise<void>((resolve) => {
       resolveFirst = resolve;
