@@ -29,7 +29,7 @@ export const handleKeyDown = (event: KeyboardEvent): void => {
     event.preventDefault();
     chrome.runtime.sendMessage({
       type: 'SIDEBAR_TOGGLE_WINDOW'
-    }).catch((err) => { logger.debug('[ContentScript] sendMessage SIDEBAR_TOGGLE_WINDOW failed:', err); });
+    }).catch((err) => { logger.debug('ContentScript', 'sendMessage SIDEBAR_TOGGLE_WINDOW failed:', err); });
     return;
   }
 
@@ -37,7 +37,7 @@ export const handleKeyDown = (event: KeyboardEvent): void => {
     event.preventDefault();
     chrome.runtime.sendMessage({
       type: 'OPEN_MANAGER_PAGE'
-    }).catch((err) => { logger.debug('[ContentScript] sendMessage OPEN_MANAGER_PAGE failed:', err); });
+    }).catch((err) => { logger.debug('ContentScript', 'sendMessage OPEN_MANAGER_PAGE failed:', err); });
   }
 };
 

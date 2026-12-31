@@ -124,10 +124,11 @@ describe('settingsService', () => {
       const unsubscribe = settingsService.watchSettings(callback);
 
       expect(mockStorageOnChangedAddListener).toHaveBeenCalledWith(expect.any(Function));
+      const registeredListener = mockStorageOnChangedAddListener.mock.calls[0][0];
 
       unsubscribe();
 
-      expect(mockStorageOnChangedRemoveListener).toHaveBeenCalledWith(expect.any(Function));
+      expect(mockStorageOnChangedRemoveListener).toHaveBeenCalledWith(registeredListener);
     });
 
     it('correctly passes changes to callback', () => {
