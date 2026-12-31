@@ -19,12 +19,9 @@ vi.mock('../../utils/logger', () => ({ logger: mockLogger, setDebugMode: vi.fn()
 vi.mock('../../store/utils', () => mockSettingsUtils);
 
 import { sidebarService } from '../sidebarService';
+import { asMock } from '../../test-utils/asMock';
 
 type ChangeListener = (changes: Record<string, { newValue?: unknown }>, areaName: string) => void;
-
-
-type MockFn = ReturnType<typeof vi.fn>;
-const asMock = <T>(fn: T): MockFn => fn as unknown as MockFn;
 
 describe('sidebarService storage listener', () => {
   beforeEach(() => {

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleKeyDown, settings, matchesHotkey, isRestrictedPage, initialize } from '../contentScript';
 import { DEFAULT_MANAGER_PAGE_HOTKEY, DEFAULT_SIDEBAR_TOGGLE_HOTKEY } from '../utils/hotkeys';
+import { logger } from '../utils/logger';
 
 describe('contentScript', () => {
     beforeEach(() => {
@@ -227,7 +228,7 @@ describe('contentScript', () => {
         });
 
         it('does not surface rejected hotkey messages', async () => {
-            const debugSpy = vi.spyOn(console, 'debug').mockImplementation(() => {});
+            const debugSpy = vi.spyOn(logger, 'debug').mockImplementation(() => {});
             (chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('closed'));
 
             handleKeyDown(new KeyboardEvent('keydown', {

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { VaultItem } from '../../types/index';
+import { asMock } from '../../test-utils/asMock';
 
 const chromeMock = {
   storage: {
@@ -34,10 +35,6 @@ const createMockVaultItem = (id: number, title: string): VaultItem => ({
   savedAt: Date.now(),
   originalId: id,
 } as VaultItem);
-
-
-type MockFn = ReturnType<typeof vi.fn>;
-const asMock = <T>(fn: T): MockFn => fn as unknown as MockFn;
 
 describe('disableVaultSync', () => {
   beforeEach(() => {

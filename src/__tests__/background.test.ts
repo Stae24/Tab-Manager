@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { REFRESH_UI_DELAY_MS } from '../constants';
-
-type MockFn = ReturnType<typeof vi.fn>;
+import { asMock } from '../test-utils/asMock';
 
 const mockAddListener = vi.fn();
 const mockRemoveListener = vi.fn();
@@ -79,9 +78,6 @@ Object.defineProperty(globalThis, 'chrome', {
   configurable: true,
 });
 
-
-const asMock = <T>(fn: T): MockFn => fn as unknown as MockFn;
-
 describe('Background Script Listener Management', () => {
 
   it('should register a named message listener and remove it on suspend', async () => {
@@ -136,10 +132,10 @@ describe('background - Tab Events', () => {
 
     await import('../background');
 
-    tabCreatedHandler = (chrome.tabs.onCreated.addListener as unknown as MockFn).mock.calls[0]?.[0];
-    tabRemovedHandler = (chrome.tabs.onRemoved.addListener as unknown as MockFn).mock.calls[0]?.[0];
-    tabUpdatedHandler = (chrome.tabs.onUpdated.addListener as unknown as MockFn).mock.calls[0]?.[0];
-    tabMovedHandler = (chrome.tabs.onMoved.addListener as unknown as MockFn).mock.calls[0]?.[0];
+    tabCreatedHandler = asMock(chrome.tabs.onCreated.addListener).mock.calls[0]?.[0];
+    tabRemovedHandler = asMock(chrome.tabs.onRemoved.addListener).mock.calls[0]?.[0];
+    tabUpdatedHandler = asMock(chrome.tabs.onUpdated.addListener).mock.calls[0]?.[0];
+    tabMovedHandler = asMock(chrome.tabs.onMoved.addListener).mock.calls[0]?.[0];
   });
 
   describe('onCreated handler', () => {
@@ -314,10 +310,10 @@ describe('background - Group Events', () => {
 
     await import('../background');
 
-    groupCreatedHandler = (chrome.tabGroups.onCreated.addListener as unknown as MockFn).mock.calls[0]?.[0];
-    groupUpdatedHandler = (chrome.tabGroups.onUpdated.addListener as unknown as MockFn).mock.calls[0]?.[0];
-    groupRemovedHandler = (chrome.tabGroups.onRemoved.addListener as unknown as MockFn).mock.calls[0]?.[0];
-    groupMovedHandler = (chrome.tabGroups.onMoved.addListener as unknown as MockFn).mock.calls[0]?.[0];
+    groupCreatedHandler = asMock(chrome.tabGroups.onCreated.addListener).mock.calls[0]?.[0];
+    groupUpdatedHandler = asMock(chrome.tabGroups.onUpdated.addListener).mock.calls[0]?.[0];
+    groupRemovedHandler = asMock(chrome.tabGroups.onRemoved.addListener).mock.calls[0]?.[0];
+    groupMovedHandler = asMock(chrome.tabGroups.onMoved.addListener).mock.calls[0]?.[0];
   });
 
   describe('onCreated handler', () => {
@@ -405,7 +401,7 @@ describe('background - Message Handlers Extended', () => {
 
     await import('../background');
 
-    messageListener = (chrome.runtime.onMessage.addListener as unknown as MockFn).mock.calls[0][0];
+    messageListener = asMock(chrome.runtime.onMessage.addListener).mock.calls[0][0];
   });
 
   describe('END_ISLAND_CREATION', () => {
@@ -541,7 +537,7 @@ describe('background - Action Handler', () => {
 
     await import('../background');
 
-    actionClickHandler = (chrome.action.onClicked.addListener as unknown as MockFn).mock.calls[0]?.[0];
+    actionClickHandler = asMock(chrome.action.onClicked.addListener).mock.calls[0]?.[0];
   });
 
   describe('onClicked handler', () => {
@@ -573,7 +569,7 @@ describe('background - Action Handler', () => {
 
       await import('../background');
 
-      const handler = (chrome.action.onClicked.addListener as unknown as MockFn).mock.calls[0]?.[0];
+      const handler = asMock(chrome.action.onClicked.addListener).mock.calls[0]?.[0];
 
       await handler({ id: 1, windowId: 1 });
 
@@ -592,7 +588,7 @@ describe('background - Action Handler', () => {
 
       await import('../background');
 
-      const actionClickHandler = (chrome.action.onClicked.addListener as unknown as MockFn).mock.calls[0]?.[0];
+      const actionClickHandler = asMock(chrome.action.onClicked.addListener).mock.calls[0]?.[0];
 
       await actionClickHandler({ id: 1, windowId: 1 });
 
@@ -620,7 +616,7 @@ describe('background - notifyUI Function', () => {
     try {
       await import('../background');
 
-      const tabCreatedHandler = (chrome.tabs.onCreated.addListener as unknown as MockFn).mock.calls[0]?.[0];
+      const tabCreatedHandler = asMock(chrome.tabs.onCreated.addListener).mock.calls[0]?.[0];
       tabCreatedHandler({ id: 1 });
 
       expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'REFRESH_TABS' });
@@ -638,7 +634,7 @@ describe('background - notifyUI Function', () => {
       const { messageListener } = await import('../background');
       messageListener({ type: 'START_ISLAND_CREATION' }, {} as unknown as chrome.runtime.MessageSender, vi.fn());
 
-      const tabCreatedHandler = (chrome.tabs.onCreated.addListener as unknown as MockFn).mock.calls[0]?.[0];
+      const tabCreatedHandler = asMock(chrome.tabs.onCreated.addListener).mock.calls[0]?.[0];
       tabCreatedHandler({ id: 1 });
 
       expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
@@ -695,7 +691,7 @@ describe('background - Lifecycle', () => {
       await import('../background');
 
       const registeredListener = mockAddListener.mock.calls[0][0];
-      const suspendHandler = (chrome.runtime.onSuspend.addListener as unknown as MockFn).mock.calls[0][0];
+      const suspendHandler = asMock(chrome.runtime.onSuspend.addListener).mock.calls[0][0];
 
       suspendHandler();
 
@@ -718,7 +714,7 @@ describe('background - Edge Cases', () => {
       vi.resetModules();
       await import('../background');
 
-      const tabCreatedHandler = (chrome.tabs.onCreated.addListener as unknown as MockFn).mock.calls[0]?.[0];
+      const tabCreatedHandler = asMock(chrome.tabs.onCreated.addListener).mock.calls[0]?.[0];
 
       for (let i = 0; i < 100; i++) {
         expect(() => tabCreatedHandler({ id: i, title: `Tab ${i}` })).not.toThrow();
@@ -729,7 +725,7 @@ describe('background - Edge Cases', () => {
       vi.resetModules();
       await import('../background');
 
-      const groupCreatedHandler = (chrome.tabGroups.onCreated.addListener as unknown as MockFn).mock.calls[0]?.[0];
+      const groupCreatedHandler = asMock(chrome.tabGroups.onCreated.addListener).mock.calls[0]?.[0];
 
       for (let i = 0; i < 100; i++) {
         expect(() => groupCreatedHandler({ id: i, title: `Group ${i}` })).not.toThrow();
@@ -745,8 +741,8 @@ describe('background - command and context menu wiring', () => {
     await import('../background');
     const { sidebarService } = await import('../services/sidebarService');
     const { messageListener } = await import('../background');
-    const commandHandler = (chrome.commands.onCommand.addListener as unknown as MockFn).mock.calls[0]?.[0] as (command: string) => Promise<void>;
-    const menuClickHandler = (chrome.contextMenus.onClicked.addListener as unknown as MockFn).mock.calls[0]?.[0] as (info: chrome.contextMenus.OnClickData, tab?: chrome.tabs.Tab) => Promise<void>;
+    const commandHandler = asMock(chrome.commands.onCommand.addListener).mock.calls[0]?.[0] as (command: string) => Promise<void>;
+    const menuClickHandler = asMock(chrome.contextMenus.onClicked.addListener).mock.calls[0]?.[0] as (info: chrome.contextMenus.OnClickData, tab?: chrome.tabs.Tab) => Promise<void>;
     return { sidebarService, messageListener, commandHandler, menuClickHandler };
   };
 

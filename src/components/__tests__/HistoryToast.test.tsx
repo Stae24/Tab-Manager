@@ -4,15 +4,11 @@ import '@testing-library/jest-dom/vitest';
 import React from 'react';
 import { HistoryToast } from '../HistoryToast';
 import { useStore } from '../../store/useStore';
+import { asMock } from '../../test-utils/asMock';
 
 vi.mock('../../store/useStore', () => ({
   useStore: vi.fn(),
 }));
-
-type MockFn = ReturnType<typeof vi.fn>;
-function asMock<T>(fn: T): MockFn {
-  return fn as unknown as MockFn;
-}
 
 describe('HistoryToast', () => {
   it('renders the full warning message', () => {

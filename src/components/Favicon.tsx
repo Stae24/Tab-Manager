@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { Globe } from 'lucide-react';
 import { cn } from '../utils/cn';
 import type { FaviconSource, FaviconFallback, FaviconSize } from '../store/useStore';
+import { runtimeService } from '../services/runtimeService';
 
 interface FaviconProps {
   src?: string;
@@ -64,7 +65,7 @@ const getIconHorseUrl = (effectiveUrl: string): string | null => {
 const supportsNativeFavicon = (): boolean => {
   try {
     // The _favicon service only exists when the manifest has the favicon permission.
-    return chrome.runtime.getManifest?.()?.permissions?.includes('favicon') === true;
+    return runtimeService.getManifestPermissions().includes('favicon');
   } catch {
     return false;
   }
@@ -75,7 +76,7 @@ const getChromeFaviconUrl = (effectiveUrl: string, size: string): string | null 
     return null;
   }
   try {
-    const faviconUrl = new URL(`chrome-extension://${chrome.runtime.id}/_favicon/`);
+    const faviconUrl = new URL(`chrome-extension://${runtimeService.getExtensionId()}/_favicon/`);
     faviconUrl.searchParams.set("pageUrl", effectiveUrl);
     faviconUrl.searchParams.set("size", size);
     return faviconUrl.toString();

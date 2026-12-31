@@ -43,7 +43,7 @@ Report what you viewed and what you did not view.
 
 - No `as any`, no `@ts-ignore`
 - Use `@ts-expect-error` only with a reason on the same line: `// @ts-expect-error -- <reason>`. Fix the type first.
-- For Chrome API mocks in tests, use `asMock()` from `src/test-utils/asMock.ts`
+- For Chrome API mocks in tests, prefer `vi.mocked()` when it compiles without casts. Use `asMock()` from `src/test-utils/asMock.ts` when Chrome's overloaded types need a cast. Do not copy the helper into test files. Do not use `vi.mocked(chrome...)` or `chrome... as unknown as MockFn`. `src/test-utils/__tests__/conventions.test.ts` enforces this.
 - Use `unknown` for catch blocks, then narrow
 
 ## ID Namespacing
@@ -60,6 +60,14 @@ NEVER call `chrome.*` directly. Use services in `src/services/`:
 - `tabService` for tabs/groups
 - `vaultService` for vault persistence
 - `settingsService` for preferences
+- `runtimeService` for runtime id and manifest info
+
+Exceptions: entry points that must talk to Chrome directly:
+- `src/background.ts` (service worker entry)
+- `src/contentScript.ts` (content script entry, bundled alone)
+- `src/utils/browser.ts` (browser capability detection)
+
+`src/test-utils/__tests__/conventions.test.ts` enforces this.
 
 ## Logging
 

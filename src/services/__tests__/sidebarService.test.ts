@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { sidebarService, setupSidebarMessageListener } from '../sidebarService';
 import { vaultService } from '../vaultService';
 import { resetSidebarApiCache } from '../../utils/browser';
+import { asMock, type MockFn } from '../../test-utils/asMock';
 
 const { defaultAppearanceSettings: defaultSettings } = vi.hoisted(() => ({
     defaultAppearanceSettings: {
@@ -39,9 +40,6 @@ vi.mock('../../store/utils', () => mockSettingsUtils);
 
 import { defaultAppearanceSettings } from '../../store/utils';
 
-
-type MockFn = ReturnType<typeof vi.fn>;
-const asMock = <T>(fn: T): MockFn => fn as unknown as MockFn;
 
 type TestChrome = {
     sidePanel?: { open: MockFn; setOptions: MockFn };

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import LZString from 'lz-string';
 import type { VaultItem } from '../../types';
+import { asMock } from '../../test-utils/asMock';
 
 const syncStore: Record<string, any> = {};
 const localStore: Record<string, any> = {};
@@ -115,10 +116,6 @@ const createMockVaultItem = (overrides: Partial<any> = {}): any => ({
     originalId: 'original-id',
     ...overrides
 });
-
-
-type MockFn = ReturnType<typeof vi.fn>;
-const asMock = <T>(fn: T): MockFn => fn as unknown as MockFn;
 
 describe('vaultService - Core Storage', () => {
     let vaultService: typeof import('../vaultService').vaultService;

@@ -5,6 +5,7 @@ import { tabService } from '../../services/tabService';
 import { quotaService } from '../../services/quotaService';
 import { VAULT_CHUNK_SIZE, STORAGE_VERSION } from '../../constants';
 import type { VaultItem } from '../../types/index';
+import { asMock } from '../../test-utils/asMock';
 
 const VAULT_META_KEY = 'vault_meta';
 const VAULT_CHUNK_PREFIX = 'vault_chunk_';
@@ -113,10 +114,6 @@ const createMockVaultItem = (id: number, title: string): VaultItem => ({
   savedAt: Date.now(),
   originalId: id,
 } as VaultItem);
-
-
-type MockFn = ReturnType<typeof vi.fn>;
-const asMock = <T>(fn: T): MockFn => fn as unknown as MockFn;
 
 describe('Error Cases - vaultService.saveVault', () => {
   it('returns QUOTA_EXCEEDED when quota is insufficient', async () => {

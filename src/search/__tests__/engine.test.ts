@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { asMock } from '../../test-utils/asMock';
 import {
   getAllTabs,
   getGroups,
@@ -44,10 +45,6 @@ const createMockContext = (overrides: Partial<SearchContext> = {}): SearchContex
   localPatterns: [],
   ...overrides,
 });
-
-
-type MockFn = ReturnType<typeof vi.fn>;
-const asMock = <T>(fn: T): MockFn => fn as unknown as MockFn;
 
 describe('getAllTabs', () => {
   beforeEach(() => {

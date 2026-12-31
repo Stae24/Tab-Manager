@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AppearanceSettingsPanel } from '../AppearanceSettingsPanel';
 import { useStore, defaultAppearanceSettings } from '../../store/useStore';
 import { logger } from '../../utils/logger';
+import { asMock } from '../../test-utils/asMock';
 
 vi.mock('../../store/useStore', () => ({
     useStore: vi.fn(),
@@ -47,12 +48,6 @@ vi.mock('../../store/useStore', () => ({
         debugMode: false,
     }
 }));
-
-
-type MockFn = ReturnType<typeof vi.fn>;
-function asMock<T>(fn: T): MockFn {
-    return fn as unknown as MockFn;
-}
 
 describe('AppearanceSettingsPanel', () => {
     const mockSetAppearanceSettings = vi.fn();

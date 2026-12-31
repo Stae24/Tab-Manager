@@ -1,6 +1,7 @@
 import { AppearanceSettings } from './types';
 import type { HotkeyBinding } from './types';
 import { matchesHotkey, DEFAULT_SIDEBAR_TOGGLE_HOTKEY, DEFAULT_MANAGER_PAGE_HOTKEY } from './utils/hotkeys';
+import { logger } from './utils/logger';
 
 export type { HotkeyBinding };
 export { matchesHotkey };
@@ -28,7 +29,7 @@ export const handleKeyDown = (event: KeyboardEvent): void => {
     event.preventDefault();
     chrome.runtime.sendMessage({
       type: 'SIDEBAR_TOGGLE_WINDOW'
-    }).catch((err) => { console.debug("sendMessage SIDEBAR_TOGGLE_WINDOW", err); });
+    }).catch((err) => { logger.debug('[ContentScript] sendMessage SIDEBAR_TOGGLE_WINDOW failed:', err); });
     return;
   }
 
@@ -36,7 +37,7 @@ export const handleKeyDown = (event: KeyboardEvent): void => {
     event.preventDefault();
     chrome.runtime.sendMessage({
       type: 'OPEN_MANAGER_PAGE'
-    }).catch((err) => { console.debug("sendMessage OPEN_MANAGER_PAGE", err); });
+    }).catch((err) => { logger.debug('[ContentScript] sendMessage OPEN_MANAGER_PAGE failed:', err); });
   }
 };
 

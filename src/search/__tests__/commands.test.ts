@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { executeCommand, executeCommandsSequentially, COMMAND_IMPLEMENTATIONS } from '../commands';
 import type { Tab } from '../../types';
 import type { CommandType, SearchContext } from '../types';
+import { asMock } from '../../test-utils/asMock';
 
 const createMockTab = (overrides: Partial<Tab> = {}): Tab => ({
   id: 'live-tab-1',
@@ -45,10 +46,6 @@ vi.mock('../../store/utils', async (importOriginal) => {
     findItemInList: (...args: unknown[]) => mockFindItemInList(...args),
   };
 });
-
-
-type MockFn = ReturnType<typeof vi.fn>;
-const asMock = <T>(fn: T): MockFn => fn as unknown as MockFn;
 
 describe('executeCommand', () => {
   beforeEach(() => {
