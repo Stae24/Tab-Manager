@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { tabService } from '../../services/tabService';
+import { asMock } from '../../test-utils/asMock';
 
 const { consolidateAndGroupTabs } = tabService;
 
@@ -49,14 +50,14 @@ const createMockTab = (id: number, url: string, windowId: number = 1, pinned: bo
 });
 
 const setupMocks = () => {
-  const mockGetLastFocused = chrome.windows.getLastFocused as ReturnType<typeof vi.fn>;
-  const mockGet = chrome.tabs.get as ReturnType<typeof vi.fn>;
-  const mockMove = chrome.tabs.move as ReturnType<typeof vi.fn>;
-  const mockGroup = chrome.tabs.group as ReturnType<typeof vi.fn>;
-  const mockTabGroupsUpdate = chrome.tabGroups.update as ReturnType<typeof vi.fn>;
-  const mockTabGroupsMove = chrome.tabGroups.move as ReturnType<typeof vi.fn>;
-  const mockTabsQuery = chrome.tabs.query as ReturnType<typeof vi.fn>;
-  const mockTabGroupsQuery = chrome.tabGroups.query as ReturnType<typeof vi.fn>;
+  const mockGetLastFocused = asMock(chrome.windows.getLastFocused);
+  const mockGet = asMock(chrome.tabs.get);
+  const mockMove = asMock(chrome.tabs.move);
+  const mockGroup = asMock(chrome.tabs.group);
+  const mockTabGroupsUpdate = asMock(chrome.tabGroups.update);
+  const mockTabGroupsMove = asMock(chrome.tabGroups.move);
+  const mockTabsQuery = asMock(chrome.tabs.query);
+  const mockTabGroupsQuery = asMock(chrome.tabGroups.query);
 
   mockGetLastFocused.mockResolvedValue({ id: 1 } as chrome.windows.Window);
   mockMove.mockResolvedValue([{ id: 1 }] as chrome.tabs.Tab[]);
@@ -400,10 +401,10 @@ describe('chromeApi - consolidateAndGroupTabs', () => {
 
   describe('Error Handling', () => {
     it('should handle failure to get target window', async () => {
-      const mockGetLastFocused = chrome.windows.getLastFocused as ReturnType<typeof vi.fn>;
-      const mockGet = chrome.tabs.get as ReturnType<typeof vi.fn>;
-      const mockGroup = chrome.tabs.group as ReturnType<typeof vi.fn>;
-      const mockTabGroupsMove = chrome.tabGroups.move as ReturnType<typeof vi.fn>;
+      const mockGetLastFocused = asMock(chrome.windows.getLastFocused);
+      const mockGet = asMock(chrome.tabs.get);
+      const mockGroup = asMock(chrome.tabs.group);
+      const mockTabGroupsMove = asMock(chrome.tabGroups.move);
 
       mockGetLastFocused.mockResolvedValue({ id: undefined } as chrome.windows.Window);
       mockGroup.mockResolvedValue(123);

@@ -18,7 +18,14 @@ const walk = (dir: string): string[] => {
 };
 
 const toPosix = (file: string): string => relative(SRC_ROOT, file).split(sep).join('/');
-const read = (file: string): string => readFileSync(file, 'utf8');
+
+const findLineOffenders = (files: string[], pattern: RegExp): string[] =>
+  files.flatMap((file) => {
+    const lines = readFileSync(file, 'utf8').split('\n');
+    return lines
+      .map((line, index) => (pattern.test(line) ? `${toPosix(file)}:${index + 1}` : null))
+      .filter((entry): entry is string => entry !== null);
+  });
 
 const allFiles = walk(SRC_ROOT);
 const testFiles = allFiles.filter((file) => /\.test\.(?:ts|tsx)$/.test(file));
@@ -33,46 +40,49 @@ const isChromeAllowed = (rel: string): boolean =>
 
 describe('Test and source conventions', () => {
   it('uses asMock() instead of vi.mocked() for Chrome API mocks', () => {
-    const offenders = testFiles
-      .filter((file) => /vi\.mocked\(\s*(?:global\.)?chrome\b/.test(read(file)))
-      .map(toPosix);
-    expect(offenders).toEqual([]);
+    const offenders = findLineOffenders(testFiles, /vi\.mocked\(\s*(?:global\.)?chrome\b/);
+    expect(offenders, 'Use asMock(chrome.x) for Chrome API mocks. See AGENTS.md.').toEqual([]);
+  });
+
+  it('uses asMock() instead of casting Chrome APIs', () => {
+    const offenders = findLineOffenders(
+      testFiles,
+      /chrome\.[A-Za-z][\w.]*\s+as (?:unknown as MockFn|ReturnType<typeof vi\.fn>)/
+    );
+    expect(offenders, 'Use asMock(chrome.x) for Chrome API mocks. See AGENTS.md.').toEqual([]);
   });
 
   it('imports asMock from the shared helper instead of defining a local copy', () => {
-    const offenders = testFiles
-      .filter((file) => {
-        const content = read(file);
-        return /^\s*(?:const|function)\s+asMock\b/m.test(content) || /^\s*type\s+MockFn\b/m.test(content);
-      })
-      .map(toPosix);
-    expect(offenders).toEqual([]);
-  });
-
-  it('uses asMock() instead of casting Chrome APIs to MockFn', () => {
-    const offenders = testFiles
-      .filter((file) =>
-        /chrome\.[A-Za-z][\w.]*\s+as unknown as (?:MockFn|ReturnType<typeof vi\.fn>)/.test(read(file))
-      )
-      .map(toPosix);
-    expect(offenders).toEqual([]);
+    const offenders = [
+      ...findLineOffenders(testFiles, /^\s*(?:const|function)\s+asMock\b/),
+      ...findLineOffenders(testFiles, /^\s*type\s+MockFn\b/),
+    ];
+    expect(offenders, "Import { asMock } from 'src/test-utils/asMock'. See AGENTS.md.").toEqual([]);
   });
 
   it('does not call chrome.* directly outside services and entry points', () => {
     const chromeCall = /\bchrome\.[A-Za-z][\w.]*\s*(?:\?\.)?\s*\(/;
     const offenders = sourceFiles
       .filter((file) => !isChromeAllowed(toPosix(file)))
-      .filter((file) => chromeCall.test(read(file)))
-      .map(toPosix);
-    expect(offenders).toEqual([]);
+      .flatMap((file) => {
+        const lines = readFileSync(file, 'utf8').split('\n');
+        return lines
+          .map((line, index) => (chromeCall.test(line) ? `${toPosix(file)}:${index + 1}` : null))
+          .filter((entry): entry is string => entry !== null);
+      });
+    expect(offenders, 'Use a service from src/services/. See AGENTS.md.').toEqual([]);
   });
 
   it('uses the logger utility instead of raw console calls', () => {
     const rawConsole = /\bconsole\.(?:log|info|warn|error|debug)\(/;
     const offenders = sourceFiles
       .filter((file) => toPosix(file) !== 'utils/logger.ts')
-      .filter((file) => rawConsole.test(read(file)))
-      .map(toPosix);
-    expect(offenders).toEqual([]);
+      .flatMap((file) => {
+        const lines = readFileSync(file, 'utf8').split('\n');
+        return lines
+          .map((line, index) => (rawConsole.test(line) ? `${toPosix(file)}:${index + 1}` : null))
+          .filter((entry): entry is string => entry !== null);
+      });
+    expect(offenders, 'Use logger from src/utils/logger.ts. See AGENTS.md.').toEqual([]);
   });
 });

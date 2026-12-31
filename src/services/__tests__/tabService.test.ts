@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Island, LiveItem, Tab } from '../../types';
+import { asMock } from '../../test-utils/asMock';
 
 const asIsland = (item: LiveItem): Island => {
   if (!('tabs' in item)) throw new Error('Expected island');
@@ -96,7 +97,7 @@ describe('tabService', () => {
     vi.resetModules();
     tabService = (await import('../tabService')).tabService;
     // Reset the module-level tabGroups.get mock
-    (chrome.tabGroups.get as ReturnType<typeof vi.fn>).mockReset();
+    asMock(chrome.tabGroups.get).mockReset();
   });
 
   afterEach(() => {

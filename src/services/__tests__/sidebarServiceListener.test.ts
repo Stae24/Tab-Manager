@@ -44,7 +44,7 @@ describe('sidebarService storage listener', () => {
     await sidebarService.initialize();
     await sidebarService.initialize();
 
-    const addListener = chrome.storage.onChanged.addListener as ReturnType<typeof vi.fn>;
+    const addListener = asMock(chrome.storage.onChanged.addListener);
     expect(addListener).toHaveBeenCalledTimes(1);
     const listener = addListener.mock.calls[0][0] as ChangeListener;
     const setupMenus = vi.spyOn(sidebarService, 'setupContextMenus').mockResolvedValue(undefined);

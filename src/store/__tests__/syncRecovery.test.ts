@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import type { VaultItem } from '../../types/index';
+import { asMock } from '../../test-utils/asMock';
 
 vi.stubGlobal('chrome', {
   storage: {
@@ -38,7 +39,7 @@ describe('loadVaultWithRetry', () => {
     vi.resetModules();
     vi.clearAllMocks();
     vi.useFakeTimers();
-    (chrome.storage.local.get as ReturnType<typeof vi.fn>).mockResolvedValue({ vault_local: [] });
+    asMock(chrome.storage.local.get).mockResolvedValue({ vault_local: [] });
   });
 
   afterEach(() => {
@@ -48,8 +49,8 @@ describe('loadVaultWithRetry', () => {
   it('returns immediately on successful load', async () => {
     const mockVault = [createMockVaultItem(1, 'Test Tab')];
     
-    (chrome.storage.sync.get as ReturnType<typeof vi.fn>).mockResolvedValue({});
-    (chrome.storage.local.get as ReturnType<typeof vi.fn>).mockResolvedValue({ vault_local: mockVault });
+    asMock(chrome.storage.sync.get).mockResolvedValue({});
+    asMock(chrome.storage.local.get).mockResolvedValue({ vault_local: mockVault });
 
     const { vaultService } = await import('../../services/vaultService');
     const result = await vaultService.loadVault({ syncEnabled: false });
@@ -60,7 +61,7 @@ describe('loadVaultWithRetry', () => {
   it('retries on transient fallback', async () => {
     let attemptCount = 0;
     
-    (chrome.storage.sync.get as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+    asMock(chrome.storage.sync.get).mockImplementation(async () => {
       attemptCount++;
       if (attemptCount < 2) {
         return { vault_meta: { version: 2, chunkCount: 2, chunkKeys: ['vault_chunk_0'] } };
@@ -77,7 +78,7 @@ describe('loadVaultWithRetry', () => {
       };
     });
 
-    (chrome.storage.local.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+    asMock(chrome.storage.local.get).mockResolvedValue({
       vault_local: [createMockVaultItem(1, 'Backup Tab')]
     });
 
@@ -91,11 +92,11 @@ describe('loadVaultWithRetry', () => {
   });
 
   it('falls back to local after max retries', async () => {
-    (chrome.storage.sync.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+    asMock(chrome.storage.sync.get).mockResolvedValue({
       vault_meta: { version: 2, chunkCount: 2, chunkKeys: ['vault_chunk_0'] }
     });
 
-    (chrome.storage.local.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+    asMock(chrome.storage.local.get).mockResolvedValue({
       vault_local: [createMockVaultItem(1, 'Backup Tab')]
     });
 
@@ -111,14 +112,14 @@ describe('recoverVaultSync', () => {
   beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();
-    (chrome.storage.local.get as ReturnType<typeof vi.fn>).mockResolvedValue({ vault_local: [] });
+    asMock(chrome.storage.local.get).mockResolvedValue({ vault_local: [] });
   });
 
   it('clears all existing chunks before recovery', async () => {
     const vault = [createMockVaultItem(1, 'Test Tab')];
     const removedKeys: string[] = [];
 
-    (chrome.storage.sync.get as ReturnType<typeof vi.fn>).mockImplementation(async (keys: unknown) => {
+    asMock(chrome.storage.sync.get).mockImplementation(async (keys: unknown) => {
       if (keys === null) {
         return {
           vault_meta: { version: 2, chunkCount: 1, chunkKeys: ['vault_chunk_0'] },
@@ -131,15 +132,15 @@ describe('recoverVaultSync', () => {
       };
     });
 
-    (chrome.storage.sync.remove as ReturnType<typeof vi.fn>).mockImplementation(async (keys: unknown) => {
+    asMock(chrome.storage.sync.remove).mockImplementation(async (keys: unknown) => {
       if (Array.isArray(keys)) {
         removedKeys.push(...keys);
       }
     });
 
-    (chrome.storage.sync.set as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
-    (chrome.storage.sync.getBytesInUse as ReturnType<typeof vi.fn>).mockResolvedValue(1000);
-    (chrome.storage.local.set as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+    asMock(chrome.storage.sync.set).mockResolvedValue(undefined);
+    asMock(chrome.storage.sync.getBytesInUse).mockResolvedValue(1000);
+    asMock(chrome.storage.local.set).mockResolvedValue(undefined);
 
     const { vaultService } = await import('../../services/vaultService');
     const result = await vaultService.recoverVaultSync(vault);
@@ -152,11 +153,11 @@ describe('recoverVaultSync', () => {
   it('attempts fresh save after clearing', async () => {
     const vault = [createMockVaultItem(1, 'Test Tab')];
 
-    (chrome.storage.sync.get as ReturnType<typeof vi.fn>).mockResolvedValue({});
-    (chrome.storage.sync.remove as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
-    (chrome.storage.sync.set as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
-    (chrome.storage.sync.getBytesInUse as ReturnType<typeof vi.fn>).mockResolvedValue(1000);
-    (chrome.storage.local.set as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+    asMock(chrome.storage.sync.get).mockResolvedValue({});
+    asMock(chrome.storage.sync.remove).mockResolvedValue(undefined);
+    asMock(chrome.storage.sync.set).mockResolvedValue(undefined);
+    asMock(chrome.storage.sync.getBytesInUse).mockResolvedValue(1000);
+    asMock(chrome.storage.local.set).mockResolvedValue(undefined);
 
     const { vaultService } = await import('../../services/vaultService');
     const result = await vaultService.recoverVaultSync(vault);
@@ -170,14 +171,14 @@ describe('vaultService sync operations', () => {
   beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();
-    (chrome.storage.local.get as ReturnType<typeof vi.fn>).mockResolvedValue({ vault_local: [] });
+    asMock(chrome.storage.local.get).mockResolvedValue({ vault_local: [] });
   });
 
   it('returns early if sync is disabled', async () => {
     const vault = [createMockVaultItem(1, 'Test Tab')];
 
-    (chrome.storage.sync.get as ReturnType<typeof vi.fn>).mockResolvedValue({});
-    (chrome.storage.local.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+    asMock(chrome.storage.sync.get).mockResolvedValue({});
+    asMock(chrome.storage.local.get).mockResolvedValue({
       vault_local: vault
     });
 
@@ -191,11 +192,11 @@ describe('vaultService sync operations', () => {
   it('attempts recovery when sync enabled', async () => {
     const vault = [createMockVaultItem(1, 'Test Tab')];
 
-    (chrome.storage.sync.get as ReturnType<typeof vi.fn>).mockResolvedValue({});
-    (chrome.storage.sync.remove as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
-    (chrome.storage.sync.set as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
-    (chrome.storage.sync.getBytesInUse as ReturnType<typeof vi.fn>).mockResolvedValue(1000);
-    (chrome.storage.local.set as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+    asMock(chrome.storage.sync.get).mockResolvedValue({});
+    asMock(chrome.storage.sync.remove).mockResolvedValue(undefined);
+    asMock(chrome.storage.sync.set).mockResolvedValue(undefined);
+    asMock(chrome.storage.sync.getBytesInUse).mockResolvedValue(1000);
+    asMock(chrome.storage.local.set).mockResolvedValue(undefined);
 
     const { vaultService } = await import('../../services/vaultService');
     const result = await vaultService.recoverVaultSync(vault);
@@ -246,7 +247,7 @@ describe('fallback with settings consistency', () => {
   });
 
   it('loads vaultSyncEnabled from settings', async () => {
-    (chrome.storage.sync.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+    asMock(chrome.storage.sync.get).mockResolvedValue({
       appearanceSettings: {
         theme: 'dark',
         vaultSyncEnabled: true,
@@ -275,7 +276,7 @@ describe('fallback with settings consistency', () => {
       }
     });
     
-    (chrome.storage.sync.set as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+    asMock(chrome.storage.sync.set).mockResolvedValue(undefined);
 
     const { settingsService } = await import('../../services/settingsService');
     const settings = await settingsService.loadSettings();
@@ -284,7 +285,7 @@ describe('fallback with settings consistency', () => {
   });
 
   it('propagates error when sync storage fails', async () => {
-    (chrome.storage.sync.get as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('Sync unavailable'));
+    asMock(chrome.storage.sync.get).mockRejectedValue(new Error('Sync unavailable'));
 
     const { settingsService } = await import('../../services/settingsService');
     

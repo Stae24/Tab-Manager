@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleKeyDown, settings, matchesHotkey, isRestrictedPage, initialize } from '../contentScript';
 import { DEFAULT_MANAGER_PAGE_HOTKEY, DEFAULT_SIDEBAR_TOGGLE_HOTKEY } from '../utils/hotkeys';
 import { logger } from '../utils/logger';
+import { asMock } from '../test-utils/asMock';
 
 describe('contentScript', () => {
     beforeEach(() => {
@@ -165,7 +166,7 @@ describe('contentScript', () => {
             vi.stubGlobal('location', { href: 'https://example.com' });
             const storedSidebarHotkey = { code: 'KeyS', ctrl: true, meta: false, alt: false, shift: true };
             const storedManagerHotkey = { code: 'KeyK', ctrl: true, meta: false, alt: false, shift: true };
-            (chrome.storage.sync.get as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+            asMock(chrome.storage.sync.get).mockResolvedValueOnce({
                 appearanceSettings: {
                     sidebarToggleHotkey: storedSidebarHotkey,
                     managerPageHotkey: storedManagerHotkey,
@@ -186,9 +187,9 @@ describe('contentScript', () => {
 
         it('keeps hotkeys in sync when settings change in sync storage', async () => {
             vi.stubGlobal('location', { href: 'https://example.com' });
-            (chrome.storage.sync.get as ReturnType<typeof vi.fn>).mockResolvedValueOnce({});
+            asMock(chrome.storage.sync.get).mockResolvedValueOnce({});
             initialize();
-            const listener = (chrome.storage.onChanged.addListener as ReturnType<typeof vi.fn>).mock.calls[0][0] as (
+            const listener = asMock(chrome.storage.onChanged.addListener).mock.calls[0][0] as (
                 changes: Record<string, { newValue?: unknown }>,
                 areaName: string
             ) => void;
@@ -214,7 +215,7 @@ describe('contentScript', () => {
 
         it('ignores storage read failures', async () => {
             vi.stubGlobal('location', { href: 'https://example.com' });
-            (chrome.storage.sync.get as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('storage failed'));
+            asMock(chrome.storage.sync.get).mockRejectedValueOnce(new Error('storage failed'));
 
             expect(() => initialize()).not.toThrow();
             await Promise.resolve();
@@ -229,7 +230,7 @@ describe('contentScript', () => {
 
         it('does not surface rejected hotkey messages', async () => {
             const debugSpy = vi.spyOn(logger, 'debug').mockImplementation(() => {});
-            (chrome.runtime.sendMessage as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('closed'));
+            asMock(chrome.runtime.sendMessage).mockRejectedValueOnce(new Error('closed'));
 
             handleKeyDown(new KeyboardEvent('keydown', {
                 code: 'Space',

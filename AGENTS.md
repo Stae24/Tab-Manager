@@ -43,7 +43,9 @@ Report what you viewed and what you did not view.
 
 - No `as any`, no `@ts-ignore`
 - Use `@ts-expect-error` only with a reason on the same line: `// @ts-expect-error -- <reason>`. Fix the type first.
-- For Chrome API mocks in tests, prefer `vi.mocked()` when it compiles without casts. Use `asMock()` from `src/test-utils/asMock.ts` when Chrome's overloaded types need a cast. Do not copy the helper into test files. Do not use `vi.mocked(chrome...)` or `chrome... as unknown as MockFn`. `src/test-utils/__tests__/conventions.test.ts` enforces this.
+- For Chrome API mocks in tests, use `asMock()` from `src/test-utils/asMock.ts`. Do not define a local `asMock` or `MockFn` in test files. Do not use `vi.mocked(chrome...)` or cast Chrome APIs (`chrome.x as ReturnType<typeof vi.fn>`, `chrome.x as unknown as MockFn`).
+- For mocks of our own services and functions, use `vi.mocked()` when it compiles without casts.
+- `src/test-utils/__tests__/conventions.test.ts` enforces these rules and reports file and line numbers.
 - Use `unknown` for catch blocks, then narrow
 
 ## ID Namespacing
